@@ -229,6 +229,8 @@ for `docs/reference/**` and the Wiki mirror; generated pages are never edited by
 (rules DOC001-DOC009; `--require-coverage` requires canonical documentation and a category for every public binding) and
 `tests/test_doc_style_sync.py` keeps `docs/style/doc-style.md`, the cheatsheets, and the linter constants aligned. The governing style
 guide is `docs/style/doc-style.md`; the displaced detailed text is in `docs/state-record/tooling-and-examples.md`.
+Roadmap publishing tests use per-test staging directories. The normal MkDocs build uses `.tmp/mkdocs-docs`;
+see `docs/process/run-change.md` for the testing procedure.
 
 ## 1) Execution model
 <!-- anchor: state:execution-model -->

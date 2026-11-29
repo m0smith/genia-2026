@@ -38,6 +38,16 @@ together are equivalent to ordinary full-suite selection; neither partition
 alone is full regression. Do not automatically skip loopback tests when socket
 permission is unavailable.
 
+## MkDocs staging tests
+
+Tests that run `tools.stage_docs_for_mkdocs.main()` should monkeypatch the
+module's `STAGING_ROOT` to a directory under the function-scoped pytest
+`tmp_path` and read staged files from that directory. The staging script
+deletes and rebuilds its output on each run. A scheduler group is insufficient
+to protect a mutable directory across workers or separate pytest invocations.
+The publishing workflow stages into `.tmp/mkdocs-docs`, as configured in
+`mkdocs.yml`.
+
 ## Resource envelope for external-host verification
 
 Record CPU quota, available memory and competing work when investigating a
