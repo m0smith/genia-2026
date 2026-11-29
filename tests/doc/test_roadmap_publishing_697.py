@@ -13,12 +13,6 @@ import pytest
 
 import tools.stage_docs_for_mkdocs as stage_docs_for_mkdocs
 
-# Every test here calls stage_docs_for_mkdocs.main(), which deletes and rebuilds the
-# one shared .tmp/mkdocs-docs directory. On different xdist workers they race
-# (FileExistsError / missing files), so keep them on one worker; pytest.ini's
-# --dist=loadgroup honors this group.
-pytestmark = pytest.mark.xdist_group("mkdocs_staging")
-
 ROOT = Path(__file__).resolve().parents[2]
 ROADMAP_SOURCE = ROOT / "docs" / "strategy" / "release-roadmap.md"
 STAGED_RELATIVE_PATH = "strategy/release-roadmap.md"
@@ -58,13 +52,14 @@ def assert_contains(relpath: str, excerpts: list[str]) -> None:
 
 
 @pytest.fixture
-def staged_docs(tmp_path: Path) -> Path:
+def staged_docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Build the staged tree in test-owned storage and verify stale output is reset."""
     staging_root = tmp_path / "mkdocs-docs"
     staging_root.mkdir()
     stale_file = staging_root / "stale.md"
     stale_file.write_text("stale output", encoding="utf-8")
 
+    monkeypatch.setattr(stage_docs_for_mkdocs, "STAGING_ROOT", staging_root)
     stage_docs_for_mkdocs.main()
 
     assert not stale_file.exists()
