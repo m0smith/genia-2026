@@ -1729,7 +1729,6 @@
     "tests/doc/test_roadmap_publishing_697.py::binding::assert_contains": "96e08d8da2610be7594dc9d4c2968245a79395f082afdf2e79965be3b0a1f0dc",
     "tests/doc/test_roadmap_publishing_697.py::binding::normalize": "e0b14ae235ff2f6c326084a13d63c24c71ddc9fe86dcfe7298aacd2a1f0ee8d9",
     "tests/doc/test_roadmap_publishing_697.py::binding::read_text": "24340a2f7c17e37f304f55b77aac4a850fadb89049447c909b82eecb0204bc0a",
-    "tests/doc/test_roadmap_publishing_697.py::binding::staged_path_for": "3cd09cc46f60d37143b555f99a9716eef58e71aeeee7e8b827491f20b2952eea",
     "tests/doc/test_roadmap_split.py::binding::read": "e42f411cff2492b3a1519ef204ef37bce1d6494ff15f76e86eb1c628ef2d0b30",
     "tests/doc/test_roadmap_split.py::module::<module>": "f70d306f7345549b53817f75e192e48bb726a1a80003b6766eff493aa02c6e23",
     "tests/doc/test_semantic_doc_sync.py::binding::CountingStdin": "bf40819cd9ed003632eed1aefcd13d6db791ea37b7968756a4a143d34897e15b",

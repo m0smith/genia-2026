@@ -13,12 +13,6 @@ import pytest
 
 import tools.stage_docs_for_mkdocs as stage_docs_for_mkdocs
 
-# Every test here calls stage_docs_for_mkdocs.main(), which deletes and rebuilds the
-# one shared .tmp/mkdocs-docs directory. On different xdist workers they race
-# (FileExistsError / missing files), so keep them on one worker; pytest.ini's
-# --dist=loadgroup honors this group.
-pytestmark = pytest.mark.xdist_group("mkdocs_staging")
-
 ROOT = Path(__file__).resolve().parents[2]
 ROADMAP_SOURCE = ROOT / "docs" / "strategy" / "release-roadmap.md"
 STAGED_RELATIVE_PATH = "strategy/release-roadmap.md"
@@ -57,8 +51,19 @@ def assert_contains(relpath: str, excerpts: list[str]) -> None:
         assert normalize(excerpt) in text, f"{relpath} is missing required excerpt: {excerpt}"
 
 
-def staged_path_for(relpath: str) -> Path:
-    return stage_docs_for_mkdocs.STAGING_ROOT / Path(relpath).relative_to("docs")
+@pytest.fixture
+def staged_docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Build the staged tree in test-owned storage and verify stale output is reset."""
+    staging_root = tmp_path / "mkdocs-docs"
+    staging_root.mkdir()
+    stale_file = staging_root / "stale.md"
+    stale_file.write_text("stale output", encoding="utf-8")
+
+    monkeypatch.setattr(stage_docs_for_mkdocs, "STAGING_ROOT", staging_root)
+    stage_docs_for_mkdocs.main()
+
+    assert not stale_file.exists()
+    return staging_root
 
 
 def test_mkdocs_nav_includes_top_level_roadmap_entry() -> None:
@@ -80,22 +85,20 @@ def test_roadmap_source_still_carries_planning_disclaimer() -> None:
     )
 
 
-def test_staging_publishes_live_roadmap_bundle_from_repository_sources() -> None:
-    stage_docs_for_mkdocs.main()
-
+def test_staging_publishes_live_roadmap_bundle_from_repository_sources(staged_docs: Path) -> None:
     live_docs = ["docs/strategy/release-roadmap.md", *FOCUSED_ROADMAP_DOCS]
     for relpath in live_docs:
-        staged_path = staged_path_for(relpath)
+        staged_path = staged_docs / Path(relpath).relative_to("docs")
         assert staged_path.exists(), f"{relpath} was not staged for MkDocs"
         assert staged_path.read_text(encoding="utf-8") == read_text(relpath), (
             f"{relpath} must be staged verbatim from its repository source"
         )
 
 
-def test_staging_excludes_frozen_archive_and_unapproved_strategy_documents() -> None:
-    stage_docs_for_mkdocs.main()
-
-    staged_strategy_dir = stage_docs_for_mkdocs.STAGING_ROOT / "strategy"
+def test_staging_excludes_frozen_archive_and_unapproved_strategy_documents(
+    staged_docs: Path,
+) -> None:
+    staged_strategy_dir = staged_docs / "strategy"
     top_level_names = sorted(p.name for p in staged_strategy_dir.glob("*.md"))
     assert top_level_names == ["release-roadmap.md"]
 
