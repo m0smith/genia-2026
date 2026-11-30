@@ -477,6 +477,7 @@
         "r31-relational-pipeline-sort-error",
         "r31-relational-reserved-join-name",
         "r31-relational-reserved-names",
+        "r31-relational-validated-report",
         "r31-sort-rows-arity-small-sheets",
         "r31-sort-rows-arity-two-rows",
         "r31-sort-rows-callback-failure",

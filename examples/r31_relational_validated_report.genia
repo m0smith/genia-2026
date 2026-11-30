@@ -1,0 +1,62 @@
+# Build a warehouse-enriched order report and retain validation diagnostics.
+"""
+# R31 Relational Validated Report
+
+Validate supplier orders, attach exact line totals and enrich the orders with
+warehouse assignments before rendering a CSV report.
+
+## Run
+
+```bash
+genia examples/r31_relational_validated_report.genia
+```
+
+## Features demonstrated
+
+* separate clean records and actionable diagnostics from validation Outcomes
+* calculate exact line totals with `map2` over Sheet columns
+* enrich orders with every matching warehouse assignment
+* sort by descending line total while preserving order among ties
+* read the report and the original inputs independently
+
+Valid on the Python reference host. The shared specification is
+`spec/eval/r31-relational-validated-report.yaml`.
+"""
+
+orders = [
+  {order_id: "A101", warehouse: "west", qty: 2, unit_price: 5/4},
+  {order_id: "A102", warehouse: "east", qty: -1, unit_price: 5/4},
+  {order_id: "A104", warehouse: "east", qty: 4, unit_price: 3/2},
+  {order_id: "A103", warehouse: "west", qty: 1, unit_price: 6},
+  {order_id: "A105", warehouse: "north", qty: 2, unit_price: 1/3}
+]
+assignments = sheet([
+  ["location", ["east", "west", "east"]],
+  ["coordinator", ["Okafor", "Ng", "Park"]]
+])
+
+# Snapshot every source before deriving the report.
+original_orders = render_csv(collect_sheet(orders))
+original_assignments = render_csv(assignments)
+validated = collect_validated(validate_each(orders, (order) ->
+  validate_field("qty", (qty) -> qty > 0, "positive", order)))
+clean_orders = collect_sheet(validated.clean)
+original_clean = render_csv(clean_orders)
+
+totals = map2((qty, price) -> qty * price, column("qty", clean_orders), column("unit_price", clean_orders))
+validated_total = reduce((sum, total) -> sum + total, 0, totals)
+
+# Sum before the join so a duplicate assignment never counts as a second order.
+joined = clean_orders
+  |> with_column("total", totals)
+  |> inner_join("warehouse", "location", assignments)
+report = sort_rows((a, b) -> row_get(a, "total") > row_get(b, "total"), joined)
+
+{
+  csv: render_csv(report),
+  validated_total: validated_total,
+  diagnostics: validated.diagnostics,
+  orders_unchanged: render_csv(collect_sheet(orders)) == original_orders,
+  clean_csv_unchanged: render_csv(clean_orders) == original_clean,
+  assignments_csv_unchanged: render_csv(assignments) == original_assignments
+}

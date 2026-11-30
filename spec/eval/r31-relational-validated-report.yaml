@@ -1,0 +1,47 @@
+name: r31-relational-validated-report
+category: eval
+requires: [sheet_values, sheet_relational]
+description: Validate supplier orders, compute exact totals, enrich and stably sort a CSV report.
+input:
+  source: |
+    orders = [
+      {order_id: "A101", warehouse: "west", qty: 2, unit_price: 5/4},
+      {order_id: "A102", warehouse: "east", qty: -1, unit_price: 5/4},
+      {order_id: "A104", warehouse: "east", qty: 4, unit_price: 3/2},
+      {order_id: "A103", warehouse: "west", qty: 1, unit_price: 6},
+      {order_id: "A105", warehouse: "north", qty: 2, unit_price: 1/3}
+    ]
+    assignments = sheet([
+      ["location", ["east", "west", "east"]],
+      ["coordinator", ["Okafor", "Ng", "Park"]]
+    ])
+
+    # Snapshot every source before deriving the report.
+    original_orders = render_csv(collect_sheet(orders))
+    original_assignments = render_csv(assignments)
+    validated = collect_validated(validate_each(orders, (order) ->
+      validate_field("qty", (qty) -> qty > 0, "positive", order)))
+    clean_orders = collect_sheet(validated.clean)
+    original_clean = render_csv(clean_orders)
+
+    totals = map2((qty, price) -> qty * price, column("qty", clean_orders), column("unit_price", clean_orders))
+    validated_total = reduce((sum, total) -> sum + total, 0, totals)
+
+    # Sum before the join so a duplicate assignment never counts as a second order.
+    joined = clean_orders
+      |> with_column("total", totals)
+      |> inner_join("warehouse", "location", assignments)
+    report = sort_rows((a, b) -> row_get(a, "total") > row_get(b, "total"), joined)
+
+    {
+      csv: render_csv(report),
+      validated_total: validated_total,
+      diagnostics: validated.diagnostics,
+      orders_unchanged: render_csv(collect_sheet(orders)) == original_orders,
+      clean_csv_unchanged: render_csv(clean_orders) == original_clean,
+      assignments_csv_unchanged: render_csv(assignments) == original_assignments
+    }
+expected:
+  stdout: "{csv: \"order_id,warehouse,qty,unit_price,total,coordinator\\nA104,east,4,3/2,6,Okafor\\nA104,east,4,3/2,6,Park\\nA103,west,1,6,6,Ng\\nA101,west,2,5/4,5/2,Ng\\n\", validated_total: 91/6, diagnostics: [{index: 1, kind: error, reason: \"invalid field\", context: some({field: \"qty\", expected: \"positive\", actual: -1, reason: \"invalid field\"})}], orders_unchanged: true, clean_csv_unchanged: true, assignments_csv_unchanged: true}\n"
+  stderr: ""
+  exit_code: 0
