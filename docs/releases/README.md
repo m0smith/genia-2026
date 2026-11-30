@@ -40,6 +40,7 @@ These pages are illustrations, not the authority on implemented behavior.
 - [R28 — Genia MCP Server](R28.md) — COMPLETE; authentic VS Code + GitHub Copilot run 3 PASS (runs 1 and 2 failed and were repaired: amendment A5, ledger R28-H47)
 - [R29 — Sheet Record Pipelines](R29.md) — implementation merged; Experimental on the Python reference host
 - [R30 — Sheet Shaped Computation](R30.md) — implementation merged; release acceptance pending
+- [R31 — Relational Sheet Operations](R31.md) — Python operations available, parity and acceptance pending
 
 ## Process
 

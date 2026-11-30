@@ -25,6 +25,12 @@ messy records in → clear pipelines → validated shaped output / reports + use
 5. Reshape valid records into Sheets or reportable structures
 6. Emit clean output plus useful diagnostics
 
+The R31 proving case follows this workflow on in-memory supplier orders.
+It keeps rejected records' diagnostics, converts accepted records into a
+Sheet, calculates exact line totals, and joins a warehouse assignment Sheet.
+A stable descending sort produces a reproducible CSV while preserving the
+order of equally valued rows. [R31 release evidence](../releases/R31.md)
+
 ## North-Star Example
 
 > **Not a current behavior contract.** Illustrative only.

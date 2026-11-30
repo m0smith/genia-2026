@@ -66,3 +66,11 @@ map-key equality. It retains left columns and appends right non-key columns.
 Duplicate matches appear in left-then-right input order. Empty results keep
 their schema. Either operation can be a data-last pipeline stage. C++
 `sheet_relational` is unsupported (#1346, #1330).
+
+The validated report example keeps bad quantities in the diagnostic list and
+uses `map2` to compute exact totals from the clean Sheet's quantity and price
+columns. Compute the total across accepted orders before enrichment, since a
+warehouse with two assignments produces two report rows for one order. A
+strict descending comparison by line total keeps both the assignment order
+and the input order of tied orders. Run the tested workflow with
+`genia examples/r31_relational_validated_report.genia`. [R31 release evidence](../releases/R31.md)
