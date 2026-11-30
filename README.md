@@ -1841,6 +1841,8 @@ The result keeps the left columns, appends the right non-key columns, and
 retains duplicate matches in left-then-right order. Empty results keep this
 schema. Both operations preserve their inputs. C++ `sheet_relational` is
 unsupported (#1346, #1330).
+Run `genia examples/r31_relational_validated_report.genia` for the tested
+supplier-order workflow. [R31 release evidence](docs/releases/R31.md)
 
 ### Explicit Sheet records (**Experimental, Python reference host**)
 

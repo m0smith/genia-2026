@@ -633,6 +633,11 @@ Experimental on the Python reference host. C++ `sheet_relational` is
 **UNSUPPORTED** (#1346, #1330). F6 keeps protection tests Python-only
 until shared R32 evidence.
 
+The R31 validated report combines both operations with Outcome-aware
+validation, exact line totals and deterministic CSV. The shared case
+`r31-relational-validated-report` checks diagnostics, duplicate matches,
+stable ties and source preservation.
+
 ### Pairwise List computation (Experimental)
 <!-- anchor: state:map2 -->
 

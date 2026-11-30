@@ -148,13 +148,14 @@ Standalone `map2` cases have no `sheet_values` requirement. R31 can take
 ### Relational Sheets
 
 The Python reference host implements Experimental `sort_rows/2` and
-`inner_join/4`. The 39 relational shared cases require both `sheet_values`
-and `sheet_relational`. The pinned C++ host does not declare
+`inner_join/4`. The 40 relational shared cases, including the PY-2 validated
+report, require both `sheet_values` and `sheet_relational`. The 46 earlier
+Sheet cases retain their existing coverage. The pinned C++ host does not declare
 `sheet_relational`. The genia-cpp Sheet lane tracks this gap under #1346
 and #1330 for R31-A. Remove the gap when C++ declares the capability,
 applicable shared cases pass, and parity reports `PARITY_OK`. Under F6,
 the Python host tests cover protected-key precedence and shared evidence
-remains accounted under `config_protected` for R32.
+remains accounted under `config_protected` for R32. [R31 release evidence](../../releases/R31.md)
 
 ### Sheet extraction and attachment
 
