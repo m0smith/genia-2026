@@ -111,6 +111,8 @@ def test_sheet_record_summaries_retain_maturity_and_host_boundaries(relpath, sta
     ):
         assert boundary in section, (relpath, boundary)
     assert "[r29 release record](" in section and "docs/releases/r29.md)" in section
-    assert "c++ `sheet_values` is unsupported" in section.replace("**", "")
+    flat = section.replace("**", "")
+    assert "c++ `sheet_values` is supported" in flat
+    assert "c++ `sheet_values` is unsupported" not in flat
     assert "#1330" in section
     assert "sheet_records expected a sheet" in section
