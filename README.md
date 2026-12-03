@@ -1829,7 +1829,8 @@ values with `with_column(name, values, sheet)`, which returns a new Sheet and
 requires exactly one value per stored row. `map2(f, xs, ys)` combines two
 equal-length Lists in order. Callbacks receive exact elements, including
 Outcomes, and returned Outcomes remain in the result List. Ordinary outer call
-propagation of `none` still applies. C++ Sheet support is tracked for R31 (#1330).
+propagation of `none` still applies. The bounded C++ host supports these Sheet
+operations under `sheet_values` (R31 CPP-6, #1330).
 Standalone C++ `map2` support is tracked for R33 (#1018).
 
 ### Relational Sheets (**Experimental, Python reference host**)
@@ -1863,7 +1864,7 @@ is bounded; no implicit Sheet-to-Flow or new List-to-Flow builtin is added.
 Compose the List with existing filter/map/validation. Bind
 `validated = collect_validated(results)`, then call `collect_sheet(validated.clean)`. Existing
 protected sinks, Outcome data and lifecycle envelopes retain their own rules.
-C++ `sheet_values` is **UNSUPPORTED**, tracked in #1330. The Model B prerequisite is satisfied by [#1251 foundation acceptance](https://github.com/m0smith/genia-2026/issues/1251#issuecomment-7106114342).
+C++ `sheet_values` is **SUPPORTED** for its 46 shared cases (R31 CPP-6, #1330); C++ `sheet_relational` remains unsupported. The Model B prerequisite is satisfied by [#1251 foundation acceptance](https://github.com/m0smith/genia-2026/issues/1251#issuecomment-7106114342).
 See the [R29 release record](docs/releases/R29.md) for the merged scope and verification evidence.
 
 ### row_get ergonomic row access (**Experimental**, issue #363)

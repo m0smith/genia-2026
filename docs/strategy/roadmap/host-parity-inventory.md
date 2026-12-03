@@ -58,7 +58,7 @@ host parity gate reports `PARITY_OK` (see `cpp-host-gap-burndown.md`).
 | `default_open_functions` | 78 sole + 54 combined | #1269 | R31-B1 (#1346 M7) |
 | `closed_functions` | 42 sole + 23 combined | #1250 | R31-B1 (#1346 M7) |
 | `multi_file_eval` | 18 sole + 55 combined | #1018 | R31-B2 (#1346 M7) |
-| `sheet_values` (not declared by C++ at all) | 35 | #1330 | R31-A (D7: R30 Python-first; R31 Sheet parity commitment, #1340; #1346 M7) |
+| `sheet_values` (inventory baseline: not declared by C++ at all) | 35 | #1330 | R31-A (D7: R30 Python-first; R31 Sheet parity commitment, #1340; #1346 M7). **Closed by R31 CPP-6:** gap entry removed; see [R31 CPP-6 evidence](#r31-cpp-6-sheet-values-evidence). |
 | `resource_io` | 0 shared cases observed | #1018 | R32 |
 | `configuration_environment_snapshot`, `configuration_dotenv_snapshot` | requires-gated config cases | #1018 | R32 |
 | `debugger_stdio` | debugger cases + `cli/debug_stdio_suppression` | #1018 | R33 |
@@ -139,7 +139,7 @@ matches the reviewed head `5d00e181f3eddc51f4e4e080631065b65bac29cd`.
 
 | C++ gap | Owner lane | Track | Target | Removal condition |
 |---|---|---|---|---|
-| `sheet_values` (11 additional shared cases, 46 total) | genia-cpp Sheet | #1330 | R31 | C++ declares `sheet_values` supported, every affected case passes, and parity reports `PARITY_OK`. |
+| `sheet_values` (11 additional shared cases, 46 total) | genia-cpp Sheet | #1330 | R31 | Met by R31 CPP-6 and removed from `spec/known_host_gaps.json`; see [R31 CPP-6 evidence](#r31-cpp-6-sheet-values-evidence). |
 | Standalone `map2` (14 cases) | genia-cpp core stdlib | #1018 | R33 per D-A | Every case passes on C++ without a `map2` exclusion and parity reports `PARITY_OK`. |
 
 Standalone `map2` cases have no `sheet_values` requirement. R31 can take
@@ -150,12 +150,36 @@ Standalone `map2` cases have no `sheet_values` requirement. R31 can take
 The Python reference host implements Experimental `sort_rows/2` and
 `inner_join/4`. The 40 relational shared cases, including the PY-2 validated
 report, require both `sheet_values` and `sheet_relational`. The 46 earlier
-Sheet cases retain their existing coverage. The pinned C++ host does not declare
-`sheet_relational`. The genia-cpp Sheet lane tracks this gap under #1346
+Sheet cases retain their existing coverage. The pinned C++ host declares
+`sheet_values` (R31 CPP-6) but does not declare `sheet_relational`. The genia-cpp Sheet lane tracks this gap under #1346
 and #1330 for R31-A. Remove the gap when C++ declares the capability,
 applicable shared cases pass, and parity reports `PARITY_OK`. Under F6,
 the Python host tests cover protected-key precedence and shared evidence
 remains accounted under `config_protected` for R32. [R31 release evidence](../../releases/R31.md)
+
+### R31 CPP-6 Sheet values evidence
+
+The host-parity and Docker workflows pin genia-cpp
+`9707635f8210462e3abe7d9a95bfc98afd57ba1c`
+([genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69)), which
+declares `sheet_values` supported. It keeps the contract revision
+`8ad371551b0de2ada39bf39266066e918b966200`, which holds all 46 original
+cases unchanged. Of those cases, 44 require `[sheet_values]` and 2 require
+`[flow_phase_1, sheet_values]`.
+
+| Corpus | Before (`c5f0dfc`) pass / unsupported | CPP-6 pass / unsupported | Failure classes |
+|---|---:|---:|---:|
+| C++ at contract pin `8ad3715` (1,197) | 404 / 793 | 450 / 747 | 0 |
+| C++ at provider `86e8ae3` (1,237) | 404 / 833 | 450 / 787 | 0 |
+| Python reference at `86e8ae3` (1,237) | 1,219 / 18 | unchanged | 0 |
+
+Exactly the 46 original Sheet identities move from capability-gated
+unsupported to pass. No other case changes. The 40 relational cases stay
+capability-gated unsupported on C++. In the parity gate, `sheet_values`
+moves from `KNOWN_GAP` to `PARITY_OK`, `sheet_relational` stays `KNOWN_GAP`
+(#1346, #1330), and the overall result is `OK`. Only the `sheet_values`
+entry was removed from `spec/known_host_gaps.json`; every other gap entry is
+unchanged.
 
 ### Sheet extraction and attachment
 

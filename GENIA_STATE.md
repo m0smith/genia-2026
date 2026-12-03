@@ -118,9 +118,10 @@ Scaffolded or planned, not implemented as hosts:
   capability-gated `cli` cases declaring `requires: [repl]`.
 
 - **C++ host (`m0smith/genia-cpp`), current state.** The bounded production floor is parser, AST lowering, command/file CLI, local open
-  functions, Ref/Cell/local Process, a scripted REPL, Bytes/UTF-8 and strict JSON data bridges, Flow phase 1, and `genia -p` pipe mode, each
-  declared `supported` only for the shared cases carrying the matching `requires:` capability. It is not Python feature parity; pinned
-  evidence and gaps live in `docs/releases/R24.md` through `R27.md`, `spec/known_host_gaps.json`, and the host parity gate.
+  functions, Ref/Cell/local Process, a scripted REPL, Bytes/UTF-8 and strict JSON data bridges, Flow phase 1, `genia -p` pipe mode, and
+  Sheet values (`sheet_values`, R31 CPP-6), each declared `supported` only for the shared cases carrying the matching `requires:`
+  capability. It is not Python feature parity (relational Sheets, `sheet_relational`, remain a tracked gap); pinned evidence and gaps
+  live in `docs/releases/R24.md` through `R27.md`, `docs/releases/R31.md`, `spec/known_host_gaps.json`, and the host parity gate.
   - **Numeric subset:** see [bounded numeric support and gaps](https://github.com/m0smith/genia-2026/blob/main/docs/host-interop/numeric-host-status.md), sections 9.21/9.32.
   - **Scripted REPL:** one environment retained across complete semicolon-separated submissions, normalized failure reporting, recovery; interactive
     prompt/banner/history stays host-local.
@@ -604,7 +605,8 @@ column, retaining old columns and the stored row count even with zero
 columns. Named zero-row columns extract as `[]`. Both validate Sheet before
 name. Attachment then checks duplicate, List, authority detected by the
 existing storage detector (#1343), and length. Existing name errors and
-protected sinks apply. Python Experimental. C++ R31 (#1330).
+protected sinks apply. Python Experimental. C++ supports both under
+`sheet_values` (R31 CPP-6, #1330).
 
 ### Relational Sheet operations (Experimental)
 <!-- anchor: state:sheet-relational -->
@@ -665,7 +667,9 @@ rules remain; entry `sheet_records =: expr` rejects runtime ownership. Validatio
 and lifecycle envelopes remain unchanged.
 
 **Experimental Python reference host.** See the [R29 release record](https://github.com/m0smith/genia-2026/blob/main/docs/releases/R29.md).
-C++ `sheet_values` is **UNSUPPORTED**, tracked by `m0smith/genia-2026#1330`.
+C++ `sheet_values` is **SUPPORTED** by the bounded genia-cpp host: all 46 shared cases
+requiring it pass through normal capability selection (R31 CPP-6, `m0smith/genia-2026#1330`).
+C++ `sheet_relational` remains **UNSUPPORTED**.
 
 ## 3) Implemented syntax and expression forms
 <!-- anchor: state:syntax-forms -->
