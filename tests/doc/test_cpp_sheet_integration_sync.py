@@ -20,6 +20,12 @@ CPP_REF = re.compile(
 
 
 def _cpp_ref(workflow: str) -> str:
+    """Return the one genia-cpp checkout SHA a workflow selects.
+
+    Fails the calling test unless exactly one ``repository: m0smith/genia-cpp``
+    checkout with a full 40-hex ``ref`` appears in the named workflow file.
+    Reads the file only; no side effects.
+    """
     text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
     refs = CPP_REF.findall(text)
     assert len(refs) == 1, (workflow, refs)
@@ -27,6 +33,11 @@ def _cpp_ref(workflow: str) -> str:
 
 
 def _gaps() -> dict[str, dict]:
+    """Return the checked-in known-host-gap entries keyed by capability.
+
+    Reads ``spec/known_host_gaps.json`` only; malformed JSON raises the
+    ``json`` decoding error to the calling test.
+    """
     raw = json.loads((SPEC_ROOT / "known_host_gaps.json").read_text(encoding="utf-8"))
     return {entry["capability"]: entry for entry in raw["gaps"]}
 
