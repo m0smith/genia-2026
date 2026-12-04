@@ -46,8 +46,9 @@ headers are `arithmetic.hpp`, `equality.hpp`, `float64.hpp`, `render.hpp`,
   claimed. Exact helpers do not implement Python's private `numeric-resource-limit`
   guard. Large exponents can require substantial work/allocation; the Python
   safeguard must not be attributed to this C++ realization.
-- Shared cases `r22-exact-division-by-zero-rejected`,
-  `r22-exact-remainder-by-zero-rejected`, `r22-exact-nan-rejected`,
+- R31 CPP-7 also passes `r22-exact-division-by-zero-rejected` at the
+  new pin. [R31 release evidence](../releases/R31.md#c-relational-sheets-cpp-7)
+- Shared cases `r22-exact-remainder-by-zero-rejected`, `r22-exact-nan-rejected`,
   `r22-rational-non-integer-argument-rejected` and
   `r22-rational-zero-denominator-rejected` remain **unsupported**. Internal
   absence/rejection is not proof of the required diagnostic.

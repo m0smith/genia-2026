@@ -200,8 +200,8 @@ Classification: **Valid** (Experimental, Python reference host)
 
 ## Relational Sheets
 
-Use `sort_rows(before, sheet)` with a Boolean row comparator. Ties stay in input order. Experimental on the Python reference host. C++ support is tracked
-under #1346 and #1330.
+Use `sort_rows(before, sheet)` with a Boolean row comparator. Ties stay in input order.
+Both the Python reference host and the CPP-7 C++ host implement Experimental relational Sheets.
 
 <!-- [case: core-r31-sort-rows] -->
 ```genia
@@ -210,7 +210,7 @@ before = (a, b) -> row_get(a, "total") < row_get(b, "total")
 s |> sort_rows(before) |> column("total")
 ```
 
-Classification: **Valid** (Experimental, Python reference host)
+Classification: **Valid** (Experimental, Python reference host and CPP-7 C++ host)
 
 ## Representation
 
