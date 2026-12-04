@@ -74,7 +74,7 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`54b7b80a53bfc7c61cbe20ec8f8e5ad827ecfd5f` (R31 CPP-7). Both Sheet capabilities are supported. The C++ adapter
+`b721905a177ef68b8a2702936b0fc181ddc78354` (R31 CPP-7). Both Sheet capabilities are supported. The C++ adapter
 declares authority revision `974e2dc6f6e03654b7fb31be96182fc2cad528c7`.
 The runner classifies a checkout at that revision as `current` and a
 descendant as `resolvable_ancestor`.

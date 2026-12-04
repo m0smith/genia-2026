@@ -150,7 +150,7 @@ Standalone `map2` cases have no `sheet_values` requirement. R31 can take
 Python and the pinned CPP-7 C++ host implement Experimental `sort_rows/2`
 and `inner_join/4`. All 40 shared relational cases, including the validated
 report, require both Sheet capabilities. The consumer workflows select
-`54b7b80a53bfc7c61cbe20ec8f8e5ad827ecfd5f` and remove the `sheet_relational` gap together. The 46 earlier
+`b721905a177ef68b8a2702936b0fc181ddc78354` and remove the `sheet_relational` gap together. The 46 earlier
 Sheet cases retain their existing selection and pass on both hosts.
 Under F6, Python host tests cover protected-key precedence and shared
 evidence remains tracked under `config_protected` for R32.
