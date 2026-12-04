@@ -147,19 +147,18 @@ Standalone `map2` cases have no `sheet_values` requirement. R31 can take
 
 ### Relational Sheets
 
-The Python reference host implements Experimental `sort_rows/2` and
-`inner_join/4`. The 40 relational shared cases, including the PY-2 validated
-report, require both `sheet_values` and `sheet_relational`. The 46 earlier
-Sheet cases retain their existing coverage. The pinned C++ host declares
-`sheet_values` (R31 CPP-6) but does not declare `sheet_relational`. The genia-cpp Sheet lane tracks this gap under #1346
-and #1330 for R31-A. Remove the gap when C++ declares the capability,
-applicable shared cases pass, and parity reports `PARITY_OK`. Under F6,
-the Python host tests cover protected-key precedence and shared evidence
-remains accounted under `config_protected` for R32. [R31 release evidence](../../releases/R31.md)
+Python and the pinned CPP-7 C++ host implement Experimental `sort_rows/2`
+and `inner_join/4`. All 40 shared relational cases, including the validated
+report, require both Sheet capabilities. The consumer workflows select
+`289e8c161f0995267336ad5b802c2ce105da860d` and remove the `sheet_relational` gap together. The 46 earlier
+Sheet cases retain their existing selection and pass on both hosts.
+Under F6, Python host tests cover protected-key precedence and shared
+evidence remains tracked under `config_protected` for R32.
+[R31 release evidence](../../releases/R31.md#c-relational-sheets-cpp-7)
 
 ### R31 CPP-6 Sheet values evidence
 
-The host-parity and Docker workflows pin genia-cpp
+At CPP-6, the host-parity and Docker workflows pinned genia-cpp
 `838746d830886b6ec37e5cab18d6c14c4b2cc61f`, the merge of
 [genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69) (reviewed head
 `9707635f8210462e3abe7d9a95bfc98afd57ba1c`, identical tree), which

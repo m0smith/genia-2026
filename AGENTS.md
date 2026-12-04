@@ -430,6 +430,13 @@ security sandbox. Agents with an MCP client may prefer it for parsing and runnin
 Genia source (`docs/ai/LLM_CONTRACT.md`); `GENIA_STATE.md` sections 9.49-9.50
 and `docs/releases/R28.md` are the implemented truth.
 
+**R31-A implementation status.** The CPP-7 integration provides Experimental
+`sort_rows/2` and `inner_join/4` on the pinned C++ host. Verify the 46 original
+Sheet cases and the 40 relational cases through normal capability selection.
+The independent review and R31-A acceptance are separate gates. R31-B1/B2 and
+the R32 protected-key evidence remain separately scheduled.
+[Release record](docs/releases/R31.md)
+
 Prefer work that strengthens Genia's first killer workflow:
 **Outcome-aware validated data pipelines.**
 

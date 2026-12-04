@@ -65,8 +65,8 @@ a Boolean. For a strict weak ordering, rows that tie keep their input order.
 Experimental `inner_join(left_key, right_key, right, left)` matches by legal
 map-key equality. It retains left columns and appends right non-key columns.
 Duplicate matches appear in left-then-right input order. Empty results keep
-their schema. Either operation can be a data-last pipeline stage. C++
-`sheet_relational` is unsupported (#1346, #1330).
+their schema. Either operation can be a data-last pipeline stage. Both
+operations are Experimental on Python and the CPP-7 C++ host.
 
 The validated report example keeps bad quantities in the diagnostic list and
 uses `map2` to compute exact totals from the clean Sheet's quantity and price

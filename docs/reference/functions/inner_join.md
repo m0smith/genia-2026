@@ -6,7 +6,7 @@
 inner_join(left_key, right_key, right, left)
 ```
 
-Join matching Sheet keys in left-then-right row order, retaining duplicate matches and the left key.
+Join matching Sheet keys in left-then-right row order, retaining duplicate matches and the left key. The pinned C++ host supports this under `sheet_relational`.
 
 ---
 
