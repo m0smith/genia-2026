@@ -52,8 +52,9 @@ Callbacks receive Outcome elements unchanged and may return Outcome elements.
 An outer `none` argument still follows ordinary call propagation before
 `map2` runs. Use `column(name, sheet)` to obtain a List and
 `with_column(name, values, sheet)` to attach an explicitly computed List of
-the stored row count to a fresh Sheet. C++ Sheet and List delivery are tracked
-for R31 (#1330) and R33 (#1018), respectively.
+the stored row count to a fresh Sheet. The bounded C++ host supports these
+Sheet operations under `sheet_values` (R31 CPP-6, #1330); standalone C++
+`map2` delivery is tracked for R33 (#1018).
 
 ## Ordering and joining Sheets
 

@@ -41,7 +41,7 @@ Browser playground adapter note:
 | `-c` | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented | command mode |
 | `-p` | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented | pipe mode; C++ (R27 E27-2) passes the 16 `requires: [cli_pipe_mode]` shared cases, with no trailing script arguments and no config/model/Template/`json_compat` pipelines |
 | REPL | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented | portable `repl` contract in `../design/r26-cpp-repl-contract.md`; C++ implements the scripted-session observations, including complete semicolon-separated submissions without implicit main dispatch, and declares `repl` supported; interactive terminal mechanics remain host-local |
-| Sheet values / `sheet_values` | Implemented (Experimental) | Not Implemented | Not Implemented | Not Implemented | Not Implemented | UNSUPPORTED | Immutable Sheets, pure eager `sheet_records/1`, `column/2` and `with_column/3` are implemented on the Python reference host; 46 shared cases (including 11 R30 cases) are capability-gated, with exact paths in issue-backed #1330. See the [R29 release record](../releases/R29.md). Sheet record conversion loses schema at zero rows. Sheet stays non-Seq, with no implicit Flow conversion. |
+| Sheet values / `sheet_values` | Implemented (Experimental) | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented | Immutable Sheets, pure eager `sheet_records/1`, `column/2` and `with_column/3` are implemented on the Python reference host. C++ (R31 CPP-6, #1330) declares `sheet_values` supported and passes all 46 shared cases that require it (44 `[sheet_values]`, 2 `[flow_phase_1, sheet_values]`, including 11 R30 cases) through normal capability selection; no C++ gap entry remains. See the [R29 release record](../releases/R29.md) and [R31 release record](../releases/R31.md). Sheet record conversion loses schema at zero rows. Sheet stays non-Seq, with no implicit Flow conversion. |
 | Relational Sheets / `sheet_relational` | Implemented (Experimental) | Not Implemented | Not Implemented | Not Implemented | Not Implemented | UNSUPPORTED | Python implements `sort_rows/2` and `inner_join/4`. All 40 relational shared cases require both Sheet capabilities. The C++ gap is tracked under #1346 and #1330. |
 | Flow phase 1 | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented | lazy pull-based single-use Flow; C++ (R27 E27-1, E27-5) passes the 37 `requires: [flow_phase_1]` shared cases; `tee`/`merge`/`zip`, `rules`/`refine`, list-form `scan` and Flow display are not implemented in C++ |
 | configuration environment snapshot | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Python snapshots `os.environ` only during explicit immutable provider construction; portable hosts may report capability unavailable; E13-7 verifies public portability wording |
@@ -74,7 +74,13 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`7e32938f2c4695378562f6c2fc8131a243482291` ([genia-cpp #64](https://github.com/m0smith/genia-cpp/pull/64)).
+`838746d830886b6ec37e5cab18d6c14c4b2cc61f`, the merge of [genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69)
+(R31 CPP-6; reviewed head `9707635f8210462e3abe7d9a95bfc98afd57ba1c`, identical tree). That adapter declares `sheet_values` supported, and all 46 shared cases that
+require it pass. It still declares the contract revision
+`8ad371551b0de2ada39bf39266066e918b966200`, so a run from a newer genia-2026 checkout
+classifies the revision as `resolvable_ancestor` (current-main compatibility). It builds on
+CPP-2 through CPP-5 and on [genia-cpp #64](https://github.com/m0smith/genia-cpp/pull/64)
+(`7e32938f2c4695378562f6c2fc8131a243482291`, the previous pin).
 The pinned adapter implements ordinary-call `none(...)` propagation and the local
 unguarded fixed-arity `none(reason)` declaration subset with same-arity ordinary
 fallbacks. The ten `ordinary-call-none-*` shared eval cases cover propagation,

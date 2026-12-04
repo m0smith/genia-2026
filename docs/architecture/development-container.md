@@ -193,6 +193,14 @@ checkouts, then runs:
 5. the repository's clang-tidy check
 6. the real shared conformance runner against `genia-adapter`
 
+Known failure: at the R31 CPP-6 genia-cpp pin, the clang-tidy step does not
+finish within the job's 45-minute timeout, so the job is cancelled before the
+conformance steps. The maintainer accepted this as a known failure. It is
+tracked, with the measured timings, in
+[#1357](https://github.com/m0smith/genia-2026/issues/1357). The workflow runs
+only for pull requests that touch its listed paths, for pushes to
+`infra/docker-dev-environment`, and on manual dispatch.
+
 Both this workflow and the host-parity workflow pin the C++ source checkout to
 the merged genia-cpp #50 revision `0a119f67d92cb08c2feaf975610722a2fa7555c8` (reviewed PR head
 `0502d436286c110b19ebbeb796f07ed4119fb06f`). This is the bounded Model B Slice A parser/lowering implementation,

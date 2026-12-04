@@ -186,8 +186,8 @@ Classification: **Valid** (directly tested, Experimental)
 
 Experimental on the Python reference host. Use `column(name, sheet)` to
 read exact cells in row order and `with_column(name, values, sheet)` to
-append a distinct column with one value per row. C++ Sheet support is tracked
-under #1330.
+append a distinct column with one value per row. The bounded C++ host
+supports them under `sheet_values` (R31 CPP-6, #1330).
 
 <!-- [case: core-r30-sheet-column] -->
 ```genia
@@ -220,7 +220,7 @@ Classification: **Valid** (Experimental, Python reference host)
 | debug string | `debug_repr(value)` |
 | template string | `format(template_or_format, values)` |
 | experimental format value | `Format(template)` |
-| Sheet records | `sheet_records(sheet)` → eager ordered List<Map>; **Experimental, Python reference host**; raw keys/cells preserved, zero-row schema lost; Sheet stays non-Seq; C++ unsupported (#1330) |
+| Sheet records | `sheet_records(sheet)` → eager ordered List<Map>; **Experimental, Python reference host**; raw keys/cells preserved, zero-row schema lost; Sheet stays non-Seq; C++ supported under `sheet_values` (#1330) |
 | Sheet CSV text | `render_csv(sheet)` — deterministic header/row order; **Experimental** |
 
 `display`, `debug_repr`, and `format` return strings. They do not write output. Representation does not affect value identity. `Format(template)` is Experimental and is for output representation, not value templates. `format` supports named placeholders (`{name}`), field-path placeholders (`{user.name}`, `{user.address.city}`) for dot-separated nested map lookup (Experimental, #290), positional placeholders (`{0}`), debug placeholders (`{name:?}`, `{0:?}`), escaped braces (`{{`, `}}`), and an experimental limited set of field specs (#169): `{field:<N}` left-align, `{field:>N}` right-align, `{field:^N}` center, `{n:.N}` precision, `{n:0N}` zero-pad, `{n:,}` comma-group. Ordinary replacements use display rendering; exact `:?` replacements use debug rendering. Field paths are lookup-only: no expressions, list indexing, optional chaining, or filters.
