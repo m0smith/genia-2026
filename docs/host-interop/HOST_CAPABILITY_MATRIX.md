@@ -74,8 +74,8 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`9707635f8210462e3abe7d9a95bfc98afd57ba1c` ([genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69),
-R31 CPP-6). That adapter declares `sheet_values` supported, and all 46 shared cases that
+`838746d830886b6ec37e5cab18d6c14c4b2cc61f`, the merge of [genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69)
+(R31 CPP-6; reviewed head `9707635f8210462e3abe7d9a95bfc98afd57ba1c`, identical tree). That adapter declares `sheet_values` supported, and all 46 shared cases that
 require it pass. It still declares the contract revision
 `8ad371551b0de2ada39bf39266066e918b966200`, so a run from a newer genia-2026 checkout
 classifies the revision as `resolvable_ancestor` (current-main compatibility). It builds on

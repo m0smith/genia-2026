@@ -160,8 +160,9 @@ remains accounted under `config_protected` for R32. [R31 release evidence](../..
 ### R31 CPP-6 Sheet values evidence
 
 The host-parity and Docker workflows pin genia-cpp
-`9707635f8210462e3abe7d9a95bfc98afd57ba1c`
-([genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69)), which
+`838746d830886b6ec37e5cab18d6c14c4b2cc61f`, the merge of
+[genia-cpp #69](https://github.com/m0smith/genia-cpp/pull/69) (reviewed head
+`9707635f8210462e3abe7d9a95bfc98afd57ba1c`, identical tree), which
 declares `sheet_values` supported. It keeps the contract revision
 `8ad371551b0de2ada39bf39266066e918b966200`, which holds all 46 original
 cases unchanged. Of those cases, 44 require `[sheet_values]` and 2 require
