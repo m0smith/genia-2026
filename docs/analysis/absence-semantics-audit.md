@@ -1,6 +1,8 @@
 # Absence Semantics Audit
 
-This document audits the current `nil` / Python `None` / `none(...)` behavior in the Genia codebase before any further absence-semantics redesign work.
+This is a historical audit of `nil` / Python `None` / `none(...)` behavior before later absence-semantics work, not a statement of current language behavior. Present-tense descriptions, findings, and proposed follow-ups below refer to that audit snapshot; consult [GENIA_STATE.md](../../GENIA_STATE.md) for current implemented behavior.
+
+Legacy source-level slash named access (`lhs/name`) was removed by [#337](https://github.com/m0smith/genia-2026/issues/337). Current narrow named access uses dot syntax (`lhs.name`) for maps and modules. Internally, dot access lowers to `IrBinary(op=SLASH, named_access=true)`; ordinary division uses `IrBinary(op=SLASH)` without named access. The internal `SLASH` operator name does not imply support for the removed source-level syntax. See [Core IR portability](../architecture/core-ir-portability.md).
 
 It is intentionally descriptive.
 It does not propose new syntax, automatic lifting, or a pipeline redesign.
@@ -93,7 +95,7 @@ This means the host bridge currently preserves “absence happened” but does n
   - `nth(...) -> none("index-out-of-bounds", ...)`
 - Canonical map helper `get(...)` returns `some(value)` or structured `none(...)`.
 - Compatibility map access forms remain mixed-shape:
-  - `map_get`, slash access, callable map lookup, and string projectors return raw value on success and `none(...)` on missing lookup.
+  - `map_get`, legacy source-level slash named access (since removed by #337; current named access uses dot syntax), callable map lookup, and string projectors returned raw value on success and `none(...)` on missing lookup at the audit snapshot.
 - `parse_int(...)` returns `some(int)` or `none("parse-error", context)` for ordinary parse failure.
 - Arithmetic/comparison type mismatches currently return structured `none("type-error", meta)` rather than raising.
 - Many other wrong-type situations still raise Python-side exceptions mapped as Genia runtime errors, for example:
@@ -128,7 +130,7 @@ This means the host bridge currently preserves “absence happened” but does n
 | [src/genia/interpreter.py](/Users/m0smith/projects/genia-2026/src/genia/interpreter.py) | `eval_program(...)`, `eval_tail(...)`, `eval_function_body(...)` | Internal empty-result paths still use raw Python `None` | Mostly no | Internal inconsistency | Leave as internal sentinel unless it leaks; normalize at public boundaries only |
 | [src/genia/interpreter.py](/Users/m0smith/projects/genia-2026/src/genia/interpreter.py) | `log`, `print`, `run`, `sleep`, `flush`, `send`, `cell_send` | Return Python `None`, then rely on `_normalize_nil(...)` in call dispatch | Usually yes | Internal inconsistency with safe normalization | Acceptable in short term; centralize boundary normalization and avoid bypass paths |
 | [src/genia/interpreter.py](/Users/m0smith/projects/genia-2026/src/genia/interpreter.py) | `_main(...)` vs `run_source(...)` / harnesses | CLI/file mode suppresses final `none("nil")`, while direct embedding and doc harnesses may still print it | Yes | User-visible host-boundary inconsistency | Pick one documented output policy per entrypoint and make harness docs/tests explicit |
-| [src/genia/interpreter.py](/Users/m0smith/projects/genia-2026/src/genia/interpreter.py) | `GeniaMap.get(...)` / `map_get` / map call / string projector / slash access | Success shape is raw value, not `some(value)`; missing shape is `none(...)` | Yes | Public API inconsistency | Preserve for compatibility, but continue steering canonical docs/examples to `get(...)` |
+| [src/genia/interpreter.py](/Users/m0smith/projects/genia-2026/src/genia/interpreter.py) | `GeniaMap.get(...)` / `map_get` / map call / string projector / legacy source-level slash named access (removed by #337; current named access uses dot syntax) | At the audit snapshot: success shape is raw value, not `some(value)`; missing shape is `none(...)` | Yes | Public API inconsistency | Historical recommendation: preserve compatibility lookup forms, but steer canonical docs/examples to `get(...)`; this does not recommend restoring removed slash named access |
 | [src/genia/interpreter.py](/Users/m0smith/projects/genia-2026/src/genia/interpreter.py) | `eval_binary(...)` and `eval_unary(...)` | Operator type mismatches return `none("type-error", meta)` instead of raising | Yes | Semantic choice that differs from many other wrong-type failures | Decide whether operators stay absence-producing or move to hard errors; document one rule clearly before changing anything |
 | [src/genia/utf8.py](/Users/m0smith/projects/genia-2026/src/genia/utf8.py) | `format_display(...)`, `format_debug(...)` | Raw Python `None` is rendered as `none("nil")`, hiding host leaks | Yes | Tooling-side normalization leak | Useful today, but it can mask accidental raw `None` at the runtime boundary |
 | [src/genia/std/prelude/eval.genia](/Users/m0smith/projects/genia-2026/src/genia/std/prelude/eval.genia) and [src/genia/std/prelude/syntax.genia](/Users/m0smith/projects/genia-2026/src/genia/std/prelude/syntax.genia) | Metacircular/pair helpers still use `nil` as source-level terminator spelling | Yes | Intentional legacy surface | Keep until a dedicated pair/pair-list cleanup; do not confuse this with a separate runtime nil value |
