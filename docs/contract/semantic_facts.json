@@ -646,7 +646,7 @@
             {
               "kind": "state_text",
               "anchor": "state:host-status",
-              "fragment": "not Python feature parity"
+              "fragment": "The capability declarations cover the bounded shared cases."
             },
             {
               "kind": "manifest",
