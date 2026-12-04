@@ -1,4 +1,4 @@
-"""Guard the R31 CPP-6 consumer integration: genia-cpp pin and Sheet gap register.
+"""Guard the R31 CPP-7 consumer integration: genia-cpp pin and Sheet gap register.
 
 These are CI/process and documentation checks, not portable-behavior evidence.
 The shared Sheet specs and the host-parity gate remain the behavioral oracle;
@@ -52,13 +52,16 @@ def test_workflows_and_matrix_select_one_cpp_revision():
     assert f"`{parity}`" in section
 
 
-def test_sheet_values_gap_removed_and_relational_gap_retained():
-    """CPP-6 removes only the sheet_values gap; sheet_relational stays a C++ gap."""
-    gaps = _gaps()
-    assert "sheet_values" not in gaps
-    relational = gaps["sheet_relational"]
-    assert relational["affected_host"] == "cpp"
-    assert len(relational["affected_tests"]) == 40
+def test_cpp_pin_supports_both_sheet_capabilities():
+    """Keep both Sheet gaps removed and the pinned host status visible in the matrix."""
+    assert {"sheet_values", "sheet_relational"}.isdisjoint(_gaps())
+    matrix = (ROOT / "docs/host-interop/HOST_CAPABILITY_MATRIX.md").read_text(encoding="utf-8")
+    for capability in ("sheet_values", "sheet_relational"):
+        row, = [
+            line for line in matrix.splitlines()
+            if line.startswith("| ") and f"/ `{capability}` |" in line
+        ]
+        assert row.split("|")[7].strip() == "Implemented (Experimental)"
 
 
 def test_original_sheet_cases_keep_their_capability_gate():
