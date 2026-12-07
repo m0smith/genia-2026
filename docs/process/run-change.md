@@ -24,6 +24,25 @@ Before each authorized phase/slice, read relevant GitHub issue decisions, accept
 
 **Transition:** This policy is prospective after issue #1321's process PR merges. #1250 RED-C/GREEN-C still needs an explicit issue-specific authorization. No implicit merge, issue closure or R29 authorization.
 
+## Execution evidence and the issue ledger (#1363)
+
+This rule applies prospectively. Git holds executable RED tests (committed separately before GREEN), implementation,
+specs, lasting contracts and designs, maintained docs, reusable tooling, and intentional executable test fixtures such as those in `tests/data`.
+Do not commit generated execution logs, archives, run dumps, or per-task preflight, handoff, review, or acceptance records in any format.
+Never force-add ignored execution artifacts. Keep scratch in existing ignored directories such as `.genia/process/tmp/`.
+
+The task issue's append-only top-level comments are the canonical process ledger. Preserve observed RED before implementation.
+Record the exact SHA/tree, command, applicable environment and host pins and resource settings, exit code and counts,
+relevant failure excerpt, and evidence links and checksums where applicable. Keep failed evidence and distinguish inherited from new results.
+A concise, sufficient record of a deterministic failure may live in the comment. Full raw logs are optional for such runs.
+
+When auditability requires raw evidence (for example, intermittent, load-sensitive, cross-host, or disputed results), retain it outside
+the source tree in existing storage with verified access, retention, and confidentiality. Record its URL or reference and hash, identifying original and redacted evidence.
+Expiring CI artifacts or local scratch alone are insufficient for durable retention. Verify GitHub attachment retention and mutability before relying on them.
+STOP if sufficient evidence cannot be preserved. Never publish secrets or protected content.
+Existing tracked historical evidence is grandfathered. Keep it and preserve Git history.
+The existing RED/GREEN, review, conformance, CI, and acceptance gates continue to apply.
+
 ## Full regression in socket-restricted environments
 
 Run both partitions on the first attempt:

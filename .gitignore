@@ -82,3 +82,9 @@ site/
 
 .genia/process/tmp/
 .claude/worktrees/
+
+# Generated execution artifacts (#1363)
+.genia/process/**/*.tar.gz
+.genia/process/**/*.tgz
+.genia/process/**/*.zip
+.genia/process/*-evidence/

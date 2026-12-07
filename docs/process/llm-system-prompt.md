@@ -37,6 +37,7 @@ Rules:
 - These are temporary LLM coordination artifacts.
 - They are NOT canonical documentation.
 - They must NOT be committed.
+- Record phase results and execution evidence in the task issue ledger per [run-change](run-change.md#execution-evidence-and-the-issue-ledger-1363) and never force-add ignored handoff or evidence files.
 - Each phase must read prior handoffs before starting. An explicitly authorized bounded slice may use one consolidated, verified GitHub issue handoff instead of per-phase handoffs (`docs/process/llm-prompts.md`).
 - If required handoff files are missing → STOP and report.
 - Distillation must extract durable documentation into canonical docs, then remove or mark handoffs for deletion.
