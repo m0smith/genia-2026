@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: m0smith/genia-cpp
-          ref: 289e8c161f0995267336ad5b802c2ce105da860d # R31 CPP-7 relational Sheets
+          ref: 37e21d31be029114c3b29852b0c835aebf872d71 # genia-cpp #70 merge, R31 CPP-7 relational Sheets
           path: workspace/genia-cpp
 
       - name: Build development image
