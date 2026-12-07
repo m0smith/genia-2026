@@ -1,6 +1,5 @@
 """Run R31 shared relational specifications and pin their capability accounting."""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +8,7 @@ import pytest
 
 from tools.spec_runner.comparator import compare_spec
 from tools.spec_runner.executor import execute_spec
-from tools.spec_runner.loader import load_spec
+from tools.spec_runner.loader import discover_specs, load_spec
 
 SPEC_ROOT = Path(__file__).resolve().parents[2] / "spec"
 CASES = sorted(SPEC_ROOT.glob("*/r31-*.yaml"))
@@ -24,12 +23,14 @@ def test_r31_shared_case(path):
     assert not mismatches, (actual, mismatches)
 
 
-def test_relational_gap_accounts_for_every_spec():
-    gaps = json.loads((SPEC_ROOT / "known_host_gaps.json").read_text())["gaps"]
-    gap, = [item for item in gaps if item["capability"] == "sheet_relational"]
-    assert gap["affected_host"] == "cpp"
-    assert sorted(gap["affected_tests"]) == sorted(path.stem for path in CASES)
-
+def test_every_relational_spec_keeps_both_sheet_requirements():
+    """Keep the complete R31 suite behind both existing Sheet capabilities."""
+    specs, invalid = discover_specs()
+    assert not invalid
+    relational = [spec for spec in specs if "sheet_relational" in spec.requires]
+    assert len(relational) == 40
+    assert {spec.path.resolve() for spec in relational} == set(CASES)
+    assert {spec.requires for spec in relational} == {("sheet_values", "sheet_relational")}
 
 def test_relational_report_example_matches_shared_spec():
     """Keep the tutorial program and Python file-mode output tied to the shared oracle."""

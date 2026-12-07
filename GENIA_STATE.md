@@ -119,8 +119,8 @@ Scaffolded or planned, not implemented as hosts:
 
 - **C++ host (`m0smith/genia-cpp`), current state.** The bounded production floor is parser, AST lowering, command/file CLI, local open
   functions, Ref/Cell/local Process, a scripted REPL, Bytes/UTF-8 and strict JSON data bridges, Flow phase 1, `genia -p` pipe mode, and
-  Sheet values (`sheet_values`, R31 CPP-6), each declared `supported` only for the shared cases carrying the matching `requires:`
-  capability. It is not Python feature parity (relational Sheets, `sheet_relational`, remain a tracked gap); pinned evidence and gaps
+  Sheet values (`sheet_values`, R31 CPP-6) and relational Sheets (`sheet_relational`, R31 CPP-7).
+  The capability declarations cover the bounded shared cases. Pinned evidence and remaining gaps
   live in `docs/releases/R24.md` through `R27.md`, `docs/releases/R31.md`, `spec/known_host_gaps.json`, and the host parity gate.
   - **Numeric subset:** see [bounded numeric support and gaps](https://github.com/m0smith/genia-2026/blob/main/docs/host-interop/numeric-host-status.md), sections 9.21/9.32.
   - **Scripted REPL:** one environment retained across complete semicolon-separated submissions, normalized failure reporting, recovery; interactive
@@ -631,9 +631,10 @@ Key-cell errors give side and zero-based row.
 
 Both return fresh Sheets without changing their inputs. Outer calls propagate
 the first `none` in argument order before validation.
-Experimental on the Python reference host. C++ `sheet_relational` is
-**UNSUPPORTED** (#1346, #1330). F6 keeps protection tests Python-only
-until shared R32 evidence.
+Experimental on both hosts. C++ `sheet_relational` is **SUPPORTED**
+for the 40 shared cases requiring both Sheet capabilities (R31 CPP-7, #1346).
+Under F6, the Python host tests cover protected carriers and protected-key
+precedence. Shared protection evidence remains scheduled for R32.
 
 The R31 validated report combines both operations with Outcome-aware
 validation, exact line totals and deterministic CSV. The shared case
@@ -669,7 +670,7 @@ and lifecycle envelopes remain unchanged.
 **Experimental Python reference host.** See the [R29 release record](https://github.com/m0smith/genia-2026/blob/main/docs/releases/R29.md).
 C++ `sheet_values` is **SUPPORTED** by the bounded genia-cpp host: all 46 shared cases
 requiring it pass through normal capability selection (R31 CPP-6, `m0smith/genia-2026#1330`).
-C++ `sheet_relational` remains **UNSUPPORTED**.
+
 
 ## 3) Implemented syntax and expression forms
 <!-- anchor: state:syntax-forms -->

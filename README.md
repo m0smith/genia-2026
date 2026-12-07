@@ -1840,8 +1840,9 @@ rows in the `rows/1` pair format and returns a Boolean. Use
 `left |> inner_join(left_key, right_key, right)` to match legal key values.
 The result keeps the left columns, appends the right non-key columns, and
 retains duplicate matches in left-then-right order. Empty results keep this
-schema. Both operations preserve their inputs. C++ `sheet_relational` is
-unsupported (#1346, #1330).
+schema. Both operations preserve their inputs. The pinned C++ host supports
+both under `sheet_relational` (R31 CPP-7, #1346). Protected-key evidence
+remains on the Python reference host under F6.
 Run `genia examples/r31_relational_validated_report.genia` for the tested
 supplier-order workflow. [R31 release evidence](docs/releases/R31.md)
 
@@ -1864,7 +1865,7 @@ is bounded; no implicit Sheet-to-Flow or new List-to-Flow builtin is added.
 Compose the List with existing filter/map/validation. Bind
 `validated = collect_validated(results)`, then call `collect_sheet(validated.clean)`. Existing
 protected sinks, Outcome data and lifecycle envelopes retain their own rules.
-C++ `sheet_values` is **SUPPORTED** for its 46 shared cases (R31 CPP-6, #1330); C++ `sheet_relational` remains unsupported. The Model B prerequisite is satisfied by [#1251 foundation acceptance](https://github.com/m0smith/genia-2026/issues/1251#issuecomment-7106114342).
+C++ `sheet_values` is **SUPPORTED** for its 46 shared cases (R31 CPP-6, #1330). The Model B prerequisite is satisfied by [#1251 foundation acceptance](https://github.com/m0smith/genia-2026/issues/1251#issuecomment-7106114342).
 See the [R29 release record](docs/releases/R29.md) for the merged scope and verification evidence.
 
 ### row_get ergonomic row access (**Experimental**, issue #363)

@@ -6,7 +6,7 @@
 sort_rows(before, sheet)
 ```
 
-Stably order Sheet rows with a strict-boolean comparator over row pairs.
+Stably order Sheet rows with a strict-boolean comparator over row pairs. The pinned C++ host supports this under `sheet_relational`.
 
 ---
 
