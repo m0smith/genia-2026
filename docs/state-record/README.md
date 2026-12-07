@@ -29,3 +29,14 @@ The [legacy section crosswalk](crosswalk.md) maps every retired `GENIA_STATE.md`
 | [numeric-r21-r23-records.md](numeric-r21-r23-records.md) | 9.21-9.37 | `docs/releases/R21.md` to `R23.md` |
 | [provider-proof-records.md](provider-proof-records.md) | 9.38-9.39 | `docs/design/p8-alternate-provider-substitution-proof-design.md`, `p9-genia-wit-interoperability-mapping.md` |
 | [r28-mcp-records.md](r28-mcp-records.md) | 9.41-9.51 history | `docs/releases/R28.md` |
+
+## Historical named-access excerpt (#370)
+
+This non-authoritative historical excerpt preserves displaced wording, not current behavior or a
+current diagnostic claim. `GENIA_STATE.md` remains the final authority and governs named access.
+Source: `GENIA_STATE.md` at baseline `d401f322c692e8c3620509854065692c2605c61a`, line 1187,
+within ledger row B057 (`docs/analysis/state-distillation-migration-map.json`).
+
+```text
+  - non-identifier RHS (for example `lhs/(1 + 2)`) raises a clear `TypeError`
+```
