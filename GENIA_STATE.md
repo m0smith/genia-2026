@@ -865,7 +865,7 @@ Unfinished `=:` keeps REPL input incomplete. C++ validates Slice A and executes 
   - supported LHS runtime kinds: module values, map values
   - map missing key => `none("missing-key", {key: "name"})`
   - module missing export => clear error
-  - non-identifier RHS (for example `lhs/(1 + 2)`) raises a clear `TypeError`
+  - Dot named access requires a bare identifier RHS.
   - this does not add general member/index access
 ## 4.1) Python host interop layer (implemented, allowlisted)
 
