@@ -29,7 +29,7 @@ At the beginning of each task, consult the latest `AGENTS.md` and the four autho
 - Prefer concise prompts naming the issue, objective, exact candidate, changed scope, mandatory instructions and stop condition. Link existing acceptance criteria rather than restating them.
 - Default to **one implementer and one independent final reviewer** for bounded code-bearing medium/high-risk slices. Avoid duplicate mid-slice reviews unless semantic or safety uncertainty warrants escalation; independence is never replaced by an implementer's self-report.
 - Parallel agents only for non-overlapping worktrees and clearly separable tasks. Do not launch several agents to restate the same review.
-- Store comprehensive findings, test artifacts and provenance in the relevant GitHub issue/PR. Return a short decision summary: outcome, actual blockers, evidence link and next action. Logs remain accessible, not suppressed.
+- Record execution evidence and provenance in the task issue ledger and keep execution artifacts out of source Git per [run-change](run-change.md#execution-evidence-and-the-issue-ledger-1363). Return a short decision summary with the outcome, actual blockers, evidence link, and next action.
 - Prefer a lower-cost model for mechanical, well-bounded work when supported; use deeper reasoning for semantic uncertainty, architecture, root-cause analysis and independent skeptical audits. Model choice never relaxes acceptance criteria.
 
 ## 5. Optional OpenClaw coordination (experimental)
