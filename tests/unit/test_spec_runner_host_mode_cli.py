@@ -12,6 +12,8 @@ import shlex
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.spec_runner import runner
 from tools.spec_runner.loader import InvalidSpec, LoadedSpec
 
@@ -56,10 +58,25 @@ def _crafted_specs() -> tuple[list[LoadedSpec], list[InvalidSpec]]:
     )
 
 
-def test_host_mode_reports_every_taxonomy_outcome_and_exits_nonzero(monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("startup_delay", [0.0, 0.75], ids=["ordinary", "slow-start"])
+def test_host_mode_reports_every_taxonomy_outcome_and_exits_nonzero(
+    monkeypatch, capsys, startup_delay: float,
+) -> None:
+    """A slow-but-correct fixture must retain the same six CLI classifications.
+
+    Delay the actual interpreter launcher, not the result/assertion: 0.75 s
+    deliberately exceeds the old 0.5 s test deadline without CPU saturation.
+    This is Python subprocess infrastructure coverage, not language semantics.
+    """
+    command = shlex.join([
+        sys.executable, "-c",
+        "import runpy, time; "
+        f"time.sleep({startup_delay!r}); "
+        "runpy.run_module('tools.spec_runner.fixtures.protocol_fixture_adapter', run_name='__main__')",
+    ])
     monkeypatch.setattr(runner, "discover_specs", _crafted_specs)
 
-    exit_code = runner.main(["--host", FIXTURE_ADAPTER_COMMAND, "--host-timeout", "0.5"])
+    exit_code = runner.main(["--host", command, "--host-timeout", "0.5"])
 
     out = capsys.readouterr().out
     assert exit_code == 1  # protocol_error/crash/timeout present
