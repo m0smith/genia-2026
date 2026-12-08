@@ -1,4 +1,4 @@
-# Supported-Host Parity Inventory and Schedule (R30–R39)
+# Supported-Host Parity Inventory and Schedule (R30–R39, R43–R44)
 
 Status: **Planning record — non-authoritative.** `GENIA_STATE.md` remains final
 authority for implemented behavior. This file schedules parity work; it
@@ -76,7 +76,7 @@ host parity gate reports `PARITY_OK` (see `cpp-host-gap-burndown.md`).
 | `doc_help` (a *required* manifest capability) declared `unsupported` by C++ | 17 sole + 29 combined unsupported | #1018 | R33 |
 | `prelude_autoload` `partial` | 7 combined unsupported | #1018 | R44 (#1366; prerequisite for core-library rows below) |
 | `core_ir_eval` `partial`, `shared_spec_runner` `partial` | umbrella flags; resolved by rows in C | #1018 | closes when C rows close |
-| `open_functions` hidden partial | 26 cases tagged only `open_functions` still unsupported: `extend`/`use` selection, mutual tail calls, Option-aware strata, varargs precedence, help provenance, grouped-header capture errors | #1018 | R44 (#1366; five `r20-option-*` cases remain after #1347) |
+| `open_functions` hidden partial | 25 cases tagged only `open_functions` remain unsupported (26 in the earlier inventory): `extend`/`use` selection, mutual tail calls, Option-aware strata, varargs precedence, help provenance, grouped-header capture errors | #1018 | R44 (#1366; five `r20-option-*` cases remain after #1347) |
 | `json_strict` hidden partial | `flow/json-representation-template-flow` | #1018 | R32 (with Templates), unless demonstrated to be an R31 prerequisite or separately approved earlier |
 
 ### C. Ungated shared cases unsupported on C++ (493; no capability flag)
