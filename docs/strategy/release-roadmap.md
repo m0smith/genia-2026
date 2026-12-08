@@ -103,8 +103,6 @@ Planning issue #845 records the decision not to merge PR #839 as one giant exact
 - **R40 — Configuration and Secret Hardening and Ergonomics**
 - **R41 — Portable Core IR Artifacts**
 - **R42 — Persistent Interactive Sessions and Jupyter Kernel** (scheduled from the R26/R27 interactive foundation, independent of R28–R41 numbering)
-- **R43 — C++ Model B execution parity** ([#1365](https://github.com/m0smith/genia-2026/issues/1365))
-- **R44 — C++ module, prelude and open-function parity** ([#1366](https://github.com/m0smith/genia-2026/issues/1366), depends on R43 where applicable)
 
 The process correction is documented in `docs/analysis/exact-numeric-gate-postmortem.md`. New implementation is re-derived from current `main` in independently mergeable slices rather than mechanically cherry-picked from #839.
 
@@ -121,9 +119,7 @@ Low-priority, unscheduled future direction: [small self-contained native executa
 - **R30–R34:** [`roadmap/r30-r32.md`](roadmap/r30-r32.md)
 - **R35–R37:** [`roadmap/r35-r37.md`](roadmap/r35-r37.md)
 - **R32 portable data-store architecture survey (planned, non-authoritative):** [`../architecture/portable-data-store-survey.md`](../architecture/portable-data-store-survey.md)
-- **Cross-cutting host capability and external process architecture (planned,
-  unnumbered):** [`../architecture/host-capability-taxonomy.md`](../architecture/host-capability-taxonomy.md)
-  and [`../architecture/external-process-execution.md`](../architecture/external-process-execution.md)
+- **Cross-cutting host capability and external process architecture (planned, unnumbered):** [`../architecture/host-capability-taxonomy.md`](../architecture/host-capability-taxonomy.md) and [`../architecture/external-process-execution.md`](../architecture/external-process-execution.md)
 - **R38:** [`roadmap/r38.md`](roadmap/r38.md)
 - **R39:** [`roadmap/r39.md`](roadmap/r39.md)
 - **R40:** [`roadmap/r40.md`](roadmap/r40.md)
@@ -216,8 +212,8 @@ durable release summary lives in [`docs/releases/R4.md`](../releases/R4.md).
 | R40 | Configuration and Secret Hardening and Ergonomics | Planned | [`roadmap/r40.md`](roadmap/r40.md) |
 | R41 | Portable Core IR Artifacts | Planned | [`roadmap/r41.md`](roadmap/r41.md) |
 | R42 | Persistent Interactive Sessions and Jupyter Kernel | Planned | [`roadmap/r42.md`](roadmap/r42.md) |
-| R43 | C++ Model B execution parity | Planned | [R43 plan](roadmap/sequence.md#r43-c-model-b-execution-parity) |
-| R44 | C++ module, prelude and open-function parity | Planned | [R44 plan](roadmap/sequence.md#r44-c-module-prelude-and-open-function-parity) |
+| R43 | C++ Model B execution parity | Planned | [R43 plan](roadmap/sequence.md#r43-c-model-b-execution-parity) · [#1365](https://github.com/m0smith/genia-2026/issues/1365) |
+| R44 | C++ module, prelude and open-function parity | Planned | [R44 plan](roadmap/sequence.md#r44-c-module-prelude-and-open-function-parity) · [#1366](https://github.com/m0smith/genia-2026/issues/1366) |
 
 ## Scheduling
 
