@@ -146,10 +146,12 @@ def test_host_mode_forwards_explicit_host_timeout(monkeypatch, capsys) -> None:
     case_calls = []
 
     def fetch_with_recorded_timeout(host_command, *, timeout, **kwargs):
+        """Record the capabilities timeout, then delegate to the real fetch."""
         capabilities_timeouts.append(timeout)
         return fetch_real_capabilities(host_command, timeout=timeout, **kwargs)
 
     def execute_with_recorded_timeout(spec, host_command, *, timeout, **kwargs):
+        """Record each case's name and timeout, then delegate to real execution."""
         case_calls.append((spec.name, timeout))
         return execute_real_spec(spec, host_command, timeout=timeout, **kwargs)
 
