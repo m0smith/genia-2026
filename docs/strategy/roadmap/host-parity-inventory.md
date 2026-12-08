@@ -1,4 +1,4 @@
-# Supported-Host Parity Inventory and Schedule (R30–R39)
+# Supported-Host Parity Inventory and Schedule (R30–R39, R43–R44)
 
 Status: **Planning record — non-authoritative.** `GENIA_STATE.md` remains final
 authority for implemented behavior. This file schedules parity work; it
@@ -54,10 +54,10 @@ host parity gate reports `PARITY_OK` (see `cpp-host-gap-burndown.md`).
 
 | Capability | Current-main unsupported (cases whose only unmet tags include it) | Tracking | Target release |
 |---|---|---|---|
-| `immutable_bindings` | 24 sole + 8 combined | #1261 | R31-B1 (#1346 M7) |
-| `default_open_functions` | 78 sole + 54 combined | #1269 | R31-B1 (#1346 M7) |
-| `closed_functions` | 42 sole + 23 combined | #1250 | R31-B1 (#1346 M7) |
-| `multi_file_eval` | 18 sole + 55 combined | #1018 | R31-B2 (#1346 M7) |
+| `immutable_bindings` | 24 sole + 8 combined | #1261 | R43 (#1365) |
+| `default_open_functions` | 78 sole + 54 combined | #1269 | R43 (#1365) |
+| `closed_functions` | 42 sole + 23 combined | #1250 | R43 (#1365) |
+| `multi_file_eval` | 18 sole + 55 combined | #1018 | R44 (#1366) |
 | `sheet_values` (inventory baseline: not declared by C++ at all) | 35 | #1330 | R31-A (D7: R30 Python-first; R31 Sheet parity commitment, #1340; #1346 M7). **Closed by R31 CPP-6:** gap entry removed; see [R31 CPP-6 evidence](#r31-cpp-6-sheet-values-evidence). |
 | `resource_io` | 0 shared cases observed | #1018 | R32 |
 | `configuration_environment_snapshot`, `configuration_dotenv_snapshot` | requires-gated config cases | #1018 | R32 |
@@ -74,9 +74,9 @@ host parity gate reports `PARITY_OK` (see `cpp-host-gap-burndown.md`).
 | Item | Evidence | Tracking | Target |
 |---|---|---|---|
 | `doc_help` (a *required* manifest capability) declared `unsupported` by C++ | 17 sole + 29 combined unsupported | #1018 | R33 |
-| `prelude_autoload` `partial` | 7 combined unsupported | #1018 | R31-B2 (prerequisite for core-library rows below; #1346 M7) |
+| `prelude_autoload` `partial` | 7 combined unsupported | #1018 | R44 (#1366; prerequisite for core-library rows below) |
 | `core_ir_eval` `partial`, `shared_spec_runner` `partial` | umbrella flags; resolved by rows in C | #1018 | closes when C rows close |
-| `open_functions` hidden partial | 26 cases tagged only `open_functions` still unsupported: `extend`/`use` selection, mutual tail calls, Option-aware strata, varargs precedence, help provenance, grouped-header capture errors | #1018 | R31-B2 (#1346 M7; the six `r20-option-*` cases overlap #1347) |
+| `open_functions` hidden partial | 25 cases tagged only `open_functions` remain unsupported (26 in the earlier inventory): `extend`/`use` selection, mutual tail calls, Option-aware strata, varargs precedence, help provenance, grouped-header capture errors | #1018 | R44 (#1366; five `r20-option-*` cases remain after #1347) |
 | `json_strict` hidden partial | `flow/json-representation-template-flow` | #1018 | R32 (with Templates), unless demonstrated to be an R31 prerequisite or separately approved earlier |
 
 ### C. Ungated shared cases unsupported on C++ (493; no capability flag)
@@ -215,12 +215,18 @@ unchanged.
 
 ## Dependency check and maintainer decisions
 
+The [remaining-work assessment](https://github.com/m0smith/genia-2026/issues/1346#issuecomment-7499584211) records the current R43/R44
+findings, including existing correctness defects and incomplete evidence.
+The [co-tagged metadata](https://github.com/m0smith/genia-2026/blob/main/docs/strategy/roadmap/host-parity-cotagged-cases.json)
+assigns current targets over historical case IDs and baseline results.
+Refresh those observations before F3 removal.
+
 Dependencies checked: R31 Sheet parity depends on whichever template,
 validation, prelude and core-library cases the `sheet_values` shared cases
 actually exercise. R32 configuration snapshots depend on protected values;
 outbound HTTP (R37) depends on protected values (R32) and `import`; serving
 (R37) depends on annotations/`serve` (R33); R34 AI/retrieval depend on R32
-protected values and the R31/R32 template rows. No dependency points backwards.
+protected values and the R31/R32 template rows. R44 depends on R43 where cases share prerequisites. R32 follows its own prerequisites under the revised R31 scope.
 
 Maintainer decisions recorded on #1341 (2026-11-24):
 
@@ -243,7 +249,7 @@ Maintainer decisions recorded on #1341 (2026-11-24):
 
 Maintainer decisions recorded on [#1346](https://github.com/m0smith/genia-2026/issues/1346) (2026-11-26; contract `1d82be1b303a90462cd1da3de71f72858192b580`, design `0932542b6f67478e955aa74a7206f74836b70b67`):
 
-- **M7 — separate R31 acceptance gates.** **R31-A**: relational operations, the C++ Sheet lane (#1330, 46 cases and its demonstrated prerequisites), C++ relational parity (new optional capability `sheet_relational`, provisional name; a temporary gap entry is added with the Python RED commit and removed within R31-A) and defect #1347. **R31-B1**: #1261, #1269, #1250. **R31-B2**: #1018 `multi_file_eval`, `prelude_autoload` partial, hidden `open_functions` partial. R31-A may be accepted independently; R31 is complete only when all three gates are accepted unless a later explicit maintainer decision revises these targets. No commitment is removed or deferred by this split.
+- **Historical M7 — original R31 acceptance gates.** The [scope reset](https://github.com/m0smith/genia-2026/issues/1346#issuecomment-7499507910) supersedes the completion schedule. [R31-A is accepted](https://github.com/m0smith/genia-2026/issues/1346#issuecomment-7498165415) and is the full revised R31 scope. The remaining obligations are tracked in R43 and R44. Original decision follows. **R31-A**: relational operations, the C++ Sheet lane (#1330, 46 cases and its demonstrated prerequisites), C++ relational parity (new optional capability `sheet_relational`, provisional name; a temporary gap entry is added with the Python RED commit and removed within R31-A) and defect #1347. **R31-B1**: #1261, #1269, #1250. **R31-B2**: #1018 `multi_file_eval`, `prelude_autoload` partial, hidden `open_functions` partial. R31-A may be accepted independently; R31 is complete only when all three gates are accepted unless a later explicit maintainer decision revises these targets. No commitment is removed or deferred by this split.
 - **F1 — `r30-sheet-reserved`.** The prerequisite is a declaration-time runtime-owned-name rejection for entry-scope `IrClosedFuncDef` (slice CPP-5 under #1330), not general annotation evaluation; #1261 moves to R31-B1. General annotation evaluation remains #1018 debt (the 20 annotation-using `doc_help` cases, R33).
 - **F3 — removal condition of `default_open_functions` and `closed_functions`:** every listed case whose other required capabilities genia-cpp supports must pass. Every remaining co-tagged case is accounted under its outstanding capability, with owner, issue, target, evidence and removal condition, in [`host-parity-cotagged-cases.json`](https://github.com/m0smith/genia-2026/blob/88e8575ad4f83b77d6ad002c9aeda55dee47a47e/docs/strategy/roadmap/host-parity-cotagged-cases.json) (82 cases at the baseline).
 - **F6 — protected-key evidence.** R31 protected-key and precedence observations are Python host-specific tests; the shared evidence is deferred to R32 under the `config_protected` family tracking.

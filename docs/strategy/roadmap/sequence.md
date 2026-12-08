@@ -80,7 +80,7 @@ R29 — Sheet Record Pipelines
 R30 — Sheet Shaped Computation
  |
  v
-R31 — Relational Sheet Operations
+R31 — Relational Sheet Operations (R31-A accepted)
  |
  v
 R32 — Portable Data Store Boundary
@@ -209,6 +209,47 @@ R29 adds the explicit Sheet record-pipeline boundary. R30 deepens it into shaped
 
 After R32 is audited, heterogeneous real-provider proving (at minimum one client/server relational provider, one document or key/value provider, and one change-feed provider) is a separately gated follow-up release candidate rather than an implicit expansion of R32. MongoDB, DynamoDB, PostgreSQL through a standard adapter, ADBC, and Datomic are candidates, not roadmap commitments. See `docs/architecture/portable-data-store-survey.md`.
 
+### R43 — C++ Model B execution parity
+
+Planned under [#1365](https://github.com/m0smith/genia-2026/issues/1365).
+The [scope reset](https://github.com/m0smith/genia-2026/issues/1346#issuecomment-7499507910) moves former R31-B1 here and former B2 to R44.
+Sequence #1261 (`immutable_bindings`), #1269
+(`default_open_functions`, including varargs and declaration ownership), then
+#1250 (`closed_functions`, including a bounded annotation subset to scope in
+pre-flight). Prioritize the existing #1269 wrong-answer defects with ungated
+shared regression evidence and a coordinated correction, subject to the
+outstanding maintainer decisions in the [remaining-work assessment](https://github.com/m0smith/genia-2026/issues/1346#issuecomment-7499584211).
+
+The [#1251 foundation acceptance](https://github.com/m0smith/genia-2026/issues/1251#issuecomment-7106114342)
+satisfies the foundation gate with explicit residual risks. #1251, #1334 and
+#1335 remain open for administrative closeout in this lane. The
+[genia-cpp #50](https://github.com/m0smith/genia-cpp/issues/50) parse/lower
+obligation is evidenced and the tracker remains open pending verified acceptance.
+The open #1250 execution work proceeds through its own gates.
+
+### R44 — C++ module, prelude and open-function parity
+
+Planned under [#1366](https://github.com/m0smith/genia-2026/issues/1366).
+Reuse #1018 for `multi_file_eval`, the `prelude_autoload` partial and
+the hidden `open_functions` partial, including the five remaining
+`r20-option-*` cases and the recorded open-redeclaration defect.
+Module input and loading precede multi-file evaluation. Agree on truthful
+prelude coverage before implementation. R44 depends on R43 for overlapping
+cases and shared prerequisites such as varargs. The assessment identified
+46 overlapping gated cases at its recorded baseline. Scheduling follows
+dependencies. R32 proceeds against its own prerequisites.
+
+Both releases require bounded pre-flight, observed RED/GREEN, independent
+review, applicable shared cases passing before promotion, and explicit F3
+accounting for remaining co-tags. Refresh case and gap inventories at the
+relevant removal and coordinate workflow pins, evidence and gap changes
+atomically. Verify main parity and retained passes, synchronize implemented
+documentation, and provide a runnable release example, independent release
+audit and explicit maintainer acceptance. R33 `doc_help`, R37 HTTP, and F6's
+R32 protected-key evidence keep their commitments. The recorded #1357
+exception is run-specific. The open #1355 and #1357 follow-ups retain their
+separate scope.
+
 ### Named pipeline composition ergonomics (R29–R31, non-blocking)
 
 [#1236](https://github.com/m0smith/genia-2026/issues/1236) is the near-term **contract/pre-flight gate** for named, reusable Flow/Seq pipeline transformations **and terminal operations**, scheduled alongside R29–R31 without blocking R29 intake. Coordinate with unified callable follow-up #1067, Outcome bind #1014, and count ergonomics #1208. Before any implementation, prove that existing `value |> stage` application remains unchanged and resolve source-free stage composition ambiguity: compare a minimal explicit `compose(...)` callable with a narrowly compatible composition syntax. Preserve lazy single-use Flow consumption, terminal input/output contracts, `some/none/err` behavior, observable effects/cleanup, portable Core IR, and Python/C++ shared-spec truth. This is planning only; no new pipeline-composition behavior is implemented by roadmap placement.
@@ -227,7 +268,7 @@ Python-to-Genia migrations in this arc follow one rule: Genia owns portable poli
 
 Dependency note: R39's roadmap dependencies are R18, R35, and R36 (not R33). R33 tooling/introspection is the prerequisite only for the documentation-generation and lint-policy migrations, which also need R35 for writing outputs. R42 stays an independent branch. The host parity gate is part of R39 (see [`r39.md`](r39.md)); a Genia release-check program over evidence bundles is a parking-lot candidate. Rationale and inventory: `docs/analysis/python-to-genia-meaningful-migration-review.md` (non-authoritative).
 
-R8 through R28 are complete. R29 implementation is merged, with evidence in the [release record](../../releases/R29.md). R30 through R42 remain planned unless a specific gate says otherwise. Python remains the full-language reference host; C++ is the bounded R27 production host. Every later behavior slice requires its own contract/design/test/implementation/documentation/audit gates; roadmap placement is not implementation authority.
+R8 through R28 are complete. R29 implementation is merged, with evidence in the [release record](../../releases/R29.md). R31-A is accepted under the revised R31 scope. Other releases through R44 follow their individual status and dependency gates. Python remains the full-language reference host; C++ is the bounded R27 production host. Every later behavior slice requires its own contract/design/test/implementation/documentation/audit gates; roadmap placement is not implementation authority.
 
 ## Configuration and secret hardening
 

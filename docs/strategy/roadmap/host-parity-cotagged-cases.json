@@ -10,14 +10,14 @@
   "closed_functions": {
    "owner": "genia-cpp port lane",
    "issue": "m0smith/genia-2026#1250",
-   "target": "R31-B1",
+   "target": "R43",
    "evidence": "genia-cpp 0c4dbb1c1ee290d41777bcf52c68e62a7a22e059 against genia-2026 b759c20f97334da14d1b15bdf8a70b87d6e0d2c8: the case reports unsupported (1187 cases: 335 pass, 852 unsupported, 0 failure classes)",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   },
   "default_open_functions": {
    "owner": "genia-cpp port lane",
    "issue": "m0smith/genia-2026#1269",
-   "target": "R31-B1",
+   "target": "R43",
    "evidence": "genia-cpp 0c4dbb1c1ee290d41777bcf52c68e62a7a22e059 against genia-2026 b759c20f97334da14d1b15bdf8a70b87d6e0d2c8: the case reports unsupported (1187 cases: 335 pass, 852 unsupported, 0 failure classes)",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   },
@@ -38,21 +38,21 @@
   "immutable_bindings": {
    "owner": "genia-cpp port lane",
    "issue": "m0smith/genia-2026#1261",
-   "target": "R31-B1",
+   "target": "R43",
    "evidence": "genia-cpp 0c4dbb1c1ee290d41777bcf52c68e62a7a22e059 against genia-2026 b759c20f97334da14d1b15bdf8a70b87d6e0d2c8: the case reports unsupported (1187 cases: 335 pass, 852 unsupported, 0 failure classes)",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   },
   "multi_file_eval": {
    "owner": "genia-cpp port lane",
    "issue": "m0smith/genia-2026#1018",
-   "target": "R31-B2",
+   "target": "R44",
    "evidence": "genia-cpp 0c4dbb1c1ee290d41777bcf52c68e62a7a22e059 against genia-2026 b759c20f97334da14d1b15bdf8a70b87d6e0d2c8: the case reports unsupported (1187 cases: 335 pass, 852 unsupported, 0 failure classes)",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   },
   "prelude_autoload": {
    "owner": "genia-cpp core-library lane",
    "issue": "m0smith/genia-2026#1018",
-   "target": "R31-B2",
+   "target": "R44",
    "evidence": "genia-cpp 0c4dbb1c1ee290d41777bcf52c68e62a7a22e059 against genia-2026 b759c20f97334da14d1b15bdf8a70b87d6e0d2c8: the case reports unsupported (1187 cases: 335 pass, 852 unsupported, 0 failure classes)",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   }

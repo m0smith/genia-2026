@@ -46,7 +46,7 @@ No R27 gap remains in the delivery lane. R27 closed only capabilities it could p
 
 ## Later Release / Separate Gate
 
-Target releases for every row below, plus the registered `immutable_bindings`, `default_open_functions`, `closed_functions` (R31-B1) and `multi_file_eval` (R31-B2) gaps (the `sheet_values` gap, R31-A #1330, was removed by R31 CPP-6) and gaps not represented by capability flags, are scheduled in [`host-parity-inventory.md`](host-parity-inventory.md) (#1341). "Candidate bucket" text below is historical.
+Target releases for every row below, plus the registered `immutable_bindings`, `default_open_functions`, `closed_functions` (R43, #1365) and `multi_file_eval` (R44, #1366) gaps (the `sheet_values` gap, R31-A #1330, was removed by R31 CPP-6) and gaps not represented by capability flags (including R44's prelude and hidden open-function obligations), are scheduled in [`host-parity-inventory.md`](host-parity-inventory.md) (#1341). "Candidate bucket" text below is historical.
 
 | Gap | Current tracking | Candidate bucket | Planned issue | Affected tests / spec area | Removal condition |
 |---|---|---|---|---|---|
