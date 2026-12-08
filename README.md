@@ -1833,7 +1833,7 @@ propagation of `none` still applies. The bounded C++ host supports these Sheet
 operations under `sheet_values` (R31 CPP-6, #1330).
 Standalone C++ `map2` support is tracked for R33 (#1018).
 
-### Relational Sheets (**Experimental, Python reference host**)
+### Relational Sheets (**Experimental, Python and C++ hosts**)
 
 Use `s |> sort_rows(before)` to stably order rows. The comparator takes two
 rows in the `rows/1` pair format and returns a Boolean. Use

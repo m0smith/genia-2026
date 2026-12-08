@@ -91,7 +91,7 @@ Planning issue #845 records the decision not to merge PR #839 as one giant exact
 - **R20 follow-up — Unified Function Model and Open-Function Repairs** (issue #1067; unnumbered; scheduled after R28 and before R29)
 - **R29 — Sheet Record Pipelines**
 - **R30 — Sheet Shaped Computation**
-- **R31 — Relational Sheet Operations**
+- **R31 — Relational Sheet Operations** (R31-A accepted; final documentation review pending)
 - **R32 — Portable Data Store Boundary**
 - **R33 — Developer Experience and Language Tooling**
 - **R34 — Cross-Host Performance and Optimization Evidence**
@@ -103,6 +103,8 @@ Planning issue #845 records the decision not to merge PR #839 as one giant exact
 - **R40 — Configuration and Secret Hardening and Ergonomics**
 - **R41 — Portable Core IR Artifacts**
 - **R42 — Persistent Interactive Sessions and Jupyter Kernel** (scheduled from the R26/R27 interactive foundation, independent of R28–R41 numbering)
+- **R43 — C++ Model B execution parity** ([#1365](https://github.com/m0smith/genia-2026/issues/1365))
+- **R44 — C++ module, prelude and open-function parity** ([#1366](https://github.com/m0smith/genia-2026/issues/1366), depends on R43 where applicable)
 
 The process correction is documented in `docs/analysis/exact-numeric-gate-postmortem.md`. New implementation is re-derived from current `main` in independently mergeable slices rather than mechanically cherry-picked from #839.
 
@@ -202,7 +204,7 @@ durable release summary lives in [`docs/releases/R4.md`](../releases/R4.md).
 | R28 | Genia MCP Server | Complete (E28-0 – E28-6; authentic VS Code + GitHub Copilot run 3 passed on macOS; ledger R28-H39 and R28-H47 closed) | `docs/releases/R28.md` |
 | R29 | Sheet Record Pipelines | Implementation merged. Experimental on the Python reference host. | [Release record](../releases/R29.md) |
 | R30 | Sheet Shaped Computation | Implementation merged, release acceptance pending | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
-| R31 | Relational Sheet Operations | Python operations merged (Experimental). Parity and acceptance pending. | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
+| R31 | Relational Sheet Operations | R31-A accepted on both hosts (Experimental). Final documentation review pending. | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R32 | Portable Data Store Boundary | Planned | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R33 | Developer Experience and Language Tooling | Planned | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R34 | Cross-Host Performance and Optimization Evidence | Planned | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
@@ -214,6 +216,8 @@ durable release summary lives in [`docs/releases/R4.md`](../releases/R4.md).
 | R40 | Configuration and Secret Hardening and Ergonomics | Planned | [`roadmap/r40.md`](roadmap/r40.md) |
 | R41 | Portable Core IR Artifacts | Planned | [`roadmap/r41.md`](roadmap/r41.md) |
 | R42 | Persistent Interactive Sessions and Jupyter Kernel | Planned | [`roadmap/r42.md`](roadmap/r42.md) |
+| R43 | C++ Model B execution parity | Planned | [R43 plan](roadmap/sequence.md#r43-c-model-b-execution-parity) |
+| R44 | C++ module, prelude and open-function parity | Planned | [R44 plan](roadmap/sequence.md#r44-c-module-prelude-and-open-function-parity) |
 
 ## Scheduling
 
