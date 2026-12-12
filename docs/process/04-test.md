@@ -110,12 +110,29 @@ No implementation. No redesign. No scope expansion.
 
 ---
 
-TEST PLACEMENT
+TEST PLACEMENT — GENIA FIRST
 
-No new Python test should be the sole authority for portable Genia behavior
-when the same observable behavior can reasonably be expressed as a shared
-semantic spec or, for Genia-facing behavior that is not yet portable, a native
-Genia test. Keep Python tests for Python internals, OS behavior, transport
-mechanics, Python exception normalization, Python adapters,
-subprocess/threading behavior, and host-specific security boundaries. See
-AGENTS.md (Portable-behavior test placement).
+Apply AGENTS.md (Portable-behavior test placement) to new and materially
+changed unit and integration tests.
+
+- Portable observable language behavior: use shared executable semantic
+  specs, retaining required cross-host conformance.
+- Source-level behavior: prefer native Genia tests where reasonably
+  expressible (e.g. Outcome helpers, validation, Flow/Sheet composition,
+  and application workflows).
+- Host-specific observations: retain host tests (e.g. parser internals,
+  transport, subprocess cleanup, privileged fixtures, security boundaries).
+  Explain concretely why shared specs or native Genia cannot reasonably
+  express the observation, using the module docstring or equivalent
+  test-group documentation, or PR evidence where necessary.
+
+For mixed integration tests, keep required host setup and host-specific
+assertions in the host; express Genia-facing assertions in Genia when
+feasible. Identify precise missing Genia testing capabilities and link
+existing tracking or propose a bounded follow-up where warranted.
+
+Record placement and exception rationale in review evidence. Preserve
+existing shared specs, distinct host regression observations and required
+CI gates. Native tests are currently Python-host-only, not cross-host
+evidence. Do not add redundant twins solely to satisfy placement, or remove
+tests without demonstrating equivalent observations.

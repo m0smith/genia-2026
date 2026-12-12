@@ -3038,7 +3038,7 @@ Current native test behavior distinguishes:
 Current native test support is not a complete test framework; lifecycle hooks, `@setup`/`@teardown` annotations, setup/teardown, fixtures, parameterized tests, broad directory discovery, and multi-host conformance are out of scope in this phase.
 ### Native test / pytest / shared-spec placement boundary (Python reference host, Experimental)
 
-Native test support remains Experimental and backed by the Python reference host. Native tests complement pytest and shared semantic specs. Native tests do not replace pytest or shared semantic specs.
+Native test support remains Experimental and backed by the Python reference host. Native tests complement pytest and shared semantic specs. Native tests do not replace pytest or shared semantic specs. Repository test-placement policy (not a language capability) is Genia-first for new and materially changed unit and integration tests; see `AGENTS.md` and `docs/process/04-test.md` for exceptions and review requirements.
 
 Genia-native tests belong to Genia-facing behavior that can be expressed and verified in Genia source from the user's perspective. Appropriate native-test coverage includes Outcome helpers, validation helpers, Flow/Seq visible behavior, Sheet helpers, user-facing examples, and similar prelude/source-level behavior.
 

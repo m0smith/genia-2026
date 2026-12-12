@@ -852,21 +852,40 @@ Tests must:
 
 No vague assertions.
 
-## Portable-behavior test placement
+## Portable-behavior test placement — Genia first
 
-No new Python test should be the sole authority for portable Genia behavior
-when the same observable behavior can reasonably be expressed as a shared
-semantic spec or, for Genia-facing behavior that is not yet portable, a native
-Genia test. Native tests are Python-host-only today and do not by themselves
-prove portability; covered portable behavior stays in shared specs.
+For new or materially changed unit and integration tests, express Genia-facing
+behavior in Genia wherever reasonably possible. Select the test boundary by
+the observation being asserted:
 
-Python tests remain the home for Python internals, OS behavior, transport
-mechanics, Python exception normalization, Python adapters,
-subprocess/threading behavior, and host-specific security boundaries; say so in
-the test module docstring. Migrate existing tests opportunistically: when a
-change touches a Python test whose only subject is portable behavior, add the
-shared-spec or native twin in the same change. Do not mass-migrate, and do not
-delete a Python test until its twin demonstrably covers the same observations.
+- Shared executable semantic specs are authoritative for portable observable
+  language behavior. Preserve existing shared conformance requirements.
+- Prefer native Genia tests for source-level behavior and integration workflows
+  that can reasonably be expressed in Genia, including prelude and application
+  composition. Native tests are Experimental and Python-host-only today; they
+  do not by themselves prove portability or replace shared specs.
+- Use host-language tests for distinct host-specific observations or when
+  shared specs and native Genia cannot reasonably express the required
+  observation. Legitimate examples include host internals, OS and transport
+  mechanics, subprocess/threading behavior, exception normalization, host
+  adapters, privileged fixture provisioning, and host-specific security.
+
+For mixed integration tests, keep necessary host fixtures and host assertions
+in the host, and express Genia-facing assertions in Genia when feasible.
+Document a concrete rationale for host-language tests in the test module
+docstring (or equivalent coherent test-group documentation); PR review
+evidence may supply the rationale where a module-level explanation is
+impractical. When a missing Genia testing capability prevents native testing,
+identify that capability precisely and link existing tracking or propose a
+bounded follow-up where warranted.
+
+Reviewers must check test placement, exception rationale, and equivalence of
+observations, not language/file counts. Do not create redundant twins merely
+to satisfy placement. Migrate existing tests opportunistically: when a change
+touches a host test whose only subject is portable behavior, add a shared-spec
+or native twin if equivalent evidence is absent. Do not mass-migrate, delete
+a host regression test without demonstrated equivalent coverage of its
+observations, or weaken existing CI and conformance gates.
 
 This repository is managed by `uv`. Run pytest as `uv run pytest ...`, never as
 bare `pytest ...`; a bare command may select a system environment without the

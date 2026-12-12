@@ -549,6 +549,7 @@ Test suite note:
 
 - `tests/cases/` holds reusable black-box language-semantic cases
 - native tests complement pytest and shared semantic specs; they do not replace pytest or shared semantic specs
+- repository policy: Genia-first placement for new and materially changed unit and integration tests; document host-test exceptions and preserve shared conformance authority (see `AGENTS.md` and `docs/process/04-test.md`)
 - native test support is Experimental and Python reference host only in this phase
 - Genia-native tests belong to Genia-facing behavior that can be expressed and verified in Genia source, such as Outcome helpers, validation helpers, visible Flow/Seq behavior, implemented Sheet helper behavior, and user-facing examples
 - pytest files keep host/runtime-substrate coverage that is still specific to the Python reference host, including parser, lexer, AST, Core IR, host adapter, CLI harness, spec runner, native-test stack internals, and Python-specific normalization or exception behavior

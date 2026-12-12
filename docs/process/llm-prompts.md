@@ -66,6 +66,7 @@ If posting or verifying the comment fails: report `HANDOFF NOT PUBLISHED — BLO
 - No scope expansion
 - No unrelated changes
 - Prefer minimal edits
+- Apply AGENTS.md Genia-first placement to new/materially changed unit and integration tests; preserve shared-spec authority and document host-test exceptions and missing Genia testing capabilities.
 
 ---
 
@@ -74,6 +75,7 @@ If posting or verifying the comment fails: report `HANDOFF NOT PUBLISHED — BLO
 For high-risk unsettled semantics, run the separately required maintainability review **after implementation and before docs**. For an explicitly authorized bounded implementation slice, combine maintainability and behavior/truth review into **one independent final review** using `docs/process/code-maintainability-review.md` and applicable audit criteria; do not self-review.
 
 - Inspect the actual diff and neighboring call sites; do not accept implementer summaries as review evidence.
+- For new/materially changed unit and integration tests, verify Genia-first placement, host-test rationale, equivalent observations and preserved conformance gates; reject redundant twins added merely for placement.
 - Record reviewer independence, file/line findings, severity, dispositions, and a PASS / PASS WITH NON-BLOCKING FINDINGS / FAIL verdict in the change handoff.
 - On FAIL, STOP and return to implementation for focused corrections and repeat review before continuing.
 - For non-blocking findings, record accountable follow-up rather than silently dropping them.
