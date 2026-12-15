@@ -107,10 +107,17 @@ jobs:
       - name: Compare clang-tidy 18 and 22 enabled checks
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE/workspace/genia-cpp"
-          clang-tidy-18 -p build -list-checks src/main.cpp src/adapter.hpp src/protocol.hpp > "$RUNNER_TEMP/checks-18.txt"
-          clang-tidy-22 -p build -list-checks src/main.cpp src/adapter.hpp src/protocol.hpp > "$RUNNER_TEMP/checks-22.txt"
-          python3 - "$RUNNER_TEMP/checks-18.txt" "$RUNNER_TEMP/checks-22.txt" <<'PY'
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/workspace:/workspace" \
+            -v "$RUNNER_TEMP:/runner-temp" \
+            -w /workspace/genia-cpp \
+            genia-dev:ci bash -lc '
+              set -euo pipefail
+              command -v clang-tidy-18
+              command -v clang-tidy-22
+              clang-tidy-18 -p build -list-checks src/main.cpp src/adapter.hpp src/protocol.hpp > /runner-temp/checks-18.txt
+              clang-tidy-22 -p build -list-checks src/main.cpp src/adapter.hpp src/protocol.hpp > /runner-temp/checks-22.txt
+              python - /runner-temp/checks-18.txt /runner-temp/checks-22.txt <<'"'"'PY'"'"'
           import os
           import pathlib
           import re
@@ -118,7 +125,7 @@ jobs:
 
           def checks(path):
               text = pathlib.Path(path).read_text(encoding="utf-8")
-              return set(re.findall(r"^\s+([A-Za-z][A-Za-z0-9_-]*)\s*$", text, re.MULTILINE))
+              return set(re.findall(r"^\\s+([A-Za-z][A-Za-z0-9_-]*)\\s*$", text, re.MULTILINE))
 
           v18, v22 = checks(sys.argv[1]), checks(sys.argv[2])
           only18, only22 = sorted(v18 - v22), sorted(v22 - v18)
@@ -127,21 +134,21 @@ jobs:
           print(f"Only in 18: {len(only18)}")
           print(f"Only in 22: {len(only22)}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("### clang-tidy enabled-check comparison\n\n")
-              summary.write(f"- clang-tidy 18: **{len(v18)}** checks\n")
-              summary.write(f"- clang-tidy 22: **{len(v22)}** checks\n")
-              summary.write(f"- Only in 18: **{len(only18)}**\n")
-              summary.write(f"- Only in 22: **{len(only22)}**\n\n")
-              summary.write("#### Only in clang-tidy 18\n\n")
-              summary.write("\n".join(f"- {x}" for x in only18) or "- None")
-              summary.write("\n\n#### Only in clang-tidy 22\n\n")
-              summary.write("\n".join(f"- {x}" for x in only22) or "- None")
-              summary.write("\n")
+              summary.write("### clang-tidy enabled-check comparison\\n\\n")
+              summary.write(f"- clang-tidy 18: **{len(v18)}** checks\\n")
+              summary.write(f"- clang-tidy 22: **{len(v22)}** checks\\n")
+              summary.write(f"- Only in 18: **{len(only18)}**\\n")
+              summary.write(f"- Only in 22: **{len(only22)}**\\n\\n")
+              summary.write("#### Only in clang-tidy 18\\n\\n")
+              summary.write("\\n".join(f"- {x}" for x in only18) or "- None")
+              summary.write("\\n\\n#### Only in clang-tidy 22\\n\\n")
+              summary.write("\\n".join(f"- {x}" for x in only22) or "- None")
+              summary.write("\\n")
           PY
+              '
           mkdir -p "$RUNNER_TEMP/clang-tidy-check-comparison"
           cp "$RUNNER_TEMP/checks-18.txt" "$RUNNER_TEMP/clang-tidy-check-comparison/"
           cp "$RUNNER_TEMP/checks-22.txt" "$RUNNER_TEMP/clang-tidy-check-comparison/"
-
       - name: Upload clang-tidy check comparison
         uses: actions/upload-artifact@v4
         with:
