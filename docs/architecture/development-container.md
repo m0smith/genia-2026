@@ -31,7 +31,7 @@ build, test, lint, and conformance behavior.
 - `uv` 0.12.18
 - Clang/clang++ 22
 - clang-format 22
-- clang-tidy 22
+- clang-tidy 18 (candidate mitigation for #1357; validation pending)
 - CMake from Debian trixie
 - Ninja from Debian trixie
 - GNU build tools
