@@ -2968,7 +2968,7 @@ Implemented tail-call/runtime behavior:
   - the direct result of a function body
   - the selected branch result of a case expression
   - the final expression in a block
-  - the final pipeline stage after `|>` lowering
+  - the final pipeline stage after `|>` lowering, unless lifted over `some(...)` (recursion through a lifted stage is not constant stack)
 
 Other implemented optimizations:
 

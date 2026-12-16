@@ -1,0 +1,10 @@
+name: pipeline-option-tail-lift-two-stage
+category: eval
+input:
+  source: |
+    app(g, f, v) = v |> g |> f
+    app((x) -> x + 1, (x) -> x * 10, some(1))
+expected:
+  stdout: "some(20)\n"
+  stderr: ""
+  exit_code: 0

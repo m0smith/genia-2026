@@ -1,0 +1,10 @@
+name: pipeline-option-tail-lift-lambda
+category: eval
+input:
+  source: |
+    app(f, v) = v |> f
+    app((x) -> x + 1, some(1))
+expected:
+  stdout: "some(2)\n"
+  stderr: ""
+  exit_code: 0

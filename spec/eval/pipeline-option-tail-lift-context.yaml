@@ -1,0 +1,10 @@
+name: pipeline-option-tail-lift-context
+category: eval
+input:
+  source: |
+    app(f, v) = v |> f
+    app((x) -> x + 1, some(1, "ctx"))
+expected:
+  stdout: "some(2, \"ctx\")\n"
+  stderr: ""
+  exit_code: 0

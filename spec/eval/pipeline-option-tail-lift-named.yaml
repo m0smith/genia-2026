@@ -1,0 +1,11 @@
+name: pipeline-option-tail-lift-named
+category: eval
+input:
+  source: |
+    inc(x) = x + 1
+    app(f, v) = v |> f
+    app(inc, some(1))
+expected:
+  stdout: "some(2)\n"
+  stderr: ""
+  exit_code: 0
