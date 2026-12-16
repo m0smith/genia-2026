@@ -1171,10 +1171,13 @@ class Evaluator:
                 isinstance(stage_value, GeniaOptionSome)
                 and not _callable_explicitly_handles_some(fn, len(base_args) + 1, callee_node)
             ):
+                # A lifted stage is never in tail position: its result is
+                # classified and rewrapped below, so a deferred tail call
+                # would leak into the Some (issue #1353).
                 result = self.invoke_callable(
                     fn,
                     [*base_args, stage_value.value],
-                    tail_position=tail_position,
+                    tail_position=False,
                     callee_node=callee_node,
                 )
                 if isinstance(result, (GeniaOptionSome, GeniaOptionNone, GeniaOptionErr)):
