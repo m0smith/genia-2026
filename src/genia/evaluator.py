@@ -1174,8 +1174,10 @@ class Evaluator:
             unchanged; any other value is rewrapped as `some(result, context)`
             with the input's context. Otherwise `fn` receives the piped value
             itself and the call keeps the enclosing stage's tail position, so it
-            may return a deferred tail call for the trampoline. Errors raised by
-            `fn` propagate to `eval_pipeline`, which attributes them to the stage.
+            may return a deferred tail call for the trampoline. Synchronous
+            invocation errors escape this helper; `eval_pipeline` adds stage
+            diagnostics except for explicitly preserved errors. A deferred call's
+            failures occur later, in the trampoline.
             """
             if (
                 isinstance(stage_value, GeniaOptionSome)
