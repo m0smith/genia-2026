@@ -799,7 +799,7 @@ These operators apply Outcome matcher functions. A matcher function is a callabl
 - Flow remains explicit:
   - pipeline evaluation does not create implicit Value→Flow conversions
   - flow values still come from explicit bridge/stage functions such as `lines`, `evolve`, `collect`, and `run`
-  - tail position propagates through the final pipeline stage
+  - tail position propagates through the final pipeline stage, except a stage lifted over `some(...)`
 
 
 Slash accessor invariants (phase 1):
@@ -823,7 +823,8 @@ No additional member/index/flow operators should be introduced without explicitl
   - the direct result of a function body
   - the result expression of a selected case arm
   - the final expression in a block
-  - the final pipeline stage after `|>` lowering
+  - the final pipeline stage after `|>` lowering, unless that stage is lifted over `some(...)`
+- A stage lifted over `some(...)` is not a tail call, because its result is classified and rewrapped after the call; recursion through a lifted final stage is not guaranteed constant stack space.
 - Non-tail calls are unchanged and may still consume Python stack space.
 
 ## 9.2) Symbols and quote
