@@ -1,0 +1,10 @@
+name: pipeline-option-tail-lift-outcome
+category: eval
+input:
+  source: |
+    app(f, v) = v |> f
+    app((x) -> none("no"), some(1))
+expected:
+  stdout: "none(\"no\")\n"
+  stderr: ""
+  exit_code: 0
