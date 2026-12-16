@@ -1166,7 +1166,17 @@ class Evaluator:
             return self._eval_shell_stage(node, stage_value)
 
         def invoke_with_pipeline_option_lifting(fn: Any, base_args: list[Any], callee_node: IrNode) -> Any:
-            # Lift `some(x)` through ordinary stages while preserving explicit Option-aware call sites.
+            """Call stage `fn` with `base_args` plus the piped value, lifting over `some(...)`.
+
+            When the piped value is `some(x)` and `fn` does not explicitly handle
+            Some at that arity, `fn` is called with `x` outside tail position and
+            its result is classified: Option/Outcome and Flow results are returned
+            unchanged; any other value is rewrapped as `some(result, context)`
+            with the input's context. Otherwise `fn` receives the piped value
+            itself and the call keeps the enclosing stage's tail position, so it
+            may return a deferred tail call for the trampoline. Errors raised by
+            `fn` propagate to `eval_pipeline`, which attributes them to the stage.
+            """
             if (
                 isinstance(stage_value, GeniaOptionSome)
                 and not _callable_explicitly_handles_some(fn, len(base_args) + 1, callee_node)
