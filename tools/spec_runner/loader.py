@@ -1,3 +1,5 @@
+"""Load validated shared cases without invoking the target host."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -54,6 +56,7 @@ FLOW_TERMINAL_PATTERN = re.compile(r"\b(?:collect|run|reduce)\b")
 
 @dataclass(frozen=True)
 class LoadedSpec:
+    """Normalized execution input and expected outcomes for one isolated case."""
     name: str
     category: str
     source: str
@@ -146,6 +149,7 @@ def validate_datastore_seed(seed: Any) -> None:
 
 
 def _validate_input(category: str, input_data: dict[str, Any]) -> None:
+    """Reject incompatible category fields and malformed fixture controls."""
     allowed_input_keys = ALLOWED_INPUT_KEYS_BY_CATEGORY[category]
     unknown_input = set(input_data) - allowed_input_keys
     if unknown_input:
@@ -351,6 +355,7 @@ def _validate_expected(category: str, expected_data: dict[str, Any]) -> None:
 
 
 def load_spec(path: Path) -> LoadedSpec:
+    """Parse and validate a case file, raising ValueError on invalid fields."""
     source_text = path.read_text(encoding="utf-8")
     if yaml is not None:
         raw = yaml.safe_load(source_text)

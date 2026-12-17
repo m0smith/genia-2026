@@ -70,3 +70,62 @@ stats = datastore_fixture_stats(datastore_fixture_binding)
     assert ("config_missing" if suffix else "change_feed: false") in result.stdout
     assert "fixture-password" not in result.stdout and "password" not in result.stdout
     assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == result.stdout
+
+
+def test_order_expiry_and_failed_release():
+    """Verify lookup order and expiry inside cleanup, including normalized failure."""
+    from genia.configuration import create_declassification_authority
+    from genia.datastore import Binding, capabilities, datastore_peer
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.values import GeniaConfigProvider, GeniaOptionSome, symbol
+
+    events, handles = [], []
+
+    class Provider(GeniaConfigProvider):
+        """Record synthetic lookups without changing their results."""
+
+        def lookup(self, key, missing):
+            """Track the lookup before delegating to the real snapshot."""
+            events.append(key)
+            return super().lookup(key, missing)
+
+    def acquire(credentials):
+        """Only contact the provider once both credentials are available."""
+        assert credentials == ("one", "two")
+        events.append("acquire")
+        return object()
+
+    def release(session):
+        """Verify expiry while release is in progress and fail without disclosure."""
+        with pytest.raises(TypeError, match="datastore-expired"):
+            capabilities(handles[0])
+        events.append("release")
+        raise RuntimeError("PRIVATE_MARKER")
+
+    provider = Provider(({"first": "one", "second": "two"},))
+    binding = Binding("fixture", ("first", "second"), acquire, release)
+    for purpose in ("wrong", "datastore_connect"):
+        auth = create_declassification_authority(provider, [symbol(purpose)], lambda e: events.append("audit"))
+        if purpose == "wrong":
+            with pytest.raises(TypeError, match="datastore-misuse"):
+                datastore_peer(symbol("db"), binding, provider, GeniaOptionSome(auth))
+            assert events == []
+    peer = datastore_peer(symbol("db"), binding, provider, GeniaOptionSome(auth))
+    report = run_lifecycle_scope([peer], lambda s: handles.append(s.context["db"]), lambda fn, args: fn(*args))
+    assert events == ["first", "second", "audit", "audit", "acquire", "release"]
+    assert report.get("status") == symbol("error")
+    assert "PRIVATE_MARKER" not in str(report)
+    with pytest.raises(TypeError, match="datastore-expired"):
+        capabilities(handles[0])
+
+
+@pytest.mark.parametrize("unavailable", [True, False])
+def test_case_isolation_and_seed(tmp_path, unavailable):
+    """A fault applies to this acquisition only and leaves audit counts intact."""
+    source = f"""p = {_peer_source()}
+report = lifecycle_scope([p], (s) -> 1)
+[report.status, datastore_fixture_audit(datastore_fixture_authority)]"""
+    spec = _case(tmp_path, source, {"unavailable": unavailable})
+    expected = "[error, 2]\n" if unavailable else "[ok, 2]\n"
+    assert execute_spec(spec).stdout == expected
+    assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == expected

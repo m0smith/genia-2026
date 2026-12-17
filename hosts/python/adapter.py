@@ -17,6 +17,7 @@ from tools.spec_runner.executor import ActualResult
 
 
 def run_case(spec: LoadedSpec) -> ActualResult:
+    """Run a normalized case through the Python execution path for its category."""
     if spec.category == "parse":
         result = parse_and_normalize(spec.source)
         return ActualResult(parse=result)
