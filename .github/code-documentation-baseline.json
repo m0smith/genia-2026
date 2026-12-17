@@ -1492,7 +1492,6 @@
     "src/genia/values.py::binding::_register_r25_entity": "2fb8803a839de5e1fc43dac0a30fa8f6340f490d71b92eb3574b2e71978804af",
     "src/genia/values.py::binding::_runtime_type_name": "0238aef5b85d4414d0c6d2b1f8974d86144fb4ca6f919842676415e1cf83f72f",
     "src/genia/values.py::binding::_stage_cell_action": "7f022537d9b3d87efea0a40899ef731c5839c0a0184e068b353653f13d9b9e9c",
-    "src/genia/values.py::binding::contains_declassification_authority_value": "2e5113b7c832bd7c635248c83ec57a8ef38dcff22a41e99738ff462401033184",
     "src/genia/values.py::binding::is_err": "5c25243ba61842b44996360c3d4d24f1b600573681b14a94f3d485fb7326145f",
     "src/genia/values.py::binding::is_none": "1355f3f80b340b366f800867b41e0a99e4e9e23fa320e63ea8f3abe7b1b978cb",
     "src/genia/values.py::binding::make_none": "51b794c0d8ac86e7cf3a580653c8304d6c4a8215b4e8272c9438d9dd222cf333",

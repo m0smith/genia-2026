@@ -221,37 +221,47 @@ class GeniaConfigProvider:
 def contains_declassification_authority_value(
     value: Any, seen: set[int] | None = None
 ) -> bool:
-    if isinstance(value, GeniaDeclassificationAuthority):
-        return True
+    """Find a declassification authority in supported containers without recursion.
+
+    Visit Outcome value/reason/context, list/tuple items, GeniaMap keys and
+    values, Pair head and tail, represented carried values and Sheet names and
+    cells with an explicit stack, so long cons chains cannot exhaust the host
+    stack. Each container is visited once by identity, which also ends cycles;
+    a supplied seen set is updated in place. Opaque objects, closures and lazy
+    sources are not traversed.
+    """
     if seen is None:
         seen = set()
-    value_id = id(value)
-    if value_id in seen:
-        return False
-    if isinstance(value, (list, tuple)):
-        seen.add(value_id)
-        return any(contains_declassification_authority_value(item, seen) for item in value)
-    if isinstance(value, GeniaMap):
-        seen.add(value_id)
-        return any(
-            contains_declassification_authority_value(key, seen)
-            or contains_declassification_authority_value(item, seen)
-            for key, item in value.items()
-        )
-    if isinstance(value, (GeniaOptionSome, GeniaOptionNone, GeniaOptionErr)):
-        seen.add(value_id)
-        return (
-            contains_declassification_authority_value(getattr(value, "value", None), seen)
-            or contains_declassification_authority_value(getattr(value, "reason", None), seen)
-            or contains_declassification_authority_value(value.context, seen)
-        )
-    if value.__class__.__name__ == "GeniaSheet":
-        seen.add(value_id)
-        return any(
-            contains_declassification_authority_value(name, seen)
-            or contains_declassification_authority_value(list(column), seen)
-            for name, column in value.columns
-        )
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, GeniaDeclassificationAuthority):
+            return True
+        item_id = id(item)
+        if item_id in seen:
+            continue
+        if isinstance(item, (list, tuple)):
+            seen.add(item_id)
+            pending.extend(reversed(item))
+        elif isinstance(item, GeniaMap):
+            seen.add(item_id)
+            for key, entry in reversed(list(item.items())):
+                pending.extend((entry, key))
+        elif isinstance(item, (GeniaOptionSome, GeniaOptionNone, GeniaOptionErr)):
+            seen.add(item_id)
+            pending.extend(
+                (item.context, getattr(item, "reason", None), getattr(item, "value", None))
+            )
+        elif isinstance(item, GeniaPair):
+            seen.add(item_id)
+            pending.extend((item.tail, item.head))
+        elif isinstance(item, GeniaRepresented):
+            seen.add(item_id)
+            pending.append(item.value)
+        elif item.__class__.__name__ == "GeniaSheet":
+            seen.add(item_id)
+            for name, column in reversed(item.columns):
+                pending.extend((list(column), name))
     return False
 
 

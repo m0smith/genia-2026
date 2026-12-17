@@ -395,6 +395,7 @@ opaque capabilities and deterministic offline fixtures; shared/multi-host confor
     transport protected leaves exactly, with no hidden taint. Diagnostic rendering recursively substitutes `<protected>`; Format replacements, output
     sinks, JSON, Sheet CSV, resource writes, HTTP responses, and ordinary host conversion reject protected leaves before any effect
     (`json_encode` returns `err("protected-value", {operation: "json-encode"})`; a rejected resource write writes zero payload bytes).
+    Protected/authority detection traverses Pair/represented values, not opaque objects, closures, refs or lazy sources.
   - `declassify(authority, protected_value)` is the sole payload-revealing operation. The authority is a host-injected opaque value that must match the exact
     provider identity and allow the protected purpose (it displays as `<declassification-authority>`, cannot be copied or used as a map key, and is rejected by
     every sink above); success removes exactly one protected layer, returns an ordinary value, and records a host-local non-sensitive audit event; a mismatch
@@ -1688,6 +1689,7 @@ Marked TypeErrors:
 - `collect_sheet expected map records; received <type> at index <n>`
 - `collect_sheet expected column <name> at row <n>`
 - `collect_sheet expected only column(s) from the first record; found unexpected column <name> at row <n>`
+- `declassification authority cannot be stored in a Sheet` (also `derive`)
 
 `render_csv(sheet)` (**Experimental**):
 

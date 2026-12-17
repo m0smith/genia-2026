@@ -14,6 +14,7 @@ from .values import (
     GeniaOptionNone,
     GeniaOptionSome,
     GeniaProtected,
+    GeniaRepresented,
     GeniaSymbol,
     contains_declassification_authority_value,
     _runtime_type_name,
@@ -533,7 +534,7 @@ def contains_protected(value: Any, _seen: set[int] | None = None) -> bool:
     """Find protected leaves recursively in supported containers without revealing payloads.
 
     Inspect Outcome value/reason/context, list/tuple, GeniaMap keys/values, pair
-    head/tail and Sheet names/columns. Other values return False; opaque objects,
+    head/tail, represented carried values and Sheet names/columns. Other values return False; opaque objects,
     callable closures and lazy sources are not traversed. Track container identity
     to terminate cycles, mutating a supplied internal _seen set when provided.
     Traversal/access failures propagate; no generic whole-object scan is promised.
@@ -566,6 +567,9 @@ def contains_protected(value: Any, _seen: set[int] | None = None) -> bool:
         return contains_protected(value.head, _seen) or contains_protected(
             value.tail, _seen
         )
+    if isinstance(value, GeniaRepresented):
+        _seen.add(value_id)
+        return contains_protected(value.value, _seen)
     if value.__class__.__name__ == "GeniaSheet":
         _seen.add(value_id)
         return any(
