@@ -38,3 +38,34 @@ def test_fixture_transport(tmp_path):
     assert request["input"]["datastore_seed"] == {"unavailable": True}
     assert execute_spec(spec).stdout == "0\n"
     assert json.loads(handle(request))["result"]["stdout"] == "0\n"
+
+
+def _peer_source(config="", authority=""):
+    """Build a real lifecycle peer expression against the requested providers."""
+    return (f"datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config{config}, "
+            f"some(datastore_fixture_authority{authority}))")
+
+
+def test_wrong_identity():
+    """Reject a separately minted authority before any acquisition."""
+    from hosts.python.exec_datastore_fixture import fixture_env
+    from genia import run_source
+    env = fixture_env({})
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        run_source(_peer_source(authority="_mismatched"), env)
+    assert run_source("datastore_fixture_audit(datastore_fixture_authority_mismatched)", env) == 0
+
+
+@pytest.mark.parametrize("suffix, count, calls", [("", 2, 1), ("_incomplete", 0, 0)])
+def test_acquisition(tmp_path, suffix, count, calls):
+    """Observe actual scope results and host counters through both execution paths."""
+    source = f"""p = {_peer_source(suffix, suffix)}
+report = lifecycle_scope([p], (s) -> datastore_capabilities(lifecycle_context(s, quote(db)) |> unwrap_or(none)))
+[datastore_fixture_audit(datastore_fixture_authority{suffix}), datastore_fixture_stats(datastore_fixture_binding).provider_calls, report]"""
+    spec = _case(tmp_path, source)
+    result = execute_spec(spec)
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.startswith(f"[{count}, {calls}, ")
+    assert ("config_missing" if suffix else "change_feed: false") in result.stdout
+    assert "fixture-password" not in result.stdout and "password" not in result.stdout
+    assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == result.stdout
