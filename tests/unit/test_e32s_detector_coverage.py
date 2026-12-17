@@ -86,6 +86,7 @@ def _env(*, stdout=None, stderr=None):
 
 
 def _assert_no_sentinel(text):
+    """Check that rendered output exposes none of the synthetic protected markers."""
     rendered = str(text)
     assert PAYLOAD not in rendered
     assert KEY not in rendered
@@ -441,6 +442,7 @@ def test_http_response_rejects_protected_inside_represented():
     outcome: dict[str, object] = {}
 
     def target():
+        """Serve one loopback request and capture the result or exception for the test thread."""
         try:
             outcome["result"] = run_source(
                 'import web\nweb.serve_http({host: "127.0.0.1", port: port, max_requests: 1}, '
