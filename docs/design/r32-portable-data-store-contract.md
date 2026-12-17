@@ -427,6 +427,8 @@ Shared specs therefore assert, for raised identifiers inside a scope, the status
 
 ## 14. Fixture, conformance and hosts (M2; findings 5 and 8)
 
+**E32-1 staging clarification (#1393).** The full fixture below is the completion target. During acquisition-only testing, operation flags stay false and the host reports `datastore_core` unsupported. The incomplete provider has a distinct host-minted `datastore_fixture_authority_incomplete` so A2 reaches the missing-key check. Use `datastore_fixture_authority_mismatched` for the wrong-provider control. Only `unavailable` and `fail_exit` faults are active in this stage. Reject later directives until implemented.
+
 **Fixture injection** (E6 pattern). A shared case declares `input.fixtures: [r32_datastore]`. The host injects:
 - `datastore_fixture_binding`: an in-memory document/key-value provider with dialect `quote(fixture)` and every R32 capability true (`change_feed` and `resume` stay false, D6). Seeded deterministically per case from `input.datastore_seed`. It fixes **two** secret keys, `user` and `password`, so the per-secret audit rule is exercised (A2).
 - `datastore_fixture_config` and `datastore_fixture_authority`: a synthetic R10 provider holding both keys, and its matching `quote(datastore_connect)` authority. Also injected: one deliberately mismatched authority, and `datastore_fixture_config_incomplete`, which lacks `password`.
