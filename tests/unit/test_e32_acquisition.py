@@ -61,7 +61,8 @@ def test_acquisition(tmp_path, suffix, count, calls):
     """Observe actual scope results and host counters through both execution paths."""
     source = f"""p = {_peer_source(suffix, suffix)}
 report = lifecycle_scope([p], (s) -> datastore_capabilities(lifecycle_context(s, quote(db)) |> unwrap_or(none)))
-[datastore_fixture_audit(datastore_fixture_authority{suffix}), datastore_fixture_stats(datastore_fixture_binding).provider_calls, report]"""
+stats = datastore_fixture_stats(datastore_fixture_binding)
+[datastore_fixture_audit(datastore_fixture_authority{suffix}), stats.provider_calls, report]"""
     spec = _case(tmp_path, source)
     result = execute_spec(spec)
     assert result.exit_code == 0, result.stderr
