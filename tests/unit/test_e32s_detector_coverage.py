@@ -204,8 +204,9 @@ def test_collect_sheet_rejects_authority_from_a_flow():
     env, _, authority = _env()
     records = [GeniaMap().put("a", 1), GeniaMap().put("a", GeniaPair(authority, None))]
     env.set_host("record_flow", GeniaFlow(lambda: iter(records), label="records"), visibility="entry-only")
-    with pytest.raises(TypeError, match=SHEET_AUTHORITY):
+    with pytest.raises(TypeError, match=SHEET_AUTHORITY) as excinfo:
         run_source("collect_sheet(record_flow)", env)
+    _assert_no_sentinel(excinfo.value)
 
 
 def test_derive_and_collect_sheet_still_accept_ordinary_and_protected_cells():
@@ -262,8 +263,9 @@ def test_output_sinks_reject_protected_inside_represented(source):
 def test_output_sinks_reject_authority_inside_pair_or_represented(source):
     stdout, stderr = io.StringIO(), io.StringIO()
     env, _, _ = _env(stdout=stdout, stderr=stderr)
-    with pytest.raises(TypeError, match="^declassification authority cannot cross (print|log)$"):
+    with pytest.raises(TypeError, match="^declassification authority cannot cross (print|log)$") as excinfo:
         run_source(source, env)
+    _assert_no_sentinel(excinfo.value)
     assert stdout.getvalue() == ""
     assert stderr.getvalue() == ""
 
@@ -362,8 +364,9 @@ def test_host_call_rejects_authority_inside_pair_without_calling():
     _, _, authority = _env()
     calls = []
     wrapped = _wrap_python_host_callable("fixture", "capture", lambda v: calls.append(v) or v)
-    with pytest.raises(TypeError, match="^declassification authority cannot cross host-call$"):
+    with pytest.raises(TypeError, match="^declassification authority cannot cross host-call$") as excinfo:
         wrapped([GeniaPair(authority, None)])
+    _assert_no_sentinel(excinfo.value)
     assert calls == []
 
 
@@ -458,3 +461,55 @@ def test_http_response_rejects_protected_inside_represented():
     assert "protected-value: http-response" in stderr.getvalue()
     _assert_no_sentinel(body)
     _assert_no_sentinel(stderr.getvalue())
+
+
+# --- Review corrections (M1, m1, m2): depth parity and process send --------
+
+DEEP = 5000
+DEEP_CHAIN = (
+    "build(0, acc) = acc\n"
+    "build(n, acc) = build(n - 1, cons(n, acc))\n"
+    f"deep = build({DEEP}, 0)\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "shape"),
+    [
+        ('sheet([["c", [deep]]]) |> shape', [["rows", 1], ["columns", 1]]),
+        ('s = sheet([["c", [1]]])\nwith_column("d", [deep], s) |> shape', [["rows", 1], ["columns", 2]]),
+        ('s = sheet([["c", [1]]])\nderive("d", (row) -> deep, s) |> shape', [["rows", 1], ["columns", 2]]),
+        ("collect_sheet([{a: deep}]) |> shape", [["rows", 1], ["columns", 1]]),
+    ],
+    ids=["sheet", "with-column", "derive", "collect-sheet"],
+)
+def test_sheet_constructors_accept_a_deep_ordinary_cons_chain(source, shape):
+    env, _, _ = _env()
+    result = run_source(DEEP_CHAIN + source, env)
+    assert [[str(name), count] for name, count in result] == shape
+
+
+def test_authority_at_the_end_of_a_deep_cons_chain_is_detected():
+    _, _, authority = _env()
+    chain = authority
+    for index in range(DEEP):
+        chain = GeniaPair(index, chain)
+    assert contains_declassification_authority(chain) is True
+    assert contains_declassification_authority(GeniaRepresented("note", [chain])) is True
+
+
+def test_process_send_accepts_a_deep_cons_chain():
+    env, _, _ = _env()
+    run_source(DEEP_CHAIN + "p = spawn((message) -> nil)\nsend(p, deep)", env)
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["cons(authority_fixture, nil)", 'represent("note", authority_fixture)'],
+    ids=["pair", "represented"],
+)
+def test_process_send_rejects_authority_inside_pair_or_represented(message):
+    env, _, _ = _env()
+    with pytest.raises(TypeError, match="^declassification authority cannot be sent to a process$") as excinfo:
+        run_source(f"p = spawn((message) -> nil)\nsend(p, {message})", env)
+    _assert_no_sentinel(excinfo.value)
