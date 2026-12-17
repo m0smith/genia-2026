@@ -6022,6 +6022,9 @@ def make_global_env(
     env.set_host("secret_get", _host_function_group("secret_get", 3, secret_get_fn), visibility="runtime-public")
     env.set_host("secret_get_or", _host_function_group("secret_get_or", 4, secret_get_or_fn), visibility="runtime-public")
     env.set_host("secret_view", _host_function_group("secret_view", 3, secret_view_fn), visibility="runtime-public")
+    from genia.datastore import capabilities as datastore_capabilities, datastore_peer
+    env.set_host("datastore_peer", _host_function_group("datastore_peer", 4, datastore_peer), visibility="runtime-public")
+    env.set_host("datastore_capabilities", _host_function_group("datastore_capabilities", 1, datastore_capabilities), visibility="runtime-public")
     env.set_host("lifecycle_scope", _host_function_group("lifecycle_scope", 2, lifecycle_scope_fn), visibility="runtime-public")
     env.set_host("lifecycle_child", _host_function_group("lifecycle_child", 3, lifecycle_child_fn), visibility="runtime-public")
     env.set_host(
