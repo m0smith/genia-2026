@@ -214,3 +214,16 @@ def test_construction_and_audit_failure():
     assert "config_error" in format_debug(report)
     assert "PRIVATE_MARKER" not in format_debug(report)
     assert not calls
+
+
+@pytest.mark.parametrize("enter", ["p.enter", "(s) -> (p.enter)(s)"])
+def test_peer_callbacks_cannot_be_detached(tmp_path, enter):
+    """Replacing cleanup must fail before the real enter callback has effects."""
+    source = f"""p = {_peer_source()}
+x = {{name: quote(db), enter: {enter}, exit: (s,r) -> some(nil)}}
+report = lifecycle_scope([x], (s) -> 1)
+stats = datastore_fixture_stats(datastore_fixture_binding)
+[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority)]"""
+    result = execute_spec(_case(tmp_path, source))
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "[error, 0, 0]\n"
