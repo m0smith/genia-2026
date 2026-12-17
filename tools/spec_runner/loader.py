@@ -32,11 +32,11 @@ ALLOWED_TOP_LEVEL_KEYS = {
 }
 
 ALLOWED_INPUT_KEYS_BY_CATEGORY = {
-    "eval": {"source", "stdin", "fixtures", "modules"},
+    "eval": {"source", "stdin", "fixtures", "modules", "datastore_seed"},
     "ir": {"source"},
     "cli": {"source", "file", "command", "test", "stdin", "argv", "debug_stdio", "fixtures"},
     "flow": {"source", "stdin", "fixtures"},
-    "error": {"source", "stdin", "fixtures", "modules"},
+    "error": {"source", "stdin", "fixtures", "modules", "datastore_seed"},
     "parse": {"source"},
 }
 
@@ -72,6 +72,7 @@ class LoadedSpec:
     spec_id: str | None = None
     expected_parse: Any | None = None
     fixtures: tuple[str, ...] = ()
+    datastore_seed: dict[str, Any] | None = None
     requires: tuple[str, ...] = ()
     module_entry: str | None = None
     module_files: tuple[tuple[str, str], ...] = ()
@@ -130,6 +131,20 @@ def _validate_top_level(data: dict[str, Any], path: Path) -> None:
             raise ValueError(str(exc)) from exc
 
 
+def validate_datastore_seed(seed: Any) -> None:
+    """Reject malformed deterministic fault controls before fixture execution."""
+    if not isinstance(seed, dict):
+        raise ValueError("datastore_seed must be a mapping")
+    for name, value in seed.items():
+        if name in ("fail_after", "sheet_row_limit"):
+            if type(value) is int and value >= 0:
+                continue
+        elif name in ("fail_commit", "fail_rollback", "fail_exit", "unavailable"):
+            if type(value) is bool:
+                continue
+        raise ValueError("invalid datastore_seed directive")
+
+
 def _validate_input(category: str, input_data: dict[str, Any]) -> None:
     allowed_input_keys = ALLOWED_INPUT_KEYS_BY_CATEGORY[category]
     unknown_input = set(input_data) - allowed_input_keys
@@ -154,13 +169,17 @@ def _validate_input(category: str, input_data: dict[str, Any]) -> None:
         if (
             not isinstance(fixtures, list)
             or not all(isinstance(item, str) for item in fixtures)
-            or any(item not in {"r11_model", "r12_grounded", "r25_concurrency"} for item in fixtures)
+            or any(item not in {"r32_datastore", "r11_model", "r12_grounded", "r25_concurrency"} for item in fixtures)
             or len(set(fixtures)) != len(fixtures)
         ):
             raise ValueError(
                 "input.fixtures must be a unique list containing only "
-                "r11_model, r12_grounded, or r25_concurrency"
+                "r11_model, r12_grounded, r25_concurrency, or r32_datastore"
             )
+        if "r32_datastore" in fixtures or "datastore_seed" in input_data:
+            if category not in ("eval", "error") or fixtures != ["r32_datastore"] or "modules" in input_data:
+                raise ValueError("datastore_seed requires the standalone r32_datastore eval fixture")
+            validate_datastore_seed(input_data.get("datastore_seed", {}))
         if category not in ("flow", "cli"):
             return
 
@@ -371,6 +390,7 @@ def load_spec(path: Path) -> LoadedSpec:
         spec_id=data.get("id"),
         expected_parse=expected_data.get("parse"),
         fixtures=tuple(input_data.get("fixtures", [])),
+        datastore_seed=input_data.get("datastore_seed"),
         requires=tuple(data.get("requires", [])),
         module_entry=module_entry,
         module_files=module_files,

@@ -2,6 +2,7 @@
 Eval execution for Genia Python host adapter.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -16,6 +17,7 @@ def run_eval_subprocess(
     source: str, stdin: str | None, fixtures: tuple[str, ...] = (),
     module_entry: str | None = None,
     module_files: tuple[tuple[str, str], ...] = (),
+    datastore_seed: dict | None = None,
 ) -> dict[str, object]:
     """Execute one eval spec in an isolated interpreter subprocess."""
 
@@ -29,6 +31,7 @@ def run_eval_subprocess(
     command = [sys.executable, str(interpreter_path), "-c", source]
     if fixtures:
         fixture_modules = {
+            ("r32_datastore",): "hosts.python.exec_datastore_fixture",
             ("r11_model",): "hosts.python.exec_model_fixture",
             ("r12_grounded",): "hosts.python.exec_r12_grounded_fixture",
             ("r25_concurrency",): "hosts.python.exec_r25_concurrency_fixture",
@@ -36,6 +39,10 @@ def run_eval_subprocess(
         if fixtures not in fixture_modules:
             raise ValueError(f"unsupported eval fixtures: {fixtures!r}")
         command = [sys.executable, "-m", fixture_modules[fixtures], source]
+        if fixtures == ("r32_datastore",):
+            command.append(json.dumps(datastore_seed if datastore_seed is not None else {}))
+        elif datastore_seed is not None:
+            raise ValueError("datastore_seed requires r32_datastore")
         env["PYTHONPATH"] = os.pathsep.join(
             [str(REPO_ROOT), env["PYTHONPATH"]]
         )

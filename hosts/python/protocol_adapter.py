@@ -39,11 +39,11 @@ _PARTIAL_CAPABILITIES = frozenset({"shared_spec_runner"})
 # ``unsupported`` over the protocol, so the external-host applicability gate
 # (tools/spec_runner/capabilities.py::case_is_applicable) reports every case
 # that requires it ``unsupported`` without invoking this adapter. Staging a
-# name here never implements it. The set is empty: issue #1269 (Slice C) staged
+# name here never implements it. The staged set includes datastore_core until full conformance. Previously, issue #1269 (Slice C) staged
 # ``default_open_functions`` at RED and issue #1250 (Slice E2.4) staged
 # ``closed_functions`` the same way; each was removed once every gated case
 # passed through this adapter.
-_VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset()
+_VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset({"datastore_core"})
 
 
 def _python_claimed_capabilities() -> dict[str, str]:
@@ -89,6 +89,7 @@ def _spec_for_operation(operation: str, input_payload: dict[str, Any]) -> Simple
             source=input_payload["source"],
             stdin=input_payload.get("stdin") or "",
             fixtures=fixtures,
+            datastore_seed=input_payload.get("datastore_seed"),
             module_entry=None if modules is None else modules["entry"],
             module_files=module_files,
         )

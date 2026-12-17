@@ -1,5 +1,6 @@
 name: r14-repeated-record-lifecycle-proving-case
 category: cli
+requires: [lifecycle]
 description: Executable R14 repeated record lifecycle proving case composes lifecycle_scope/lifecycle_repeat/lifecycle_context into deterministic eager and bounded-Flow record processing
 input:
   source: "examples/r14_repeated_record_lifecycle_proving_case.genia"
