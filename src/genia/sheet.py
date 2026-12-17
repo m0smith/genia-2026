@@ -338,7 +338,9 @@ def sheet_derive(name: Any, function: Any, sheet_value: Any, invoke: Callable[[A
     values exactly, including Outcomes, without coercion or unwrapping. Existing
     column tuples/count are shared unchanged. Callback failures propagate with no
     partial Sheet; callback effects are not rolled back. No rows means no calls.
-    This helper does not re-run make_sheet validation over callback results.
+    After all callbacks, reject declassification authority in any derived value
+    with the make_sheet error. This helper does not otherwise re-run make_sheet
+    validation over callback results.
     """
     sheet = _ensure_sheet(sheet_value, "derive")
     if not callable(function):
@@ -349,6 +351,8 @@ def sheet_derive(name: Any, function: Any, sheet_value: Any, invoke: Callable[[A
         raise _sheet_error(f"derive expected a new column name; {_display_column_name(name)} already exists")
 
     derived_values = tuple(invoke(function, [row]) for row in sheet_rows(sheet))
+    if contains_declassification_authority(derived_values):
+        raise _sheet_error("declassification authority cannot be stored in a Sheet")
     return GeniaSheet((*sheet.columns, (name, derived_values)), sheet.row_count)
 
 
@@ -561,15 +565,18 @@ def render_sheet_csv(sheet_value: Any) -> str:
 def collect_sheet_records(records: list[Any]) -> GeniaSheet:
     """Build a Sheet from an already-materialized list of homogeneous GeniaMap records.
 
-    Caller owns Seq validation/consumption and any boundary guards before this helper;
-    this function neither consumes Flow nor delegates to make_sheet. Empty list
+    Caller owns Seq validation/consumption before this helper; this function neither
+    consumes Flow nor delegates to make_sheet. Declassification authority anywhere in
+    the records is rejected first with the make_sheet error. Empty list
     yields zero rows/columns. First map key order/raw keys define columns; later maps
     must have the same key set, ignoring their order. Preserve cell references and
     Outcome field values without coercion/unwrapping; copy structural storage to tuples.
     Non-map item, missing key or extra key raises marked TypeError with index/name
     and no partial result. A top-level Outcome is not a map. No input mutation,
-    column union/padding/defaults or independent authority scan occurs here.
+    column union/padding/defaults occurs here.
     """
+    if contains_declassification_authority(records):
+        raise _sheet_error("declassification authority cannot be stored in a Sheet")
     if not records:
         return GeniaSheet((), 0)
 

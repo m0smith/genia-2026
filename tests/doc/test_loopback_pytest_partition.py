@@ -8,6 +8,7 @@ import sys
 
 EXPECTED_LOOPBACK_TESTS = {
     "tests/demo/test_ants_web_demo.py::test_ants_web_http_routes_serve_assets_and_state_updates",
+    "tests/unit/test_e32s_detector_coverage.py::test_http_response_rejects_protected_inside_represented",
     "tests/unit/test_http_web.py::test_http_service_example_runs_health_endpoint",
     "tests/unit/test_http_web.py::test_serve_http_cors_preflight_then_json_request",
     "tests/unit/test_http_web.py::test_serve_http_emits_headers_composed_by_with_headers",

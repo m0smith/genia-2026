@@ -245,6 +245,14 @@ def contains_declassification_authority_value(
             or contains_declassification_authority_value(getattr(value, "reason", None), seen)
             or contains_declassification_authority_value(value.context, seen)
         )
+    if isinstance(value, GeniaPair):
+        seen.add(value_id)
+        return contains_declassification_authority_value(
+            value.head, seen
+        ) or contains_declassification_authority_value(value.tail, seen)
+    if isinstance(value, GeniaRepresented):
+        seen.add(value_id)
+        return contains_declassification_authority_value(value.value, seen)
     if value.__class__.__name__ == "GeniaSheet":
         seen.add(value_id)
         return any(
