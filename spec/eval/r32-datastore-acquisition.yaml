@@ -1,0 +1,16 @@
+name: r32-datastore-acquisition
+category: eval
+description: Successful peer acquisition audits both binding-fixed secrets before work
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    report = lifecycle_scope([p], (s) -> datastore_fixture_audit(datastore_fixture_authority))
+    stats = datastore_fixture_stats(datastore_fixture_binding)
+    [report.status, report.result, stats.provider_calls]
+expected:
+  stdout: "[ok, some(2), 1]\n"
+  stderr: ""
+  exit_code: 0

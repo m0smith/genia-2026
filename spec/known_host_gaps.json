@@ -18,7 +18,7 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": [
-        "E32 datastore_core shared cases"
+        "r32-datastore-acquisition"
       ],
       "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
     },

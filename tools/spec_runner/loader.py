@@ -139,12 +139,8 @@ def validate_datastore_seed(seed: Any) -> None:
     if not isinstance(seed, dict):
         raise ValueError("datastore_seed must be a mapping")
     for name, value in seed.items():
-        if name in ("fail_after", "sheet_row_limit"):
-            if type(value) is int and value >= 0:
-                continue
-        elif name in ("fail_commit", "fail_rollback", "fail_exit", "unavailable"):
-            if type(value) is bool:
-                continue
+        if name in ("fail_exit", "unavailable") and type(value) is bool:
+            continue
         raise ValueError("invalid datastore_seed directive")
 
 

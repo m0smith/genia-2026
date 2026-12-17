@@ -170,6 +170,8 @@
     "config_standard": "runtime-public",
     "config_view": "runtime-public",
     "cons": "runtime-public",
+    "datastore_capabilities": "runtime-public",
+    "datastore_peer": "runtime-public",
     "debug_repr": "runtime-public",
     "declassify": "runtime-public",
     "default_field": "runtime-public",

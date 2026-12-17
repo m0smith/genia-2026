@@ -54,6 +54,8 @@ _PUBLIC_DOCS = (
     _public("config_standard", "Construct the conventional ordered configuration provider snapshot.", "Configuration", "config_standard(overrides, arguments)", "config_standard(overrides, arguments, dotenv_path)", stability="Experimental"),
     _public("config_view", "Construct a qualified configuration lookup callable over an explicit provider.", "Configuration", "config_view(provider, prefix)", stability="Experimental"),
     _public("cons", "Construct a pair from two values.", "Pairs", "cons(first, second)"),
+    _public("datastore_capabilities", "Report the capabilities of a live DataStore handle.", "Lifecycle", "datastore_capabilities(datastore)", stability="Experimental"),
+    _public("datastore_peer", "Build a lifecycle peer from an explicit host binding, configuration and authority.", "Lifecycle", "datastore_peer(name, provider_binding, config_provider, authority)", stability="Experimental"),
     _public("debug_repr", "Return the deterministic debug representation of a value.", "I/O", "debug_repr(value)"),
     _public("declassify", "Declassify a protected value with matching explicit authority.", "Configuration", "declassify(authority, value)", stability="Experimental"),
     _public("default_field", "Wrap a field Template with an explicit missing-only default.", "Value templates", "default_field(default, template)", stability="Experimental"),

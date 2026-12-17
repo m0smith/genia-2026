@@ -1,5 +1,7 @@
 """R32 acquisition only. Host bindings own all credentials and session effects."""
 
+from threading import Lock
+
 from .configuration import declassify, get_secret_configuration
 from .lifecycle_runtime import GeniaLifecycleScope
 from .values import (
@@ -80,11 +82,25 @@ def datastore_peer(name, binding, config, authority):
         raise TypeError(misuse)
 
     sessions = {}
+    lock = Lock()
 
     def enter(scope):
         """Finish all lookups before auditing, then acquire exactly once."""
-        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "entering" or scope in sessions:
+        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "entering":
             raise TypeError(misuse)
+        with lock:
+            if scope in sessions:
+                raise TypeError(misuse)
+            sessions[scope] = None
+        try:
+            return acquire(scope)
+        finally:
+            with lock:
+                if sessions.get(scope) is None:
+                    sessions.pop(scope, None)
+
+    def acquire(scope):
+        """Reserve the scope before calling any provider, without holding the lock."""
         protected = []
         try:
             for key in binding.keys:
@@ -102,15 +118,19 @@ def datastore_peer(name, binding, config, authority):
         except Exception:
             return _unavailable("unavailable")
         handle = _Handle(binding.provider)
-        sessions[scope] = handle, session
+        with lock:
+            sessions[scope] = handle, session
         return GeniaOptionSome(handle)
 
     def exit_(scope, summary):
         """Expire the handle before cleanup even when provider release fails."""
-        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "exiting" or scope not in sessions:
+        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "exiting":
             raise TypeError(misuse)
-        handle, session = sessions.pop(scope)
-        handle.live = False
+        with lock:
+            if sessions.get(scope) is None:
+                raise TypeError(misuse)
+            handle, session = sessions.pop(scope)
+            handle.live = False
         try:
             binding.release(session)
         except Exception:

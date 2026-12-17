@@ -2,6 +2,7 @@
 
 import json
 import pytest
+from genia.utf8 import format_debug
 from hosts.python.protocol_adapter import _python_claimed_capabilities, handle
 from tools.spec_runner.executor import execute_spec
 from tools.spec_runner.host_executor import build_host_request
@@ -114,7 +115,7 @@ def test_order_expiry_and_failed_release():
     report = run_lifecycle_scope([peer], lambda s: handles.append(s.context["db"]), lambda fn, args: fn(*args))
     assert events == ["first", "second", "audit", "audit", "acquire", "release"]
     assert report.get("status") == symbol("error")
-    assert "PRIVATE_MARKER" not in str(report)
+    assert "PRIVATE_MARKER" not in format_debug(report)
     with pytest.raises(TypeError, match="datastore-expired"):
         capabilities(handles[0])
 
@@ -151,3 +152,65 @@ def test_fixture_cleanup_failure(tmp_path):
 report = lifecycle_scope([p], (s) -> 1)
 [report.status, report.phase]""", {"fail_exit": True})
     assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == "[error, exit]\n"
+
+
+def test_parallel_peer_reuse():
+    """Concurrent work sees two independent handles and releases each once."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from genia.datastore import Binding, capabilities, datastore_peer
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.values import GeniaConfigProvider, make_none, symbol
+
+    barrier = Barrier(2)
+    releases = []
+    binding = Binding("fixture", (), lambda keys: object(), releases.append)
+    peer = datastore_peer(symbol("db"), binding, GeniaConfigProvider(()), make_none("nil"))
+
+    def work(scope):
+        """Hold both sessions open until the other thread enters."""
+        handle = scope.context["db"]
+        barrier.wait(timeout=5)
+        caps = capabilities(handle)
+        assert {k for k, v in caps.items()} == {
+            "provider", "read", "key_lookup", "tabular_read", "submit", "atomic_submit",
+            "transaction", "change_feed", "resume", "dialects", "values"}
+        return handle
+
+    def run():
+        """Use the same peer descriptor in each real R14 scope."""
+        return run_lifecycle_scope([peer], work, lambda fn, args: fn(*args))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(run) for _ in range(2)]
+        reports = [future.result() for future in futures]
+    assert all(report.get("status") == symbol("ok") for report in reports)
+    assert len(set(releases)) == 2
+    assert reports[0].get("result").value is not reports[1].get("result").value
+
+
+def test_construction_and_audit_failure():
+    """Reject misuse before lookup and withhold access on recorder failure."""
+    from genia.configuration import create_declassification_authority
+    from genia.datastore import Binding, datastore_peer
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.values import GeniaConfigProvider, GeniaOptionSome, make_none, symbol
+
+    def fail(event):
+        """Model an untrusted recorder that must never leak its error."""
+        raise ValueError("PRIVATE_MARKER")
+
+    calls = []
+    provider = GeniaConfigProvider(({"k": "v"},))
+    auth = GeniaOptionSome(create_declassification_authority(provider, [symbol("datastore_connect")], fail))
+    binding = Binding("fixture", ("k",), calls.append, calls.append)
+    public = Binding("fixture", (), calls.append, calls.append)
+    for name, target, authority in [(symbol("db"), binding, make_none("nil")),
+                                    (symbol("db"), public, auth), ("db", binding, auth)]:
+        with pytest.raises(TypeError, match="datastore-misuse"):
+            datastore_peer(name, target, provider, authority)
+    peer = datastore_peer(symbol("db"), binding, provider, auth)
+    report = run_lifecycle_scope([peer], calls.append, lambda fn, args: fn(*args))
+    assert "config_error" in format_debug(report)
+    assert "PRIVATE_MARKER" not in format_debug(report)
+    assert not calls

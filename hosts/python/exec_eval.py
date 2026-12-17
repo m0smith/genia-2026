@@ -29,6 +29,8 @@ def run_eval_subprocess(
         pythonpath if not existing_pythonpath else os.pathsep.join([pythonpath, existing_pythonpath])
     )
     command = [sys.executable, str(interpreter_path), "-c", source]
+    if datastore_seed is not None and fixtures != ("r32_datastore",):
+        raise ValueError("datastore_seed requires r32_datastore")
     if fixtures:
         fixture_modules = {
             ("r32_datastore",): "hosts.python.exec_datastore_fixture",
@@ -41,8 +43,6 @@ def run_eval_subprocess(
         command = [sys.executable, "-m", fixture_modules[fixtures], source]
         if fixtures == ("r32_datastore",):
             command.append(json.dumps(datastore_seed if datastore_seed is not None else {}))
-        elif datastore_seed is not None:
-            raise ValueError("datastore_seed requires r32_datastore")
         env["PYTHONPATH"] = os.pathsep.join(
             [str(REPO_ROOT), env["PYTHONPATH"]]
         )
