@@ -129,3 +129,25 @@ report = lifecycle_scope([p], (s) -> 1)
     expected = "[error, 2]\n" if unavailable else "[ok, 2]\n"
     assert execute_spec(spec).stdout == expected
     assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == expected
+
+
+@pytest.mark.parametrize("directive", ["fail_after", "sheet_row_limit", "fail_commit", "fail_rollback"])
+def test_unimplemented_faults_are_rejected(tmp_path, directive):
+    """Never imply an unimplemented fault was injected."""
+    with pytest.raises(ValueError, match="datastore_seed"):
+        _case(tmp_path, "1", {directive: 1 if directive in ("fail_after", "sheet_row_limit") else True})
+
+
+def test_seed_without_fixture_is_invalid():
+    """The wire path must reject orphan seed data even without a loader."""
+    from hosts.python.exec_eval import run_eval_subprocess
+    with pytest.raises(ValueError, match="datastore_seed"):
+        run_eval_subprocess("1", None, datastore_seed={})
+
+
+def test_fixture_cleanup_failure(tmp_path):
+    """A release fault appears as a primary exit failure after successful work."""
+    spec = _case(tmp_path, f"""p = {_peer_source()}
+report = lifecycle_scope([p], (s) -> 1)
+[report.status, report.phase]""", {"fail_exit": True})
+    assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == "[error, exit]\n"
