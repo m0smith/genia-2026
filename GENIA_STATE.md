@@ -365,18 +365,18 @@ This is the current runtime value model in `main`. It is intentionally descripti
 
 ### Runtime capability values
 
-R10–R14 are release-complete (R11 E11-1–8, R12 E12-1–9, R13 E13-1–8, R14 §9.8).
-Experimental, Python only, shared conformance Partial. Historical details in `docs/state-record/capability-records.md`.
-See `docs/releases/R10.md` through `R14.md` and contracts
+Current-state summary of the Experimental R10-R14 runtime capabilities (ticket-by-ticket text is preserved verbatim, as non-authoritative
+provenance, in `docs/state-record/capability-records.md`). Release pages: `docs/releases/R10.md` to `R14.md`; contracts:
 `docs/design/r10-configuration-protected-value-contract.md`, `r11-ai-composition-contract.md`, `r12-retrieval-grounding-contract.md`,
-`r13-configuration-resolution-contract.md`, `r14-composable-lifecycle-contract.md`.
-LANGUAGE CONTRACT: ordinary calls, values and Outcomes. No syntax, annotation, parser/AST/Core IR changes or ambient authority.
-No execution mode injects providers or credentials. Closed shapes, validation order, one-attempt rules and normalized Outcomes are portable.
-PYTHON REFERENCE HOST: explicit opaque capabilities and deterministic offline fixtures.
+`r13-configuration-resolution-contract.md`, `r14-composable-lifecycle-contract.md`. All are ordinary callables over ordinary values and
+Outcomes with no new syntax, annotation, parser/AST/Core IR node, or ambient capability; execution modes (eval, file, command, pipe, import,
+native-test, serve) inject no ambient provider, credential, or authority. LANGUAGE CONTRACT: the closed value shapes, validation ordering,
+one-attempt rule, and normalized Outcomes below are portable obligations. PYTHON REFERENCE HOST: implemented with explicit host-injected
+opaque capabilities and deterministic offline fixtures.
 
-- **E32-1** (Experimental Python acquisition only). `datastore_peer(name,binding,config,authority)` checks authority before entry.
-  All secret lookups precede per-secret audits. `datastore_capabilities(handle)` requires a live handle. Exit immediately expires it.
-  No storage operations. See `docs/design/r32-portable-data-store-contract.md` §§3–4.
+- **Release status.** R10 is release-complete. R11 E11-1 through E11-8 are complete. R12 is release-complete through E12-9. R13 is release-complete through E13-8.
+  R14 is complete (section 9.8). Their APIs remain Experimental, shared/multi-host conformance remains Partial, and Python is the only implemented host for them.
+- **E32-1** (Experimental, Python): `datastore_peer` acquisition requires its own exit (`docs/design/r32-portable-data-store-contract.md`).
 - **R10 configuration and protected values.**
   - `config_provider(sources)` builds an explicit opaque immutable snapshot and returns `some(provider)` or a normalized `err(...)`.
     Descriptors are `{kind: quote(values), values: map}` and capability-backed `{kind: quote(environment)}`; the first source containing a key
