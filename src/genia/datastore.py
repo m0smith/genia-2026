@@ -85,8 +85,15 @@ def datastore_peer(name, binding, config, authority):
     lock = Lock()
 
     def enter(scope):
-        """Finish all lookups before auditing, then acquire exactly once."""
-        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "entering":
+        """Finish all lookups before auditing, then acquire exactly once.
+
+        Acquisition is refused unless the scope is entering a descriptor whose
+        cleanup is this peer's own exit, so a session can never be acquired
+        without the release that expires its handle.
+        """
+        if not (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "entering"
+                and isinstance(scope.entering_peer, GeniaMap)
+                and scope.entering_peer.get("exit") is exit_):
             raise TypeError(misuse)
         with lock:
             if scope in sessions:

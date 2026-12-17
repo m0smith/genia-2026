@@ -227,3 +227,15 @@ stats = datastore_fixture_stats(datastore_fixture_binding)
     result = execute_spec(_case(tmp_path, source))
     assert result.exit_code == 0, result.stderr
     assert result.stdout == "[error, 0, 0]\n"
+
+
+def test_rebuilt_descriptor_with_paired_exit_acquires(tmp_path):
+    """Matching cleanup is the requirement, not the original record's identity."""
+    source = f"""p = {_peer_source()}
+x = {{name: quote(db), enter: p.enter, exit: p.exit}}
+report = lifecycle_scope([x], (s) -> 1)
+stats = datastore_fixture_stats(datastore_fixture_binding)
+[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority)]"""
+    result = execute_spec(_case(tmp_path, source))
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "[ok, 1, 2]\n"
