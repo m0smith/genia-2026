@@ -211,8 +211,9 @@ def test_construction_and_audit_failure():
             datastore_peer(name, target, provider, authority)
     peer = datastore_peer(symbol("db"), binding, provider, auth)
     report = run_lifecycle_scope([peer], calls.append, lambda fn, args: fn(*args))
-    assert "config_error" in format_debug(report)
-    assert "PRIVATE_MARKER" not in format_debug(report)
+    rendered = format_debug(report)
+    assert "cause: audit_error" in rendered and "config_error" not in rendered
+    assert "PRIVATE_MARKER" not in rendered
     assert not calls
 
 
