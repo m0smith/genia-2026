@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 
 import pytest
 
@@ -233,6 +234,26 @@ def test_authority_outcomes_are_identical_with_the_namespace_granted_or_denied(t
 
 LEAK_FRAGMENTS = ("SENTINEL", "ZQ9", "7731", SENTINEL)
 
+
+def _leaked_fragments(raw: bytes) -> list[str]:
+    """Return every sentinel fragment found in a raw session stream.
+
+    Rendered callables carry random heap addresses, whose hex digits can spell
+    the all-digit fragment 7731, so only the digits of an `at 0x...` address
+    are dropped before searching.
+    """
+    searched = re.sub(rb" at 0x[0-9a-f]+", b" at 0x", raw)
+    return [fragment for fragment in LEAK_FRAGMENTS if fragment.encode() in searched]
+
+
+def test_leak_check_ignores_heap_addresses_only():
+    """A random callable address may contain 7731; every real fragment is still reported."""
+    assert _leaked_fragments(b'"<function f at 0x7f7731a0c040>"') == []
+    assert _leaked_fragments(b"<function f at 0x7b59507a4220> 7731") == ["7731"]
+    assert _leaked_fragments(b"0x7731") == ["7731"]
+    assert _leaked_fragments(b"at 0xSENTINEL") == ["SENTINEL"]
+    assert _leaked_fragments(SENTINEL.encode()) == list(LEAK_FRAGMENTS)
+
 PROTECTED_PROGRAMS = {
     # final rendered value
     "S1-bare-value": "CARRIER",
@@ -392,7 +413,7 @@ def test_protected_value_on_the_timeout_path_leaks_nothing(tmp_path):
         response = session.read(60)
         raw = session.raw_stdout
     assert_closed_failure(response, "timeout", "execution", RUN_TIMEOUT_MESSAGE)
-    assert not any(f.encode() in raw for f in LEAK_FRAGMENTS)
+    assert _leaked_fragments(raw) == []
 
 
 def test_protected_value_on_the_cancellation_path_leaks_nothing(tmp_path):
@@ -403,7 +424,7 @@ def test_protected_value_on_the_cancellation_path_leaks_nothing(tmp_path):
         response = session.read(60)
         raw = session.raw_stdout
     assert_closed_failure(response, "cancelled", "execution", RUN_CANCELLED_MESSAGE)
-    assert not any(f.encode() in raw for f in LEAK_FRAGMENTS)
+    assert _leaked_fragments(raw) == []
 
 
 def test_protected_value_on_the_result_limit_path_leaks_nothing(tmp_path):
@@ -414,7 +435,7 @@ def test_protected_value_on_the_result_limit_path_leaks_nothing(tmp_path):
         response = session.read(120)
         raw = session.raw_stdout
     assert_closed_failure(response, "result_limit", "adapter", RUN_CHANNEL_LIMIT_MESSAGE)
-    assert not any(f.encode() in raw for f in LEAK_FRAGMENTS)
+    assert _leaked_fragments(raw) == []
 
 
 def test_protected_value_on_the_aggregate_limit_path_leaks_nothing(tmp_path):
@@ -427,7 +448,7 @@ def test_protected_value_on_the_aggregate_limit_path_leaks_nothing(tmp_path):
         response = session.read(120)
         raw = session.raw_stdout
     assert structured(response)[1]["error"]["kind"] == "result_limit"
-    assert not any(f.encode() in raw for f in LEAK_FRAGMENTS)
+    assert _leaked_fragments(raw) == []
 
 
 def test_protected_value_in_the_worker_build_reply_is_denied_with_no_partial_fields():
@@ -464,7 +485,7 @@ def test_callable_renderings_are_host_representations_and_never_carry_a_protecte
             session.send(run_request(programs[name], index + 1))
             out[name] = session.read(60)
         raw = session.raw_stdout
-    assert not any(f.encode() in raw for f in LEAK_FRAGMENTS)
+    assert _leaked_fragments(raw) == []
     rendered = {name: assert_completed(out[name])["value"]["rendered"] for name in names}
     assert rendered["builtin"].startswith("<function ") and " at 0x" in rendered["builtin"]
     for name in ("user-function", "closure-over-carrier", "named-over-carrier", "partial"):
