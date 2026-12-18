@@ -183,3 +183,7 @@ Experimental `map2/3` is implemented on the Python reference host. The pinned
 C++ adapter reports all 14 standalone shared cases as unsupported, including
 the unshadowed alias.
 The core-library lane tracks C++ delivery for R33 under #1018.
+
+## R32 acquisition
+
+Python supports the R14 `lifecycle` gate. Both hosts leave `datastore_core` unsupported during E32-1. Python checks acquisition directly with isolated fixture tests. The external applicability gate skips the full core family. C++ lifecycle and configuration parity remain prerequisites for C++ DataStore work.

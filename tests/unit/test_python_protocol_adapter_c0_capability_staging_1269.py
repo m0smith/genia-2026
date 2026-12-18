@@ -81,9 +81,9 @@ GREEN_CAPABILITY_MAP = {**PRE_C0_CAPABILITY_MAP, "default_open_functions": "supp
 # `unsupported` at RED (history: RED_E24_CAPABILITY_MAP) and is `supported` at GREEN,
 # when the production override is empty again.
 RED_E24_CAPABILITY_MAP = {**GREEN_CAPABILITY_MAP, "closed_functions": "unsupported"}
-PHASE_OVERRIDE = frozenset()
+PHASE_OVERRIDE = frozenset({"datastore_core"})
 CURRENT_R29_CAPABILITY_MAP = {**GREEN_CAPABILITY_MAP, "closed_functions": "supported", "sheet_values": "supported", "sheet_relational": "supported"}
-PHASE_MAP = CURRENT_R29_CAPABILITY_MAP
+PHASE_MAP = {**CURRENT_R29_CAPABILITY_MAP, "lifecycle": "supported", "datastore_core": "unsupported"}
 
 
 def _stage(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
@@ -127,7 +127,7 @@ def test_phase_capability_map_equals_the_expected_map_and_keeps_history_unchange
     claimed = _python_claimed_capabilities()
     assert claimed == PHASE_MAP
     assert {
-        k: v for k, v in claimed.items() if k not in ("default_open_functions", "closed_functions", "sheet_values", "sheet_relational")
+        k: v for k, v in claimed.items() if k not in ("default_open_functions", "closed_functions", "sheet_values", "sheet_relational", "lifecycle", "datastore_core")
     } == PRE_C0_CAPABILITY_MAP
 
 

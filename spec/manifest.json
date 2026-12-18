@@ -66,6 +66,8 @@
     "shared_spec_runner"
   ],
   "optional_capabilities": [
+    "lifecycle",
+    "datastore_core",
     "cli_pipe_mode",
     "repl",
     "flow_phase_1",

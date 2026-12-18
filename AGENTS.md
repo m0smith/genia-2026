@@ -955,3 +955,7 @@ The policy covers both repositories, including applications and substantial inte
 bindings. New or changed required bindings must be documented in the same change;
 legacy baseline entries are temporary debt and cannot be added or refreshed to
 hide new gaps. Review accuracy and usefulness as well as checker presence.
+
+## R32 acquisition scope
+
+Keep E32-1 fixture bindings entry-only. Verify acquisition with synthetic credentials, both runner paths and expiry tests. Leave `datastore_core` unsupported until its shared scope passes.

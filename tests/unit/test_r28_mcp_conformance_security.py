@@ -98,6 +98,8 @@ AUTHORITY = {
         "config_provider",
         'config_view(config_provider)',
         "lifecycle_config",
+        "datastore_peer",
+        "datastore_capabilities",
         "config_standard",
     ],
     "A5-secret": ['secret_get("K")', 'secret_get_or("K", 1)', "secret_view"],

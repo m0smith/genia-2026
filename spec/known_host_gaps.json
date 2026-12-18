@@ -3,6 +3,26 @@
   "host": "cpp",
   "gaps": [
     {
+      "capability": "lifecycle",
+      "reason": "R14 lifecycle peer execution is pending in the C++ host. Target R32.",
+      "tracking_issue": "m0smith/genia-2026#1018",
+      "affected_host": "cpp",
+      "affected_tests": [
+        "r14-repeated-record-lifecycle-proving-case"
+      ],
+      "removal_condition": "Remove when genia-cpp declares lifecycle supported and the parity gate reports PARITY_OK."
+    },
+    {
+      "capability": "datastore_core",
+      "reason": "Pending C++ lifecycle and E32-CP acceptance. Target R32.",
+      "tracking_issue": "m0smith/genia-2026#1018",
+      "affected_host": "cpp",
+      "affected_tests": [
+        "r32-datastore-acquisition"
+      ],
+      "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
+    },
+    {
       "capability": "http_server",
       "reason": "Deferred out of R27 by E27-3 (docs/analysis/r27-http-server-decision.md): the HTTP server is a Python-host-only blocking bridge with no shared evidence route, and the bounded C++ host lacks import, annotations, a serve mode, and sockets.",
       "tracking_issue": "m0smith/genia-2026#1041",

@@ -264,3 +264,7 @@ Maintainer decisions recorded on [#1346](https://github.com/m0smith/genia-2026/i
 Audit result: no other historical "Python-host-only" label (shell stage,
 host interop, actors, HTTP, `read_file`/`write_file`, MCP) carries an explicit
 permanent-exception authorization; each is scheduled above. None is grandfathered.
+
+## R32 lifecycle reconciliation
+
+The historical two-case lifecycle family remains frozen. E32-1 gates the repeated-record case on `lifecycle`. YouVersion exercises configuration and protected display, so count it as supplemental evidence alongside the 38 original configuration cases. See #1393 and m0smith/genia-cpp#71.

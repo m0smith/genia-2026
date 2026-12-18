@@ -17,6 +17,7 @@ from tools.spec_runner.executor import ActualResult
 
 
 def run_case(spec: LoadedSpec) -> ActualResult:
+    """Run a normalized case through the Python execution path for its category."""
     if spec.category == "parse":
         result = parse_and_normalize(spec.source)
         return ActualResult(parse=result)
@@ -45,6 +46,7 @@ def run_case(spec: LoadedSpec) -> ActualResult:
         result = run_eval_subprocess(
             spec.source, spec.stdin or None, spec.fixtures,
             getattr(spec, "module_entry", None), getattr(spec, "module_files", ()),
+            datastore_seed=getattr(spec, "datastore_seed", None),
         )
         return ActualResult(
             stdout=normalize_text(result["stdout"]),
