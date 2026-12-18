@@ -113,14 +113,19 @@ def datastore_peer(name, binding, config, authority):
     def acquire(scope):
         """Reserve the scope before calling any provider, without holding the lock."""
         protected = []
+        # Lookup misuse (a host binding bug) raises as itself; only a lookup err
+        # Outcome is a configuration error (contract §3, enter step 2).
+        for key in binding.keys:
+            outcome = get_secret_configuration(config, key, symbol(_PURPOSE))
+            if isinstance(outcome, GeniaOptionNone) and outcome.reason == "config-missing":
+                return _unavailable("config_missing")
+            if not isinstance(outcome, GeniaOptionSome):
+                return _unavailable("config_error")
+            protected.append(outcome.value)
+        # Construction already checked provider identity and purpose, so declassify
+        # can fail here only through its audit recorder. Normalize that without
+        # carrying the recorder's message, and never acquire after it.
         try:
-            for key in binding.keys:
-                outcome = get_secret_configuration(config, key, symbol(_PURPOSE))
-                if isinstance(outcome, GeniaOptionNone) and outcome.reason == "config-missing":
-                    return _unavailable("config_missing")
-                if not isinstance(outcome, GeniaOptionSome):
-                    return _unavailable("config_error")
-                protected.append(outcome.value)
             credentials = tuple(declassify(authority.value, value) for value in protected)
         except Exception:
             return _unavailable("config_error")
