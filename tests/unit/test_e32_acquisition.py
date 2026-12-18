@@ -289,8 +289,27 @@ def test_enter_from_another_thread_is_refused():
     assert acquired == []
 
 
-def test_lookup_misuse_is_not_flattened_into_config_error():
-    """A host binding bug surfaces as its own misuse, not as a configuration error."""
+@pytest.mark.parametrize("key", ["", "a\0b", 7])
+def test_invalid_binding_key_is_misuse_at_construction(key):
+    """Binding keys are validated before any scope exists (contract S3 messages)."""
+    from genia.configuration import create_declassification_authority
+    from genia.datastore import Binding, datastore_peer
+    from genia.values import GeniaConfigProvider, GeniaOptionSome, symbol
+
+    provider = GeniaConfigProvider(({"k": "v"},))
+    auth = GeniaOptionSome(create_declassification_authority(
+        provider, [symbol("datastore_connect")], lambda event: None))
+    binding = Binding("fixture", ("k", key), lambda c: object(), lambda s: None)
+    with pytest.raises(TypeError) as failure:
+        datastore_peer(symbol("db"), binding, provider, auth)
+    assert str(failure.value) == "datastore-misuse: datastore_peer"
+
+
+def test_raising_lookup_is_misuse_without_its_message(monkeypatch):
+    """A lookup that raises surfaces only the portable identifier and operation
+    (contract S3; R14 copies a raised message into reason), never config_error,
+    and never audits or acquires."""
+    import genia.datastore as datastore
     from genia.configuration import create_declassification_authority
     from genia.datastore import Binding, datastore_peer
     from genia.lifecycle_runtime import run_lifecycle_scope
@@ -300,13 +319,18 @@ def test_lookup_misuse_is_not_flattened_into_config_error():
     provider = GeniaConfigProvider(({"k": "v"},))
     auth = GeniaOptionSome(create_declassification_authority(
         provider, [symbol("datastore_connect")], audits.append))
-    binding = Binding("fixture", ("",), calls.append, calls.append)
-    peer = datastore_peer(symbol("db"), binding, provider, auth)
+    peer = datastore_peer(symbol("db"), Binding("fixture", ("k",), calls.append, calls.append),
+                          provider, auth)
+
+    def raising_lookup(*args):
+        raise RuntimeError("E32-SYNTHETIC-PROVIDER-DETAIL")
+
+    monkeypatch.setattr(datastore, "get_secret_configuration", raising_lookup)
     report = run_lifecycle_scope([peer], lambda s: 1, lambda fn, args: fn(*args))
     rendered = format_debug(report)
     assert report.get("status") == symbol("error")
-    assert "expected a non-empty configuration key" in rendered
-    assert "config_error" not in rendered
+    assert format_debug(report.get("primary_failure").get("reason")) == '"datastore-misuse: datastore_peer"'
+    assert "E32-SYNTHETIC-PROVIDER-DETAIL" not in rendered and "config_error" not in rendered
     assert audits == [] and calls == []
 
 
@@ -353,7 +377,7 @@ def _entering_scope(peer):
     return scope
 
 
-@pytest.mark.parametrize("lifetime", ["created", "active", "exiting", "completed"])
+@pytest.mark.parametrize("lifetime", ["created", "active", "exiting", "completed", "failed"])
 def test_direct_enter_outside_entering_is_misuse(lifetime):
     """With every other entry condition met, only the lifetime refuses enter."""
     acquired = []
@@ -367,7 +391,7 @@ def test_direct_enter_outside_entering_is_misuse(lifetime):
     assert acquired == []
 
 
-@pytest.mark.parametrize("lifetime", ["created", "entering", "active", "completed"])
+@pytest.mark.parametrize("lifetime", ["created", "entering", "active", "completed", "failed"])
 def test_direct_exit_outside_exiting_is_misuse(lifetime):
     """With a live session, only the lifetime refuses exit; an unentered scope is refused too."""
     from genia.lifecycle_runtime import GeniaLifecycleScope
