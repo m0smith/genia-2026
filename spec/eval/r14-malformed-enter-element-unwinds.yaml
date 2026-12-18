@@ -1,0 +1,22 @@
+name: r14-malformed-enter-element-unwinds
+category: eval
+description: "R14 malformed outcomes (#1396): a malformed enter in a lifecycle_repeat element unwinds that element and enters no later one"
+requires: [lifecycle]
+input:
+  source: |
+    log = ref([])
+    note(x) = ref_update(log, (xs) -> [..xs, x])
+    peer(n, entered, exited) = {
+      name: n,
+      enter: (s) -> { note([n, "enter"])
+        entered },
+      exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
+        exited }
+    }
+    peers = [peer(quote(a), some(1), some(nil)), peer(quote(b), 42, some(nil))]
+    outer = lifecycle_scope([], (s) -> collect(lifecycle_repeat(peers, [1, 2], (t) -> 1)))
+    [outer.status, outer.phase, ref_get(log)]
+expected:
+  stdout: "[error, work, [[a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)]]]\n"
+  stderr: ""
+  exit_code: 0

@@ -85,15 +85,24 @@ def test_malformed_message_names_no_host_type(phase):
 
 
 def test_datastore_session_is_released_after_a_later_malformed_enter():
-    """The R32 leak: an acquired session is released when a later peer misbehaves."""
-    from genia.datastore import Binding, datastore_peer, record
+    """The R32 leak: the session is released and its handle expired when a later peer misbehaves."""
+    from genia.datastore import Binding, capabilities, datastore_peer, record
     from genia.lifecycle_runtime import run_lifecycle_scope
     from genia.values import GeniaConfigProvider, GeniaOptionSome, make_none, symbol
 
-    acquired, released = [], []
+    acquired, released, handles = [], [], []
     binding = Binding("fixture", (), lambda keys: acquired.append(1) or object(), released.append)
     store = datastore_peer(symbol("db"), binding, GeniaConfigProvider(()), make_none("nil"))
-    bad = record(name=symbol("bad"), enter=lambda s: 42, exit=lambda s, r: GeniaOptionSome("nil"))
+
+    def enter_bad(scope):
+        """Capture the live handle, then return a malformed outcome."""
+        handles.append(scope.context["db"])
+        capabilities(handles[0])
+        return 42
+
+    bad = record(name=symbol("bad"), enter=enter_bad, exit=lambda s, r: GeniaOptionSome("nil"))
     with pytest.raises(TypeError, match="lifecycle enter for peer 'bad'"):
         run_lifecycle_scope([store, bad], lambda s: 1, lambda fn, args: fn(*args))
     assert acquired == [1] and len(released) == 1
+    with pytest.raises(TypeError, match="datastore-expired"):
+        capabilities(handles[0])

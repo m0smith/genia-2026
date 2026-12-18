@@ -3261,13 +3261,14 @@ LANGUAGE CONTRACT (Experimental; portable behavior, implemented on the Python re
 - **Lifecycle scopes.** `lifecycle_scope(peers, work)`, `lifecycle_child(scope_handle, peers, work)`, and
   `lifecycle_context(scope_handle, name)` run entry/work/unwind.
   - A peer is a closed map `{name: symbol, enter: callable/1, exit: callable/2}`. Any other shape, a non-symbol or empty
-    `name`, or a duplicate name in one peer list is construction-time misuse (`TypeError`) raised before any `enter`.
-  - `enter(scope_handle)` returns `some(context_value)` or `err(reason, context)`; any other return is misuse. A
-    successful `enter` exposes its context under the peer's name to later peers and to `work`, never to earlier peers.
-  - Peers enter in list order and unwind in strict reverse order, and only already-entered peers unwind.
+    `name`, or a duplicate name in one peer list is misuse (`TypeError`) raised before any `enter`.
+  - `enter(scope_handle)` returns `some(context_value)` or `err(reason, context)`. A malformed `enter` or `exit` outcome
+    raises after entered peers unwind. A successful `enter` exposes its context under the peer's name to later peers and
+    to `work`, never to earlier peers.
+  - Peers enter in list order; only entered peers unwind, in strict reverse order.
     `exit(scope_handle, primary_summary)` receives only `{status: quote(ok)|quote(error), phase, peer}` and returns
     `some("nil")` or `err(...)`.
-  - `work(scope_handle)` runs only if every peer entered. Its return value is carried verbatim in `result` and is never
+  - `work(scope_handle)` runs only if every peer entered. Its return value is carried verbatim in `result`, never
     inspected for `some`/`none`/`err`; `work` fails a scope only by raising.
   - Every scope returns exactly one closed `LifecycleResult` (`status`, `state`, `scope`, `phase`, `peer`, `result`,
     `primary_failure`, `cleanup_failures`). Exactly one failure is primary: the first entry, work, or exit failure; later
