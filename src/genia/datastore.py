@@ -123,12 +123,12 @@ def datastore_peer(name, binding, config, authority):
                 return _unavailable("config_error")
             protected.append(outcome.value)
         # Construction already checked provider identity and purpose, so declassify
-        # can fail here only through its audit recorder. Normalize that without
-        # carrying the recorder's message, and never acquire after it.
+        # can fail here only through its audit recorder. Report it as audit_error,
+        # without the recorder's message, and never acquire after it.
         try:
             credentials = tuple(declassify(authority.value, value) for value in protected)
         except Exception:
-            return _unavailable("config_error")
+            return _unavailable("audit_error")
         try:
             session = binding.acquire(credentials)
         except Exception:
