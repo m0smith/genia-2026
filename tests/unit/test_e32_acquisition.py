@@ -323,6 +323,7 @@ def test_raising_lookup_is_misuse_without_its_message(monkeypatch):
                           provider, auth)
 
     def raising_lookup(*args):
+        """Stand in for a provider fault whose message must not escape."""
         raise RuntimeError("E32-SYNTHETIC-PROVIDER-DETAIL")
 
     monkeypatch.setattr(datastore, "get_secret_configuration", raising_lookup)
