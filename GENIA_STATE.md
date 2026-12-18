@@ -365,8 +365,8 @@ This is the current runtime value model in `main`. It is intentionally descripti
 
 ### Runtime capability values
 
-Current-state summary of the Experimental R10-R14 runtime capabilities (ticket-by-ticket text is preserved verbatim, as non-authoritative
-provenance, in `docs/state-record/capability-records.md`). Release pages: `docs/releases/R10.md` to `R14.md`; contracts:
+Current-state summary of the Experimental R10-R14 runtime capabilities (non-authoritative
+provenance: `docs/state-record/capability-records.md`). Release pages: `docs/releases/R10.md` to `R14.md`; contracts:
 `docs/design/r10-configuration-protected-value-contract.md`, `r11-ai-composition-contract.md`, `r12-retrieval-grounding-contract.md`,
 `r13-configuration-resolution-contract.md`, `r14-composable-lifecycle-contract.md`. All are ordinary callables over ordinary values and
 Outcomes with no new syntax, annotation, parser/AST/Core IR node, or ambient capability; execution modes (eval, file, command, pipe, import,
@@ -376,7 +376,7 @@ opaque capabilities and deterministic offline fixtures.
 
 - **Release status.** R10 is release-complete. R11 E11-1 through E11-8 are complete. R12 is release-complete through E12-9. R13 is release-complete through E13-8.
   R14 is complete (section 9.8). Their APIs remain Experimental, shared/multi-host conformance remains Partial, and Python is the only implemented host for them.
-- **E32-1** (Experimental, Python): `datastore_peer` acquisition requires its own exit (`docs/design/r32-portable-data-store-contract.md`).
+- **E32-1** (Experimental, Python): `datastore_peer` (acquires via own `enter`/`exit`, entry thread) and live-handle `datastore_capabilities`; `datastore_core` unsupported (`docs/design/r32-portable-data-store-contract.md`).
 - **R10 configuration and protected values.**
   - `config_provider(sources)` builds an explicit opaque immutable snapshot and returns `some(provider)` or a normalized `err(...)`.
     Descriptors are `{kind: quote(values), values: map}` and capability-backed `{kind: quote(environment)}`; the first source containing a key
