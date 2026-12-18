@@ -223,10 +223,10 @@ def test_peer_callbacks_cannot_be_detached(tmp_path, enter):
 x = {{name: quote(db), enter: {enter}, exit: (s,r) -> some(nil)}}
 report = lifecycle_scope([x], (s) -> 1)
 stats = datastore_fixture_stats(datastore_fixture_binding)
-[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority)]"""
+[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority), get("reason", report.primary_failure)]"""
     result = execute_spec(_case(tmp_path, source))
     assert result.exit_code == 0, result.stderr
-    assert result.stdout == "[error, 0, 0]\n"
+    assert result.stdout == "[error, 0, 0, some(\"datastore-misuse: datastore_peer\")]\n"
 
 
 def test_rebuilt_descriptor_with_paired_exit_acquires(tmp_path):
@@ -250,7 +250,7 @@ wrap(s) = {{ h = (p.enter)(s)
 x = {{name: quote(db), enter: wrap, exit: p.exit}}
 report = lifecycle_scope([x], (s) -> 1)
 stats = datastore_fixture_stats(datastore_fixture_binding)
-[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority)]"""
+[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority), get("reason", report.primary_failure)]"""
     result = execute_spec(_case(tmp_path, source))
     assert result.exit_code == 0, result.stderr
-    assert result.stdout == "[error, 0, 0]\n"
+    assert result.stdout == "[error, 0, 0, some(\"datastore-misuse: datastore_peer\")]\n"
