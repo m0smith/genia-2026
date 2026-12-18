@@ -2,7 +2,7 @@
 
 from threading import Lock, get_ident
 
-from .configuration import declassify, get_secret_configuration
+from .configuration import _valid_key, declassify, get_secret_configuration
 from .lifecycle_runtime import GeniaLifecycleScope
 from .values import (
     GeniaConfigProvider, GeniaDeclassificationAuthority, GeniaMap, GeniaOptionErr,
@@ -71,7 +71,8 @@ def datastore_peer(name, binding, config, authority):
     """Validate identity and purpose before a scope can perform any lookup."""
     misuse = "datastore-misuse: datastore_peer"
     if not (isinstance(name, GeniaSymbol) and name.name and isinstance(binding, Binding)
-            and isinstance(config, GeniaConfigProvider)):
+            and isinstance(config, GeniaConfigProvider)
+            and all(_valid_key(key) for key in binding.keys)):
         raise TypeError(misuse)
     if binding.keys:
         if not (isinstance(authority, GeniaOptionSome)
@@ -113,10 +114,14 @@ def datastore_peer(name, binding, config, authority):
     def acquire(scope):
         """Reserve the scope before calling any provider, without holding the lock."""
         protected = []
-        # Lookup misuse (a host binding bug) raises as itself; only a lookup err
-        # Outcome is a configuration error (contract §3, enter step 2).
+        # Only a lookup err Outcome is a configuration error (contract §3, enter
+        # step 2). Keys were validated at construction, so a raising lookup is a
+        # host fault; it raises misuse with no foreign message (S3, R14 reason).
         for key in binding.keys:
-            outcome = get_secret_configuration(config, key, symbol(_PURPOSE))
+            try:
+                outcome = get_secret_configuration(config, key, symbol(_PURPOSE))
+            except Exception:
+                raise TypeError(misuse) from None
             if isinstance(outcome, GeniaOptionNone) and outcome.reason == "config-missing":
                 return _unavailable("config_missing")
             if not isinstance(outcome, GeniaOptionSome):
