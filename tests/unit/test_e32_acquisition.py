@@ -239,3 +239,18 @@ stats = datastore_fixture_stats(datastore_fixture_binding)
     result = execute_spec(_case(tmp_path, source))
     assert result.exit_code == 0, result.stderr
     assert result.stdout == "[ok, 1, 2]\n"
+
+
+@pytest.mark.parametrize("after", ['err("later", {h: h})', "1 / 0"])
+def test_wrapped_enter_with_paired_exit_cannot_acquire(tmp_path, after):
+    """A wrapper that keeps the paired exit must not acquire then fail before cleanup."""
+    source = f"""p = {_peer_source()}
+wrap(s) = {{ h = (p.enter)(s)
+  {after} }}
+x = {{name: quote(db), enter: wrap, exit: p.exit}}
+report = lifecycle_scope([x], (s) -> 1)
+stats = datastore_fixture_stats(datastore_fixture_binding)
+[report.status, stats.provider_calls, datastore_fixture_audit(datastore_fixture_authority)]"""
+    result = execute_spec(_case(tmp_path, source))
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "[error, 0, 0]\n"
