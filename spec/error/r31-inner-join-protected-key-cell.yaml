@@ -1,0 +1,15 @@
+name: r31-inner-join-protected-key-cell
+category: error
+description: "R31 F6 (contract sections 4 and 6): a protected key cell fails with the opaque protected-key diagnostic, without disclosing fixture sentinels"
+requires: [sheet_values, sheet_relational]
+input:
+  source: |
+    provider = config_provider([{kind: quote(values), values: {R31_F6_KEY_SENTINEL: "R31_F6_PAYLOAD_SENTINEL"}}]) |> unwrap_or(none)
+    token = secret_get(provider, "R31_F6_KEY_SENTINEL", quote(fixture_use)) |> unwrap_or(none)
+    left = sheet([["id", [0, token]]])
+    right = sheet([["id", [1]]])
+    inner_join("id", "id", right, left)
+expected:
+  stdout: ""
+  stderr: "Error: protected-value: inner-join key at left row 1\n"
+  exit_code: 1
