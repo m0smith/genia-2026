@@ -44,8 +44,8 @@ Browser playground adapter note:
 | Sheet values / `sheet_values` | Implemented (Experimental) | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented (Experimental) | Immutable Sheets, pure eager `sheet_records/1`, `column/2` and `with_column/3` are implemented on the Python reference host. C++ (R31 CPP-6, #1330) declares `sheet_values` supported and passes all 46 shared cases that require it (44 `[sheet_values]`, 2 `[flow_phase_1, sheet_values]`, including 11 R30 cases) through normal capability selection; no C++ gap entry remains. See the [R29 release record](../releases/R29.md) and [R31 release record](../releases/R31.md). Sheet record conversion loses schema at zero rows. Sheet stays non-Seq, with no implicit Flow conversion. |
 | Relational Sheets / `sheet_relational` | Implemented (Experimental) | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented (Experimental) | Python and C++ pass the 40 cases for `sort_rows/2` and `inner_join/4`, including the validated report. All 40 require both Sheet capabilities. F6 places protected-key evidence on the Python host until R32. [R31 release evidence](../releases/R31.md#c-relational-sheets-cpp-7) |
 | Flow phase 1 | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented | lazy pull-based single-use Flow; C++ (R27 E27-1, E27-5) passes the 37 `requires: [flow_phase_1]` shared cases; `tee`/`merge`/`zip`, `rules`/`refine`, list-form `scan` and Flow display are not implemented in C++ |
-| configuration environment snapshot | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Python snapshots `os.environ` only during explicit immutable provider construction; portable hosts may report capability unavailable; E13-7 verifies public portability wording |
-| configuration `.env` snapshot | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Python reads bytes from one exact explicit path once during provider construction; portable hosts may report capability unavailable; E13-7 verifies public portability wording |
+| configuration environment snapshot | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented (Experimental) | Python snapshots `os.environ` only during explicit immutable provider construction; portable hosts may report capability unavailable; E13-7 verifies public portability wording; C++ (R32 E32-CP) snapshots the process environment the same way and answers `unsupported` for a snapshot containing malformed UTF-8 |
+| configuration `.env` snapshot | Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Implemented (Experimental) | Python reads bytes from one exact explicit path once during provider construction; portable hosts may report capability unavailable; E13-7 verifies public portability wording; C++ (R32 E32-CP) reads the exact path once and rejects malformed UTF-8 as `config-source-invalid`, as Python does |
 | deterministic model fixture | Python-host-only | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Offline E11-1/E11-4 fixture injected only for explicitly selected shared eval/error/Flow/CLI spec and test environments; E11-7 verifies its public runnable examples; no real provider or ambient binding |
 | Gemini model REST adapter | Python-host-only | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | E11-3 explicit host factory; direct standard-library unary REST, one attempt, fake transport in automated tests, no ambient binding or general HTTP API |
 | deterministic embedding fixture | Python-host-only | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Not Implemented | Offline E12-2 fixture explicitly injected only by Python tests; exact chunk/query identity, one attempt, no network adapter or ambient binding |
@@ -74,8 +74,9 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`37e21d31be029114c3b29852b0c835aebf872d71` (genia-cpp #70 merge, R31 CPP-7).
-Both Sheet capabilities are supported. The C++ adapter
+`965b346d0a51069ac984c216d60c1f95d09273da` (genia-cpp #72 merge, R32 E32-CP), which adds configuration
+and protected values and passes the 38 `config_protected` and four R31 F6
+shared cases. Both Sheet capabilities are supported. The C++ adapter
 declares authority revision `974e2dc6f6e03654b7fb31be96182fc2cad528c7`.
 The runner classifies a checkout at that revision as `current` and a
 descendant as `resolvable_ancestor`.
@@ -186,4 +187,4 @@ The core-library lane tracks C++ delivery for R33 under #1018.
 
 ## R32 acquisition
 
-Python supports the R14 `lifecycle` gate. Both hosts leave `datastore_core` unsupported during E32-1. Python checks acquisition directly with isolated fixture tests. The external applicability gate skips the full core family. C++ lifecycle and configuration parity remain prerequisites for C++ DataStore work.
+Python supports the R14 `lifecycle` gate. Both hosts leave `datastore_core` unsupported during E32-1. Python checks acquisition directly with isolated fixture tests. The external applicability gate skips the full core family. C++ configuration parity is in place (R32 E32-CP); C++ lifecycle parity remains a prerequisite for C++ DataStore work.
