@@ -308,3 +308,110 @@ def test_lookup_misuse_is_not_flattened_into_config_error():
     assert "expected a non-empty configuration key" in rendered
     assert "config_error" not in rendered
     assert audits == [] and calls == []
+
+
+def _public_peer(acquired=None, released=None):
+    """Build a no-secret fixture peer that records acquisitions and releases."""
+    from genia.datastore import Binding, datastore_peer
+    from genia.values import GeniaConfigProvider, make_none, symbol
+    acquired = [] if acquired is None else acquired
+    released = [] if released is None else released
+    binding = Binding("fixture", (), lambda keys: acquired.append(1) or object(), released.append)
+    return datastore_peer(symbol("db"), binding, GeniaConfigProvider(()), make_none("nil"))
+
+
+def test_empty_name_is_misuse():
+    """An empty peer name is rejected at construction, before any scope exists."""
+    from genia.datastore import Binding, datastore_peer
+    from genia.values import GeniaConfigProvider, make_none, symbol
+    binding = Binding("fixture", (), lambda keys: object(), lambda s: None)
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        datastore_peer(symbol(""), binding, GeniaConfigProvider(()), make_none("nil"))
+
+
+def test_same_scope_reentry_is_refused_and_first_entry_released():
+    """A second entry of the same peer on one scope fails; the first is unwound once."""
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.datastore import record
+    from genia.values import symbol
+    acquired, released = [], []
+    peer = _public_peer(acquired, released)
+    again = record(name=symbol("db2"), enter=peer.get("enter"), exit=peer.get("exit"))
+    report = run_lifecycle_scope([peer, again], lambda s: 1, lambda fn, args: fn(*args))
+    rendered = format_debug(report)
+    assert report.get("status") == symbol("error")
+    assert "peer: some(db2), phase: enter" in rendered and "datastore-misuse" in rendered
+    assert acquired == [1] and len(released) == 1
+
+
+def _entering_scope(peer):
+    """A scope in exactly the state R14 holds while entering `peer` on this thread."""
+    from threading import get_ident
+    from genia.lifecycle_runtime import GeniaLifecycleScope
+    scope = GeniaLifecycleScope("root", None)
+    scope.lifetime, scope.entering_peer, scope.entering_thread = "entering", peer, get_ident()
+    return scope
+
+
+@pytest.mark.parametrize("lifetime", ["created", "active", "exiting", "completed"])
+def test_direct_enter_outside_entering_is_misuse(lifetime):
+    """With every other entry condition met, only the lifetime refuses enter."""
+    acquired = []
+    peer = _public_peer(acquired)
+    scope = _entering_scope(peer)
+    scope.lifetime = lifetime
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        peer.get("enter")(scope)
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        peer.get("enter")("not a scope")
+    assert acquired == []
+
+
+@pytest.mark.parametrize("lifetime", ["created", "entering", "active", "completed"])
+def test_direct_exit_outside_exiting_is_misuse(lifetime):
+    """With a live session, only the lifetime refuses exit; an unentered scope is refused too."""
+    from genia.lifecycle_runtime import GeniaLifecycleScope
+    released = []
+    peer = _public_peer(released=released)
+    scope = _entering_scope(peer)
+    assert peer.get("enter")(scope).value is not None
+    scope.lifetime = lifetime
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        peer.get("exit")(scope, None)
+    assert released == []
+    scope.lifetime = "exiting"
+    peer.get("exit")(scope, None)
+    assert len(released) == 1
+    stranger = GeniaLifecycleScope("root", None)
+    stranger.lifetime = "exiting"
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        peer.get("exit")(stranger, None)
+    assert len(released) == 1
+
+
+def test_fixture_cleanup_failure_native(tmp_path):
+    """A release fault is a primary exit failure on the native path too."""
+    spec = _case(tmp_path, f"""p = {_peer_source()}
+report = lifecycle_scope([p], (s) -> 1)
+stats = datastore_fixture_stats(datastore_fixture_binding)
+[report.status, report.phase, stats.provider_calls]""", {"fail_exit": True})
+    result = execute_spec(spec)
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout == "[error, exit, 1]\n"
+
+
+def test_capability_values_are_truthful_for_acquisition_only():
+    """§4/§5 closed maps report exactly what E32-1 implements: no operations, no admitted values."""
+    from genia.datastore import capabilities
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.values import symbol
+    peer = _public_peer()
+    report = run_lifecycle_scope(
+        [peer], lambda s: format_debug(capabilities(s.context["db"])), lambda fn, args: fn(*args))
+    assert format_debug(report.get("result").value) == (
+        '"{provider: fixture, read: false, key_lookup: false, tabular_read: false, submit: false, '
+        'atomic_submit: false, transaction: false, change_feed: false, resume: false, dialects: [], '
+        'values: {nil: false, string: false, boolean: false, bytes: false, '
+        'integer: none(\\"unsupported\\"), decimal: none(\\"unsupported\\"), rational: false, '
+        'float64: false, list: false, map: false, map_keys: string}}"')
+    assert report.get("status") == symbol("ok")
