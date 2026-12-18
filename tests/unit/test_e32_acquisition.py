@@ -286,3 +286,24 @@ def test_enter_from_another_thread_is_refused():
     run_lifecycle_scope([helper], lambda s: 1, lambda fn, args: fn(*args))
     assert results == ["datastore-misuse: datastore_peer"]
     assert acquired == []
+
+
+def test_lookup_misuse_is_not_flattened_into_config_error():
+    """A host binding bug surfaces as its own misuse, not as a configuration error."""
+    from genia.configuration import create_declassification_authority
+    from genia.datastore import Binding, datastore_peer
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.values import GeniaConfigProvider, GeniaOptionSome, symbol
+
+    audits, calls = [], []
+    provider = GeniaConfigProvider(({"k": "v"},))
+    auth = GeniaOptionSome(create_declassification_authority(
+        provider, [symbol("datastore_connect")], audits.append))
+    binding = Binding("fixture", ("",), calls.append, calls.append)
+    peer = datastore_peer(symbol("db"), binding, provider, auth)
+    report = run_lifecycle_scope([peer], lambda s: 1, lambda fn, args: fn(*args))
+    rendered = format_debug(report)
+    assert report.get("status") == symbol("error")
+    assert "expected a non-empty configuration key" in rendered
+    assert "config_error" not in rendered
+    assert audits == [] and calls == []
