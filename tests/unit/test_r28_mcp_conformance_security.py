@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 
 import pytest
 
@@ -235,8 +236,14 @@ LEAK_FRAGMENTS = ("SENTINEL", "ZQ9", "7731", SENTINEL)
 
 
 def _leaked_fragments(raw: bytes) -> list[str]:
-    """Return every sentinel fragment found in a raw session stream."""
-    return [fragment for fragment in LEAK_FRAGMENTS if fragment.encode() in raw]
+    """Return every sentinel fragment found in a raw session stream.
+
+    Rendered callables carry random heap addresses, whose hex digits can spell
+    the all-digit fragment 7731, so only the digits of an `at 0x...` address
+    are dropped before searching.
+    """
+    searched = re.sub(rb" at 0x[0-9a-f]+", b" at 0x", raw)
+    return [fragment for fragment in LEAK_FRAGMENTS if fragment.encode() in searched]
 
 
 def test_leak_check_ignores_heap_addresses_only():
