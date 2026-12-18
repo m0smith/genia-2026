@@ -635,8 +635,8 @@ Both return fresh Sheets without changing their inputs. Outer calls propagate
 the first `none` in argument order before validation.
 Experimental on both hosts. C++ `sheet_relational` is **SUPPORTED**
 for the 40 original shared cases requiring both Sheet capabilities (R31 CPP-7, #1346).
-Under F6, Python host tests cover protected carriers; four shared F6
-protected-key cases are C++-unsupported pending E32-CP.
+Under F6, Python host tests cover protected carriers; C++ passes the four
+shared F6 protected-key cases (R32 E32-CP).
 
 The R31 validated report combines both operations with Outcome-aware
 validation, exact line totals and deterministic CSV. The shared case
