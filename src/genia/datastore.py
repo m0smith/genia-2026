@@ -1,6 +1,6 @@
 """R32 acquisition only. Host bindings own all credentials and session effects."""
 
-from threading import Lock
+from threading import Lock, get_ident
 
 from .configuration import declassify, get_secret_configuration
 from .lifecycle_runtime import GeniaLifecycleScope
@@ -90,12 +90,14 @@ def datastore_peer(name, binding, config, authority):
         Acquisition is refused unless the scope is entering a descriptor whose
         enter and exit are both this peer's own, so R14 records the handle for
         the paired release. A wrapper could otherwise acquire and then fail,
-        which R14 does not unwind.
+        which R14 does not unwind. The call must also come from the thread R14
+        is entering with, so a scope handed to another thread cannot acquire.
         """
         if not (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "entering"
                 and isinstance(scope.entering_peer, GeniaMap)
                 and scope.entering_peer.get("enter") is enter
-                and scope.entering_peer.get("exit") is exit_):
+                and scope.entering_peer.get("exit") is exit_
+                and scope.entering_thread == get_ident()):
             raise TypeError(misuse)
         with lock:
             if scope in sessions:

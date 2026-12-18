@@ -16,6 +16,7 @@ remain later tickets (#694, #622-#628).
 
 from __future__ import annotations
 
+from threading import get_ident
 from typing import Any, Callable
 
 from .values import (
@@ -48,7 +49,7 @@ class GeniaLifecycleScope:
     single-valid-lifetime ``RuntimeError`` family as an already-consumed Flow.
     """
 
-    __slots__ = ("kind", "parent", "lifetime", "context", "entering_peer")
+    __slots__ = ("kind", "parent", "lifetime", "context", "entering_peer", "entering_thread")
 
     def __init__(self, kind: str, parent: "GeniaLifecycleScope | None"):
         """Create a scope handle before its enter phase begins."""
@@ -57,9 +58,11 @@ class GeniaLifecycleScope:
         self.parent = parent
         self.lifetime = "created"
         self.context: dict[str, Any] = {}
-        # The peer descriptor whose ``enter`` is running, so a host peer can
-        # confirm that the scope will run its own paired ``exit``.
+        # The peer descriptor whose ``enter`` is running, and the thread running
+        # it, so a host peer can confirm that the scope will run its own paired
+        # ``exit`` and that the call comes from that entry, not another thread.
         self.entering_peer: GeniaMap | None = None
+        self.entering_thread: int | None = None
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid only
         """Return a compact representation of the scope kind and lifetime."""
@@ -226,6 +229,7 @@ def _run_scope(
     for name, peer in validated_peers:
         enter_fn = peer.get("enter")
         scope.entering_peer = peer
+        scope.entering_thread = get_ident()
         try:
             outcome = invoke(enter_fn, [scope])
         except Exception as error:  # noqa: BLE001 - normalized into the envelope
@@ -234,6 +238,7 @@ def _run_scope(
             break
         finally:
             scope.entering_peer = None
+            scope.entering_thread = None
         if isinstance(outcome, GeniaOptionSome):
             scope.context[name] = outcome.value
             entered.append((name, peer))
