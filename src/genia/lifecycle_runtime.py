@@ -164,6 +164,25 @@ def _outcome_context(context: Any, operation: str) -> GeniaMap:
     return context
 
 
+def _classify_outcome(outcome: Any, name: str, phase: str) -> tuple[GeniaMap | None, TypeError | None]:
+    """Return the failure and misuse one peer outcome stands for, both None for some(...).
+
+    A malformed outcome is returned as misuse rather than raised, so the caller
+    can finish unwinding entered peers first. Its failure value only feeds the
+    summary later exits see. The message names no host type.
+    """
+
+    if isinstance(outcome, GeniaOptionSome):
+        return None, None
+    try:
+        if not isinstance(outcome, GeniaOptionErr):
+            raise TypeError(f"lifecycle {phase} for peer {name!r} must return some(...) or err(...)")
+        context = _outcome_context(outcome.context, f"lifecycle {phase}")
+    except TypeError as misuse:
+        return _failure_value(name, phase, str(misuse), GeniaMap()), misuse
+    return _failure_value(name, phase, outcome.reason, context), None
+
+
 def _failure_value(peer_name: str | None, phase: str, reason: str, context: GeniaMap) -> GeniaMap:
     """Build the portable lifecycle failure map for one failed phase."""
 
@@ -211,7 +230,11 @@ def _run_scope(
     *,
     preset_context: dict[str, Any] | None = None,
 ) -> GeniaMap:
-    """Run the lifecycle enter/work/exit algorithm for one scope instance."""
+    """Run the lifecycle enter/work/exit algorithm for one scope instance.
+
+    A malformed enter or exit outcome raises TypeError, but only after every
+    entered peer has exited; the first malformed outcome is the one raised.
+    """
 
     operation = _OPERATION_BY_KIND[kind]
 
@@ -225,6 +248,7 @@ def _run_scope(
 
     entered: list[tuple[str, GeniaMap]] = []
     primary_failure: GeniaMap | None = None
+    misuse: TypeError | None = None
 
     for name, peer in validated_peers:
         enter_fn = peer.get("enter")
@@ -239,18 +263,11 @@ def _run_scope(
         finally:
             scope.entering_peer = None
             scope.entering_thread = None
-        if isinstance(outcome, GeniaOptionSome):
-            scope.context[name] = outcome.value
-            entered.append((name, peer))
-            continue
-        if isinstance(outcome, GeniaOptionErr):
-            context = _outcome_context(outcome.context, "lifecycle enter")
-            primary_failure = _failure_value(name, "enter", outcome.reason, context)
+        primary_failure, misuse = _classify_outcome(outcome, name, "enter")
+        if primary_failure is not None:
             break
-        raise TypeError(
-            f"lifecycle enter for peer {name!r} must return some(...) or err(...), "
-            f"received {type(outcome).__name__}"
-        )
+        scope.context[name] = outcome.value
+        entered.append((name, peer))
 
     result_value: Any = _NO_RESULT
     if primary_failure is None:
@@ -276,16 +293,8 @@ def _run_scope(
                 reason, context = _normalize_exception(error)
                 failure = _failure_value(name, "exit", reason, context)
             else:
-                if isinstance(outcome, GeniaOptionSome):
-                    pass
-                elif isinstance(outcome, GeniaOptionErr):
-                    context = _outcome_context(outcome.context, "lifecycle exit")
-                    failure = _failure_value(name, "exit", outcome.reason, context)
-                else:
-                    raise TypeError(
-                        f"lifecycle exit for peer {name!r} must return some(...) or "
-                        f"err(...), received {type(outcome).__name__}"
-                    )
+                failure, malformed = _classify_outcome(outcome, name, "exit")
+                misuse = misuse or malformed
             if failure is not None:
                 if primary_failure is None:
                     primary_failure = failure
@@ -293,6 +302,9 @@ def _run_scope(
                     cleanup_failures.append(failure)
 
     scope.lifetime = "completed" if primary_failure is None else "failed"
+
+    if misuse is not None:
+        raise misuse
 
     if primary_failure is None:
         return (

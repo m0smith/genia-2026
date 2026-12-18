@@ -1,0 +1,22 @@
+name: r14-malformed-exit-finishes-unwind
+category: eval
+description: "R14 malformed outcomes (#1396): a non-Outcome exit never skips another entered peer's exit, then the scope raises"
+requires: [lifecycle]
+input:
+  source: |
+    log = ref([])
+    note(x) = ref_update(log, (xs) -> [..xs, x])
+    peer(n, entered, exited) = {
+      name: n,
+      enter: (s) -> { note([n, "enter"])
+        entered },
+      exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
+        exited }
+    }
+    peers = [peer(quote(a), some(1), some(nil)), peer(quote(b), some(2), 42)]
+    outer = lifecycle_scope([], (s) -> lifecycle_child(s, peers, (t) -> 1))
+    [outer.status, outer.phase, ref_get(log)]
+expected:
+  stdout: "[error, work, [[a, \"enter\"], [b, \"enter\"], [b, \"exit\", ok, work, none(\"lifecycle-no-peer\")], [a, \"exit\", error, exit, some(b)]]]\n"
+  stderr: ""
+  exit_code: 0

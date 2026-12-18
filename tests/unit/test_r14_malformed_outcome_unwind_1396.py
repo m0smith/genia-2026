@@ -66,6 +66,24 @@ def test_first_malformed_outcome_is_the_one_raised():
             run_source(source, make_global_env([]))
 
 
+def test_repeat_element_unwinds_then_raises():
+    """The element scope that misbehaves is unwound; no later element is entered."""
+    peers = "[good(quote(a)), peer(quote(b), () -> 42, () -> some(nil))]"
+    run = "collect(lifecycle_repeat(peers, [1, 2], work))"
+    assert _log(peers, run=run) == (
+        f"[error, work, [{ENTERED}, [a, \"exit\", error, enter, some(b)]]]")
+
+
+@pytest.mark.parametrize("phase", ["enter", "exit"])
+def test_malformed_message_names_no_host_type(phase):
+    """Programs can read the raised text through reason, so it stays host-neutral."""
+    results = ("42", "some(nil)") if phase == "enter" else ("some(1)", "42")
+    source = f"{PRELUDE}lifecycle_scope([peer(quote(b), () -> {results[0]}, () -> {results[1]})], (t) -> 1)"
+    with pytest.raises(TypeError) as failure:
+        run_source(source, make_global_env([]))
+    assert str(failure.value) == f"lifecycle {phase} for peer 'b' must return some(...) or err(...)"
+
+
 def test_datastore_session_is_released_after_a_later_malformed_enter():
     """The R32 leak: an acquired session is released when a later peer misbehaves."""
     from genia.datastore import Binding, datastore_peer, record
