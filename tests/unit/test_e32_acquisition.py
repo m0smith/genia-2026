@@ -254,3 +254,35 @@ stats = datastore_fixture_stats(datastore_fixture_binding)
     result = execute_spec(_case(tmp_path, source))
     assert result.exit_code == 0, result.stderr
     assert result.stdout == "[error, 0, 0, some(\"datastore-misuse: datastore_peer\")]\n"
+
+
+def test_enter_from_another_thread_is_refused():
+    """Only the thread R14 is entering with may acquire for that descriptor."""
+    from concurrent.futures import ThreadPoolExecutor
+    from genia.datastore import Binding, datastore_peer, record
+    from genia.lifecycle_runtime import run_lifecycle_scope
+    from genia.values import GeniaConfigProvider, GeniaOptionSome, make_none, symbol
+
+    acquired, results = [], []
+    binding = Binding("fixture", (), lambda keys: acquired.append(1) or object(), lambda s: None)
+    peer = datastore_peer(symbol("db"), binding, GeniaConfigProvider(()), make_none("nil"))
+
+    def stray_enter(scope):
+        """Hand the scope to another thread in the state R14 holds while entering p.
+
+        Setting entering_peer directly makes the race deterministic: it is what a
+        spawned process would observe if it called p.enter during p's real entry.
+        """
+        scope.entering_peer = peer
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(peer.get("enter"), scope)
+            try:
+                results.append(future.result(timeout=5))
+            except TypeError as error:
+                results.append(str(error))
+        return GeniaOptionSome(None)
+
+    helper = record(name=symbol("helper"), enter=stray_enter, exit=lambda s, r: GeniaOptionSome(None))
+    run_lifecycle_scope([helper], lambda s: 1, lambda fn, args: fn(*args))
+    assert results == ["datastore-misuse: datastore_peer"]
+    assert acquired == []
