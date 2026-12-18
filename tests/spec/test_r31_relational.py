@@ -23,12 +23,25 @@ def test_r31_shared_case(path):
     assert not mismatches, (actual, mismatches)
 
 
+F6_PROTECTED_KEY_CASES = {
+    "r31-inner-join-protected-key-cell",
+    "r31-inner-join-protected-key-precedence",
+    "r31-inner-join-protected-key-cell-order",
+    "r31-inner-join-protected-non-key-cell",
+}
+
+
 def test_every_relational_spec_keeps_both_sheet_requirements():
-    """Keep the complete R31 suite behind both existing Sheet capabilities."""
+    """Keep the complete R31 suite behind both existing Sheet capabilities.
+
+    The 40 CPP-7 cases plus the four R31 F6 protected-key cases deferred to
+    R32 `config_protected`, which need C++ protected values (E32-CP).
+    """
     specs, invalid = discover_specs()
     assert not invalid
     relational = [spec for spec in specs if "sheet_relational" in spec.requires]
-    assert len(relational) == 40
+    assert {spec.path.stem for spec in relational} >= F6_PROTECTED_KEY_CASES
+    assert len([spec for spec in relational if spec.path.stem not in F6_PROTECTED_KEY_CASES]) == 40
     assert {spec.path.resolve() for spec in relational} == set(CASES)
     assert {spec.requires for spec in relational} == {("sheet_values", "sheet_relational")}
 

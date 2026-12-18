@@ -1,6 +1,6 @@
 name: r31-inner-join-protected-non-key-cell
 category: eval
-description: "R31 F6 (contract section 5): protected carriers in non-key cells are carried opaquely and keep carrier identity"
+description: "R31 F6 (contract section 5): protected carriers in non-key cells are carried opaquely and keep carrier identity; a separately acquired carrier is unequal"
 requires: [sheet_values, sheet_relational]
 input:
   source: |
@@ -9,8 +9,9 @@ input:
     left = sheet([["id", [1, 2]], ["v", [token, 0]]])
     right = sheet([["id", [1, 1]], ["w", [2, 3]]])
     out = inner_join("id", "id", right, left)
-    [column("v", out) == [token, token], column("w", out)]
+    other = secret_get(provider, "R31_F6_KEY_SENTINEL", quote(fixture_use)) |> unwrap_or(none)
+    [column("v", out) == [token, token], column("v", out) == [other, other], column("w", out)]
 expected:
-  stdout: "[true, [2, 3]]\n"
+  stdout: "[true, false, [2, 3]]\n"
   stderr: ""
   exit_code: 0
