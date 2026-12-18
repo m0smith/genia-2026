@@ -88,11 +88,13 @@ def datastore_peer(name, binding, config, authority):
         """Finish all lookups before auditing, then acquire exactly once.
 
         Acquisition is refused unless the scope is entering a descriptor whose
-        cleanup is this peer's own exit, so a session can never be acquired
-        without the release that expires its handle.
+        enter and exit are both this peer's own, so R14 records the handle for
+        the paired release. A wrapper could otherwise acquire and then fail,
+        which R14 does not unwind.
         """
         if not (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "entering"
                 and isinstance(scope.entering_peer, GeniaMap)
+                and scope.entering_peer.get("enter") is enter
                 and scope.entering_peer.get("exit") is exit_):
             raise TypeError(misuse)
         with lock:
