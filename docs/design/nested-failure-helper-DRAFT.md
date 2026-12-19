@@ -1,9 +1,9 @@
 # Passing a nested scope's failure outward (F5): proposal
 
-Status: **DRAFT — NOT APPROVED — NOT IMPLEMENTED**. The maintainer approved the direction
-(an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
-[failure diagnostics contract](failure-diagnostics-contract.md). The name, the recorded
-shape and the choices in section 6 are proposed here.
+Status: **DRAFT — DECISIONS N1 TO N4 APPROVED — NOT IMPLEMENTED**. The maintainer approved
+the direction (an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
+[failure diagnostics contract](failure-diagnostics-contract.md), and the decisions in
+section 6 as recommended on 2026-12-19. Not independently reviewed yet.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). Needed before
 DataStore transactions (E32-7).
@@ -110,7 +110,7 @@ But it moves them outward, where they may be stored or sent. The contract's warn
 
 ## 6. Decisions
 
-| ID | Question | Recommendation |
+| ID | Question | Decision (approved 2026-12-19) |
 |---|---|---|
 | **N1** | Name | `lifecycle_require`. Alternatives: `lifecycle_value`, `lifecycle_unwrap` |
 | **N2** | Keep inner failures in `context`, amending F6? | **Yes.** Text alone would lose cleanup failures and everything after the first |
