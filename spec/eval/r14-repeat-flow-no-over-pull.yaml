@@ -1,0 +1,24 @@
+name: r14-repeat-flow-no-over-pull
+category: eval
+description: "R14 basics (#1018): a lazy repeat runs only the elements pulled, each unwound before it is yielded"
+requires: [lifecycle]
+input:
+  source: |
+    log = ref([])
+    note(x) = ref_update(log, (xs) -> [..xs, x])
+    peer(n, entered, exited) = {
+      name: n,
+      enter: (s) -> { note([n, "enter"])
+        entered },
+      exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
+        exited }
+    }
+    el(s) = unwrap_or("", lifecycle_context(s, quote(element)))
+    show(r) = r.result
+    out = ["x", "y", "z"] |> lines |> ((f) -> lifecycle_repeat([peer(quote(a), some(1), some("nil"))], f, (s) -> { note(el(s))
+      el(s) })) |> take(2) |> map(show) |> collect
+    [out, ref_get(log)]
+expected:
+  stdout: "[[some(\"x\"), some(\"y\")], [[a, \"enter\"], \"x\", [a, \"exit\", ok, work, none(\"lifecycle-no-peer\")], [a, \"enter\"], \"y\", [a, \"exit\", ok, work, none(\"lifecycle-no-peer\")]]]\n"
+  stderr: ""
+  exit_code: 0

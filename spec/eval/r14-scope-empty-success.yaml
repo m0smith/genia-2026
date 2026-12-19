@@ -1,0 +1,11 @@
+name: r14-scope-empty-success
+category: eval
+description: "R14 basics (#1018): a scope with no peers returns the complete closed success result"
+requires: [lifecycle]
+input:
+  source: |
+    lifecycle_scope([], (s) -> 7)
+expected:
+  stdout: "{status: ok, state: completed, scope: root, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some(7), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []}\n"
+  stderr: ""
+  exit_code: 0

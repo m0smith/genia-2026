@@ -1,0 +1,15 @@
+name: r14-scope-handle-expires
+category: eval
+description: "R14 basics (#1018): a handle used after its scope ends raises, recorded as the later work failure"
+requires: [lifecycle]
+input:
+  source: |
+    o = lifecycle_scope([], (s) -> (() -> lifecycle_context(s, quote(a))))
+    kept = unwrap_or(0, o.result)
+    p = lifecycle_scope([], (t) -> kept())
+    f = p.primary_failure
+    [p.status, f.phase, f.reason]
+expected:
+  stdout: "[error, work, \"lifecycle-scope-expired\"]\n"
+  stderr: ""
+  exit_code: 0

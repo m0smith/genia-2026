@@ -1,0 +1,20 @@
+name: r14-scope-exit-failures-order
+category: eval
+description: "R14 basics (#1018): after successful work the first failing exit is primary and later ones are cleanup failures"
+requires: [lifecycle]
+input:
+  source: |
+    log = ref([])
+    note(x) = ref_update(log, (xs) -> [..xs, x])
+    peer(n, entered, exited) = {
+      name: n,
+      enter: (s) -> { note([n, "enter"])
+        entered },
+      exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
+        exited }
+    }
+    lifecycle_scope([peer(quote(a), some(1), err("a-failed", {})), peer(quote(b), some(2), some("nil")), peer(quote(c), some(3), err("c-failed", {}))], (s) -> 7)
+expected:
+  stdout: "{status: error, state: failed, scope: root, phase: exit, peer: some(c), result: some(7), primary_failure: {peer: some(c), phase: exit, reason: \"c-failed\", context: {}}, cleanup_failures: [{peer: some(a), phase: exit, reason: \"a-failed\", context: {}}]}\n"
+  stderr: ""
+  exit_code: 0
