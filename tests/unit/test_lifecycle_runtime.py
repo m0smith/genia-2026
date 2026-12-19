@@ -468,8 +468,9 @@ def test_enter_must_return_some_or_err():
 
     peers = [_peer("x", bad_enter, _ok_exit())]
 
-    with pytest.raises(TypeError):
-        run_lifecycle_scope(peers, lambda handle: None, _invoke)
+    failure = run_lifecycle_scope(peers, lambda handle: None, _invoke).get("primary_failure")
+    assert failure.get("reason") == "lifecycle-malformed-outcome"
+    assert failure.get("context").get("cause") == symbol("not_outcome")
 
 
 def test_exit_must_return_some_or_err():
@@ -480,8 +481,9 @@ def test_exit_must_return_some_or_err():
 
     peers = [_peer("x", _ok_enter(), bad_exit)]
 
-    with pytest.raises(TypeError):
-        run_lifecycle_scope(peers, lambda handle: None, _invoke)
+    failure = run_lifecycle_scope(peers, lambda handle: None, _invoke).get("primary_failure")
+    assert failure.get("reason") == "lifecycle-malformed-outcome"
+    assert failure.get("context").get("cause") == symbol("not_outcome")
 
 
 def test_err_context_must_be_a_map_when_present():
@@ -492,8 +494,9 @@ def test_err_context_must_be_a_map_when_present():
 
     peers = [_peer("x", enter_bad_context, _ok_exit())]
 
-    with pytest.raises(TypeError):
-        run_lifecycle_scope(peers, lambda handle: None, _invoke)
+    failure = run_lifecycle_scope(peers, lambda handle: None, _invoke).get("primary_failure")
+    assert failure.get("reason") == "lifecycle-malformed-outcome"
+    assert failure.get("context").get("cause") == symbol("context_not_map")
 
 
 # --- scope-expired handle misuse -------------------------------------------

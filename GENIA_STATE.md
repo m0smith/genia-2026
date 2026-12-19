@@ -3252,7 +3252,7 @@ Explicit limitations:
 
 Current-state digest of former sections 9.8-9.20 (ticket-by-ticket text is preserved verbatim, as non-authoritative
 provenance, in `docs/state-record/r14-lifecycle-http-records.md`). Approved contract:
-`docs/design/r14-composable-lifecycle-contract.md`; release page: `docs/releases/R14.md`. R14 is complete. All behavior
+`docs/design/r14-composable-lifecycle-contract.md`; release page: `docs/releases/R14.md`. All behavior
 below is ordinary functions over ordinary values: no new syntax, parser, AST, or Core IR node, and no ambient or global
 "current lifecycle". Shared/multi-host conformance for this surface is Partial; no C++ implementation exists.
 
@@ -3261,15 +3261,15 @@ LANGUAGE CONTRACT (Experimental; portable behavior, implemented on the Python re
 - **Lifecycle scopes.** `lifecycle_scope(peers, work)`, `lifecycle_child(scope_handle, peers, work)`, and
   `lifecycle_context(scope_handle, name)` run entry/work/unwind.
   - A peer is a closed map `{name: symbol, enter: callable/1, exit: callable/2}`. Any other shape, a non-symbol or empty
-    `name`, or a duplicate name in one peer list is misuse (`TypeError`) raised before any `enter`.
-  - `enter(scope_handle)` returns `some(context_value)` or `err(reason, context)`. A malformed `enter` or `exit` outcome
-    raises after entered peers unwind. A successful `enter` exposes its context under the peer's name to later peers and
+    `name`, or a duplicate name in one list is misuse (`TypeError`) raised before any `enter`.
+  - `enter(scope_handle)` returns `some(context_value)` or `err(reason, context)`. A malformed `enter` or `exit` outcome is
+    that peer's failure, reason `"lifecycle-malformed-outcome"`. A successful `enter` exposes its context under the peer's name to later peers and
     to `work`, never to earlier peers.
   - Peers enter in list order; only entered peers unwind, in strict reverse order.
     `exit(scope_handle, primary_summary)` receives only `{status: quote(ok)|quote(error), phase, peer}` and returns
     `some("nil")` or `err(...)`.
   - `work(scope_handle)` runs only if every peer entered. Its return value is carried verbatim in `result`, never
-    inspected for `some`/`none`/`err`; `work` fails a scope only by raising.
+    inspected for `some`/`none`/`err`; `work` fails only by raising; a raise's message becomes `reason`.
   - Every scope returns exactly one closed `LifecycleResult` (`status`, `state`, `scope`, `phase`, `peer`, `result`,
     `primary_failure`, `cleanup_failures`). Exactly one failure is primary: the first entry, work, or exit failure; later
     exit failures are appended to `cleanup_failures` in exit-call order, and every entered peer's `exit` still runs.

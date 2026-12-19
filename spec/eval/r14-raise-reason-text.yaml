@@ -1,0 +1,17 @@
+name: r14-raise-reason-text
+category: eval
+description: "R14 raised failures (#1399 F6): the reason is the message as it reaches the scope; a stage inside adds its text, a stage outside does not"
+requires: [lifecycle]
+input:
+  source: |
+    f(x) = x / 0
+    reason(o) = { p = o.primary_failure
+      [p.reason, p.context] }
+    scoped(x) = lifecycle_scope([], (s) -> x / 0)
+    [reason(lifecycle_scope([], (s) -> 1 / 0)),
+     reason(lifecycle_scope([], (s) -> [5 |> f])),
+     reason(5 |> scoped)]
+expected:
+  stdout: "[[\"exact division by zero\", {}], [\"pipeline stage 1 failed in Value mode at f [<command>:6]: stage received int; exact division by zero\", {}], [\"exact division by zero\", {}]]\n"
+  stderr: ""
+  exit_code: 0

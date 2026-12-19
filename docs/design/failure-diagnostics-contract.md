@@ -1,6 +1,6 @@
 # Failures as diagnostics: contract
 
-Status: **ACCEPTED 2026-12-19 — NOT IMPLEMENTED**. The maintainer approved decisions
+Status: **ACCEPTED 2026-12-19 — implemented on the Python reference**. The maintainer approved decisions
 F1, F2, F3, F5 and F6, confirmed that F6 replaces R14's rule for raised failures
 (section 6, "What F6 replaces"), and accepted this contract after an independent review
 returned PASS. F4 and the questions in section 7 remain open.
@@ -11,8 +11,8 @@ diagnostics, R33), [#1396](https://github.com/m0smith/genia-2026/issues/1396)
 (R14 malformed outcomes), [#1018](https://github.com/m0smith/genia-2026/issues/1018)
 (C++ lifecycle).
 
-This contract describes behavior that is not implemented yet. GENIA_STATE.md remains the
-authority on what is implemented.
+GENIA_STATE.md remains the authority on what is implemented. "Today" below means before
+this contract.
 
 ## 1. Purpose
 
@@ -275,8 +275,8 @@ or `protected`.
   continues to later elements, so more `enter` and `exit` calls run. On an
   unbounded Flow, a peer that is always malformed yields failed results until the
   consumer stops.
-- **Tests to update:** the four `r14-malformed-*` shared cases and the #1396 unit
-  tests. The shared cases wrap the failing scope in an outer one, so their outer
+- **Tests to update:** the four `r14-malformed-*` shared cases, the #1396 unit
+  tests and three older unit tests that expect the raise. The shared cases wrap the failing scope in an outer one, so their outer
   status changes from `error, work` to `ok, exit`, and the element case's log gains
   its second element.
 - **Unchanged:** well-formed outcomes, and the `LifecycleResult` and

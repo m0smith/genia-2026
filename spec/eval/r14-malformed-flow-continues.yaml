@@ -1,0 +1,23 @@
+name: r14-malformed-flow-continues
+category: eval
+description: "R14 malformed outcomes (#1399): lifecycle_repeat over a Flow records each element's failure and continues"
+requires: [lifecycle]
+input:
+  source: |
+    log = ref([])
+    note(x) = ref_update(log, (xs) -> [..xs, x])
+    peer(n, entered, exited) = {
+      name: n,
+      enter: (s) -> { note([n, "enter"])
+        entered },
+      exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
+        exited }
+    }
+    brief(f) = [f.peer, f.phase, f.reason, f.context]
+    peers = [peer(quote(a), some(1), some(nil)), peer(quote(b), 42, some(nil))]
+    rs = collect(lifecycle_repeat(peers, lines(["x", "y"]), (t) -> 1))
+    [map((r) -> [r.status, r.scope, brief(r.primary_failure)], rs), ref_get(log)]
+expected:
+  stdout: "[[[error, element, [some(b), enter, \"lifecycle-malformed-outcome\", {cause: not_outcome}]], [error, element, [some(b), enter, \"lifecycle-malformed-outcome\", {cause: not_outcome}]]], [[a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)], [a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)]]]\n"
+  stderr: ""
+  exit_code: 0

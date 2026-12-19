@@ -1,6 +1,6 @@
 name: r14-malformed-enter-element-unwinds
 category: eval
-description: "R14 malformed outcomes (#1396): a malformed enter in a lifecycle_repeat element unwinds that element and enters no later one"
+description: "R14 malformed outcomes (#1399): lifecycle_repeat over a List records each element's failure and continues"
 requires: [lifecycle]
 input:
   source: |
@@ -13,10 +13,11 @@ input:
       exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
         exited }
     }
+    brief(f) = [f.peer, f.phase, f.reason, f.context]
     peers = [peer(quote(a), some(1), some(nil)), peer(quote(b), 42, some(nil))]
-    outer = lifecycle_scope([], (s) -> collect(lifecycle_repeat(peers, [1, 2], (t) -> 1)))
-    [outer.status, outer.phase, ref_get(log)]
+    rs = collect(lifecycle_repeat(peers, [1, 2], (t) -> 1))
+    [map((r) -> [r.status, r.scope, brief(r.primary_failure)], rs), ref_get(log)]
 expected:
-  stdout: "[error, work, [[a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)]]]\n"
+  stdout: "[[[error, element, [some(b), enter, \"lifecycle-malformed-outcome\", {cause: not_outcome}]], [error, element, [some(b), enter, \"lifecycle-malformed-outcome\", {cause: not_outcome}]]], [[a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)], [a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)]]]\n"
   stderr: ""
   exit_code: 0

@@ -17,6 +17,12 @@ Private carriers, journals and polling mechanisms below are **design choices, no
 normative requirements**; a different realization that preserves the contract's
 observables is conforming. No independent review of Revision 2 has occurred.
 
+> **Superseded in part (2026-12-19, #1399):** a malformed callback outcome is now recorded as
+> a failure with reason `lifecycle-malformed-outcome`, not raised. See
+> [failure-diagnostics-contract.md](failure-diagnostics-contract.md). This overrides D3
+> only on malformed outcomes raising, and the identifier `lifecycle-peer-protocol-invalid`.
+> Whether `exit` may return `some(...)` of a value other than `"nil"` stays open.
+
 ## 1. Evidence and current authority
 
 Inspection baseline: `genia-2026@6d50a36d23cc4b894f0456ee502deb5d7796e99b`.
