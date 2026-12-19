@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: m0smith/genia-cpp
-          ref: 965b346d0a51069ac984c216d60c1f95d09273da # genia-cpp #72 merge, R32 E32-CP configuration and protected values
+          ref: 8ac25c0354507e9f9dc7d7d437635a3e329109cc # genia-cpp #76 merge, newline and unary operator parity fixes
           path: workspace/genia-cpp
 
       - name: Build development image
