@@ -74,9 +74,11 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`965b346d0a51069ac984c216d60c1f95d09273da` (genia-cpp #72 merge, R32 E32-CP), which adds configuration
-and protected values and passes the 38 `config_protected` and four R31 F6
-shared cases. Both Sheet capabilities are supported. The C++ adapter
+`8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge). It contains R32 E32-CP
+(genia-cpp #72), which adds configuration and protected values and passes the
+38 `config_protected` and four R31 F6 shared cases. It also adds unary `!` and
+stops expressions continuing across a newline next to a binary operator other
+than `|>` (genia-cpp #75 and #76). Both Sheet capabilities are supported. The C++ adapter
 declares authority revision `974e2dc6f6e03654b7fb31be96182fc2cad528c7`.
 The runner classifies a checkout at that revision as `current` and a
 descendant as `resolvable_ancestor`.
