@@ -1,6 +1,6 @@
 name: r14-malformed-err-context-unwinds
 category: eval
-description: "R14 malformed outcomes (#1396): an err whose context is not a map is malformed and unwinds like a non-Outcome"
+description: "R14 malformed outcomes (#1399): an err whose context is not a map is recorded without its reason or value"
 requires: [lifecycle]
 input:
   source: |
@@ -13,10 +13,13 @@ input:
       exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
         exited }
     }
+    brief(f) = [f.peer, f.phase, f.reason, f.context]
     peers = [peer(quote(a), some(1), some(nil)), peer(quote(b), err("e", 7), some(nil))]
-    outer = lifecycle_scope([], (s) -> lifecycle_child(s, peers, (t) -> 1))
-    [outer.status, outer.phase, ref_get(log)]
+    o = lifecycle_scope([], (s) -> lifecycle_child(s, peers, (t) -> 1))
+    i = o.result |> unwrap_or(nil)
+    f = i.primary_failure
+    [o.status, o.phase, i.status, i.state, i.phase, i.peer, i.result, brief(f), map(brief, i.cleanup_failures), ref_get(log)]
 expected:
-  stdout: "[error, work, [[a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)]]]\n"
+  stdout: "[ok, exit, error, failed, enter, some(b), none(\"lifecycle-no-result\"), [some(b), enter, \"lifecycle-malformed-outcome\", {cause: context_not_map}], [], [[a, \"enter\"], [b, \"enter\"], [a, \"exit\", error, enter, some(b)]]]\n"
   stderr: ""
   exit_code: 0

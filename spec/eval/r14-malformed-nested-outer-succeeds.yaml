@@ -1,0 +1,22 @@
+name: r14-malformed-nested-outer-succeeds
+category: eval
+description: "R14 malformed outcomes (#1399): an enclosing scope succeeds when a nested peer is malformed and work returns normally"
+requires: [lifecycle]
+input:
+  source: |
+    log = ref([])
+    note(x) = ref_update(log, (xs) -> [..xs, x])
+    peer(n, entered, exited) = {
+      name: n,
+      enter: (s) -> { note([n, "enter"])
+        entered },
+      exit: (s, r) -> { note([n, "exit", r.status, r.phase, r.peer])
+        exited }
+    }
+    brief(f) = [f.peer, f.phase, f.reason, f.context]
+    o = lifecycle_scope([peer(quote(tx), some(1), some(nil))], (s) -> lifecycle_child(s, [peer(quote(b), 42, some(nil))], (t) -> 1))
+    [o.status, o.phase, ref_get(log)]
+expected:
+  stdout: "[ok, exit, [[tx, \"enter\"], [b, \"enter\"], [tx, \"exit\", ok, work, none(\"lifecycle-no-peer\")]]]\n"
+  stderr: ""
+  exit_code: 0
