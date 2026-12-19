@@ -825,7 +825,8 @@ No additional member/index/flow operators should be introduced without explicitl
   - the final expression in a block
   - the final pipeline stage after `|>` lowering, unless that stage is lifted over `some(...)`
 - A stage lifted over `some(...)` is not a tail call, because its result is classified and rewrapped after the call; recursion through a lifted final stage is not guaranteed constant stack space.
-- Non-tail calls are unchanged and may still consume Python stack space.
+- The depth of non-tail recursion is host-specific. Each host may stop it at a depth of its own choosing, and that depth can vary with the kind of code. Programs must not rely on reaching a particular depth, or on failing at one; use tail calls for recursion whose depth depends on input.
+- Two hosts may therefore differ on the same deep non-tail program: one may return a value where another fails, including a failure recorded by a lifecycle scope. This is not a conformance difference, and shared cases must not depend on it.
 
 ## 9.2) Symbols and quote
 
