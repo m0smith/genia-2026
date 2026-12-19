@@ -1,9 +1,9 @@
 # Failures as diagnostics: proposed contract (Draft 3)
 
-Status: **DRAFT — DECISIONS F1 TO F3 APPROVED — NOT IMPLEMENTED**. The maintainer
-approved F1, F2 and F3 on 2026-12-18. Independent review of Draft 1 returned FAIL;
-later drafts answer it and a C++ implementability check. **F5 is reopened** because F1 changes what an enclosing scope
-reports (section 4, Cost), which the approval did not cover.
+Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED**. The
+maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
+consequence (section 4, Cost), on 2026-12-18. Independent review of Draft 1 returned
+FAIL; this draft answers it and a C++ implementability check, and awaits review.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -31,17 +31,12 @@ record several failures in one result and lose them in only a few places.
 | **F2** | Do diagnostics need a new Flow? | **Approved: no.** The result holds the record. Existing Lists and Flows are enough to stream it (section 5). |
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
 | **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
-| **F5** | How does a nested scope's failure reach the enclosing scope? | **Open.** Recommended: an explicit helper, added before DataStore transactions (section 7). |
+| **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, to be proposed separately and added before DataStore transactions (section 7). Nothing is propagated automatically. |
+| **F6** | What is the `reason` of a raised failure? | **Approved:** the text an uncaught raise prints, without the `Error: ` prefix (section 6). This is today's behavior on the reference, which no contract stated. |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
 is simpler and loses less.
-
-F6 was added after the C++ check:
-
-| ID | Question | Recommendation |
-|---|---|---|
-| **F6** | What is the `reason` of a raised failure? | **Open.** The text an uncaught raise prints, without the `Error: ` prefix (section 6). This is today's behavior on the reference, which no contract states. |
 
 ## 3. Evidence
 
@@ -147,7 +142,7 @@ normally. With an outer peer `tx` whose `exit` records its summary:
 An outer peer that commits on `ok` and rolls back on `error` therefore rolls back
 today and would commit under F1. This is already the rule for a proper `err`, and
 R32 T4 says a transaction commits when work returns normally. F1 extends it to
-malformed outcomes. Until F5 is settled, work must check the nested `status` and
+malformed outcomes. Until the F5 helper exists, work must check the nested `status` and
 raise if the outer scope should fail.
 
 ## 5. F2: where a Flow fits
@@ -205,7 +200,7 @@ newlines. Recording one failure never replaces another, and never stops the unwi
   as its value, the outer scope reports `ok`. R14 says `result` is never
   inspected, so detecting this automatically would give one map shape a special
   meaning and would fail programs that handle the inner failure on purpose.
-  Recommended: an explicit helper that returns a completed scope's value, and
+  F5 approves an explicit helper that returns a completed scope's value, and
   otherwise raises so that the enclosing scope fails. How it keeps the inner
   failures, and its name, need their own proposal. It should land before DataStore
   transactions (E32-7).
