@@ -1,0 +1,13 @@
+name: r14-child-inherits-context
+category: eval
+description: "R14 basics (#1018): a child scope reads its ancestor context, and a missing name is absent"
+requires: [lifecycle]
+input:
+  source: |
+    p(n, v) = {name: n, enter: (s) -> some(v), exit: (s, r) -> some("nil")}
+    o = lifecycle_scope([p(quote(db), 5)], (s) -> lifecycle_child(s, [p(quote(tx), 6)], (t) -> [lifecycle_context(t, quote(db)), lifecycle_context(t, quote(tx)), lifecycle_context(t, quote(other))]))
+    o.result
+expected:
+  stdout: "some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some([some(5), some(6), none(\"lifecycle-context-absent\")]), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []})\n"
+  stderr: ""
+  exit_code: 0

@@ -1,0 +1,13 @@
+name: r14-repeat-list-continues
+category: eval
+description: "R14 basics (#1018): an eager repeat gives each element its one-based index and continues past a failure"
+requires: [lifecycle]
+input:
+  source: |
+    el(s, n) = unwrap_or(0, lifecycle_context(s, n))
+    show(r) = [r.status, r.scope, r.result]
+    lifecycle_repeat([], [5, 0, 2], (s) -> [el(s, quote(index)), 10 / el(s, quote(element))]) |> map(show)
+expected:
+  stdout: "[[ok, element, some([1, 2])], [error, element, none(\"lifecycle-no-result\")], [ok, element, some([3, 5])]]\n"
+  stderr: ""
+  exit_code: 0

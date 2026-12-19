@@ -1,0 +1,13 @@
+name: r14-child-failure-is-parent-data
+category: eval
+description: "R14 basics (#1018): a failed child result returned by work leaves the parent successful"
+requires: [lifecycle]
+input:
+  source: |
+    bad = {name: quote(b), enter: (s) -> err("boom", {}), exit: (s, r) -> some("nil")}
+    o = lifecycle_scope([], (s) -> lifecycle_child(s, [bad], (t) -> 1))
+    [o.status, o.result]
+expected:
+  stdout: "[ok, some({status: error, state: failed, scope: child, phase: enter, peer: some(b), result: none(\"lifecycle-no-result\"), primary_failure: {peer: some(b), phase: enter, reason: \"boom\", context: {}}, cleanup_failures: []})]\n"
+  stderr: ""
+  exit_code: 0

@@ -1,0 +1,12 @@
+name: r14-scope-work-raise-and-cleanup-failure
+category: eval
+description: "R14 basics (#1018): a work raise stays primary and a later exit err is a cleanup failure"
+requires: [lifecycle]
+input:
+  source: |
+    bad = {name: quote(b), enter: (s) -> some(1), exit: (s, r) -> err("close-failed", {})}
+    lifecycle_scope([bad], (s) -> 1 / 0)
+expected:
+  stdout: "{status: error, state: failed, scope: root, phase: work, peer: none(\"lifecycle-no-peer\"), result: none(\"lifecycle-no-result\"), primary_failure: {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"exact division by zero\", context: {}}, cleanup_failures: [{peer: some(b), phase: exit, reason: \"close-failed\", context: {}}]}\n"
+  stderr: ""
+  exit_code: 0
