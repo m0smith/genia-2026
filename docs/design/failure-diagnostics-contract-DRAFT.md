@@ -1,9 +1,10 @@
-# Failures as diagnostics: proposed contract (Draft 3)
+# Failures as diagnostics: proposed contract (Draft 4)
 
 Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED**. The
 maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
-consequence (section 4, Cost), on 2026-12-18. Independent review of Draft 1 returned
-FAIL; this draft answers it and a C++ implementability check, and awaits review.
+consequence (section 4, Cost), on 2026-12-18. Independent reviews of Drafts 1 and 3
+returned FAIL; this draft answers them. It restates F6 more precisely, which the
+maintainer has not yet confirmed, and it has not been reviewed.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -32,7 +33,7 @@ record several failures in one result and lose them in only a few places.
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
 | **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
 | **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, to be proposed separately and added before DataStore transactions (section 7). Nothing is propagated automatically. |
-| **F6** | What is the `reason` of a raised failure? | **Approved:** the text an uncaught raise prints, without the `Error: ` prefix (section 6). This is today's behavior on the reference, which no contract stated. |
+| **F6** | What is the `reason` of a raised failure? | **Approved:** the text an uncaught raise prints, without the `Error: ` prefix. Section 6 makes this precise for pipeline stages outside the scope. This is today's behavior on the reference, which no contract stated. |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
@@ -172,21 +173,35 @@ A raise from `enter`, work or `exit` is recorded, as the reference does today:
 - **Work:** the primary failure.
 - **`exit`:** treated like an `err` from that `exit`. The remaining exits still run.
 
-Only a language raise is recorded. A host that meets an operation it does not
-support must report the program as unsupported, and must never turn that into a
-lifecycle failure. Internal faults and resource exhaustion in the host are not
-language raises either. Interrupts are F4.
+This contract does not change **what** the reference records. It records every
+ordinary host exception, including running out of recursion depth and internal
+faults. Portable tests cover only raises the language defines. Another host must not
+present an operation it does not support as a failure; it reports the program as
+unsupported. Interrupts are F4.
+
+Only raises **during** the callback are recorded. If work returns a Flow that nobody
+has pulled, the scope succeeds, and a later raise belongs to whoever pulls it.
 
 ### F6: the reason text
 
-The `reason` is the text that the same raise prints when nothing catches it,
-without the `Error: ` prefix and the final newline. The `context` is an empty map.
-Text added by a pipeline stage is part of it. A host that cannot produce the same
-text must report the program as unsupported.
+The `reason` is the raise's message **when it reaches the scope's callback**. The
+`context` is an empty map.
 
-This gives two hosts one testable rule without a separate table of messages.
-Some messages name a host type today, such as `received int`. This rule keeps them
-as they are; changing them belongs to #1274.
+- Text added by a pipeline stage **inside** the callback is part of the reason.
+- A stage **outside** the scope adds nothing, because the raise never reaches it.
+- With no stage outside the scope, the reason equals what command or file mode
+  prints for the same raise, without `Error: ` and the final newline.
+
+| Program, with `f` dividing by zero | `reason` |
+|---|---|
+| Work runs `5 \|> f` | `pipeline stage 1 failed in Value mode at f [<command>:2]: stage received int; exact division by zero` |
+| A stage runs a scope whose work is `1 / 0` | `exact division by zero` |
+
+Stage text includes the source name, so portable tests must fix it. A host that
+cannot produce the same text must report the program as unsupported.
+
+Some messages name a host type today, such as `received int`. This rule keeps them;
+changing them belongs to #1274.
 
 ### F3: recording a failure cannot lose it
 
@@ -226,8 +241,17 @@ newlines. Recording one failure never replaces another, and never stops the unwi
 R10 protection and R32 S3 are unchanged. The new failure carries only the peer
 name, the phase and two fixed identifiers. It never carries the malformed value.
 
-A recorded raise shows the text an uncaught raise already prints, so it exposes
-nothing new. The rules that keep protected values out of error output apply to it.
+**A recorded raise becomes ordinary data.** Recording does not change its text, but a
+program can now store or send it, so it may reach places error output does not. It
+may contain unprotected arguments, source text and file paths. For example, an
+unmatched call records `No matching case for function g/1 with arguments
+[["customer-123"]]`. Programs must treat `reason` as sensitive before storing or
+sending it. This is already true today. R32 S3 covers only DataStore errors; it does
+not cover a stored value that was read and then appears in a later raise.
+
+Protected values stay protected. On the reference, a protected argument in an
+unmatched call, a wrong-type call and a pipeline stage appears only as `<protected>`
+or `protected`.
 
 ## 9. Compatibility and evidence
 
@@ -265,8 +289,10 @@ Failing tests come first, and should cover:
 9. an unreadable failure message in `enter`, work and `exit`, with the remaining
    exits still run (host tests);
 10. a protected value returned as a malformed outcome, which must not appear;
-11. a raised reason that equals the uncaught error text, for a plain raise and for
-    one wrapped by a pipeline stage.
+11. raised reasons with a fixed source name: a plain raise, a stage inside the
+    scope, and a scope inside a stage;
+12. a protected argument in an unmatched call, which must not appear in the reason;
+13. work that returns an unpulled Flow which would raise: the scope succeeds.
 
 The revised `r14-malformed-*` cases must inspect the inner failure record, not only
 the outer status. Otherwise a host could lose the failure and still pass.
