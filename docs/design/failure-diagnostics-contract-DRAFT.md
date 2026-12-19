@@ -1,10 +1,11 @@
-# Failures as diagnostics: proposed contract (Draft 4)
+# Failures as diagnostics: proposed contract (Draft 5)
 
 Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED**. The
 maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
 consequence (section 4, Cost), on 2026-12-18, and confirmed the precise form of F6 in
-section 6 on 2026-12-19. Independent reviews of Drafts 1 and 3 returned FAIL; this
-draft answers them and awaits review.
+section 6 on 2026-12-19. Independent reviews of Drafts 1, 3 and 4 returned FAIL; this
+draft answers them and awaits review. **To confirm:** F6 replaces an R14 rule that
+earlier drafts overlooked (section 6, "What F6 replaces").
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -33,7 +34,7 @@ record several failures in one result and lose them in only a few places.
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
 | **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
 | **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, to be proposed separately and added before DataStore transactions (section 7). Nothing is propagated automatically. |
-| **F6** | What is the `reason` of a raised failure? | **Approved:** the raise's message as it reaches the scope's callback (section 6). Unless a pipeline stage outside the scope adds text, that is what the uncaught raise prints, without `Error: `. This is today's behavior on the reference, which no contract stated. |
+| **F6** | What is the `reason` of a raised failure? | **Approved:** the raise's message as it reaches the scope's callback (section 6). Unless a pipeline stage outside the scope adds text, that is what the uncaught raise prints, without `Error: `. This is today's behavior on the reference, and it replaces a different rule in R14 (section 6). |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
@@ -185,11 +186,13 @@ has pulled, the scope succeeds, and a later raise belongs to whoever pulls it.
 ### F6: the reason text
 
 The `reason` is the raise's message **when it reaches the scope's callback**. The
-`context` is an empty map.
+`context` is an empty map. This holds for `enter`, work and `exit`, even if the host
+exception carries its own reason or context.
 
 - Text added by a pipeline stage **inside** the callback is part of the reason.
 - A stage **outside** the scope adds nothing, because the raise never reaches it.
-- With no stage outside the scope, the reason equals what command or file mode
+- Except where F3 supplies the fixed reason, and with no stage outside the scope, the
+  reason equals what command or file mode
   prints for the same raise, without `Error: ` and the final newline.
 
 | Program, with `f` dividing by zero | `reason` |
@@ -202,6 +205,17 @@ cannot produce the same text must report the program as unsupported.
 
 Some messages name a host type today, such as `received int`. This rule keeps them;
 changing them belongs to #1274.
+
+### What F6 replaces
+
+R14's work phase says a raise is normalized as "`reason`/`context` from the exception
+when it supplies them, otherwise a non-sensitive default". The reference does not do
+this: it records the message and an empty context.
+
+The two rules differ in what they reveal. Under R14's text, `1 / 0` would record only a
+fixed default, which loses the diagnostic. Under F6 it records `exact division by
+zero`, but an unmatched call also records its unprotected arguments. F6 chooses the
+diagnostic. Section 8 states the risk, and protected values stay protected.
 
 ### F3: recording a failure cannot lose it
 
@@ -268,7 +282,8 @@ or `protected`.
 - **Unchanged:** well-formed outcomes, and the `LifecycleResult` and
   `failure_value` shapes.
 - **C++:** it has no lifecycle support yet, so nothing regresses.
-- **Documents to update:** the R14 "Malformed outcomes" amendment, GENIA_RULES
+- **Documents to update:** the R14 "Malformed outcomes" amendment, the raise rule in
+  R14's entry, work and unwind algorithm (F6 and F3), GENIA_RULES
   section 26, GENIA_STATE section 9.8 and the C++ targets listed on #1018. The
   unapproved application-lifecycle drafts propose that public misuse keeps raising
   (D3) and use the identifier `lifecycle-peer-protocol-invalid`; they need a note
@@ -292,7 +307,9 @@ Failing tests come first, and should cover:
 11. raised reasons with a fixed source name: a plain raise, a stage inside the
     scope, and a scope inside a stage;
 12. a protected argument in an unmatched call, which must not appear in the reason;
-13. work that returns an unpulled Flow which would raise: the scope succeeds.
+13. work that returns an unpulled Flow which would raise: the scope succeeds;
+14. a host exception that carries its own `reason` and `context`: the message is
+    recorded and the context is empty (host test).
 
 The revised `r14-malformed-*` cases must inspect the inner failure record, not only
 the outer status. Otherwise a host could lose the failure and still pass.
