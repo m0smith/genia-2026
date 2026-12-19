@@ -1,11 +1,9 @@
-# Failures as diagnostics: proposed contract (Draft 5)
+# Failures as diagnostics: contract
 
-Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED**. The
-maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
-consequence (section 4, Cost), on 2026-12-18, and confirmed the precise form of F6 in
-section 6 on 2026-12-19. Independent reviews of Drafts 1, 3 and 4 returned FAIL; the
-review of Draft 5 returned PASS, and its one wording correction is applied. On 2026-12-19 the maintainer also confirmed that
-F6 replaces R14's rule for raised failures (section 6, "What F6 replaces").
+Status: **ACCEPTED 2026-12-19 — NOT IMPLEMENTED**. The maintainer approved decisions
+F1, F2, F3, F5 and F6, confirmed that F6 replaces R14's rule for raised failures
+(section 6, "What F6 replaces"), and accepted this contract after an independent review
+returned PASS. F4 and the questions in section 7 remain open.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -13,7 +11,7 @@ diagnostics, R33), [#1396](https://github.com/m0smith/genia-2026/issues/1396)
 (R14 malformed outcomes), [#1018](https://github.com/m0smith/genia-2026/issues/1018)
 (C++ lifecycle).
 
-This draft describes proposed behavior only. GENIA_STATE.md remains the
+This contract describes behavior that is not implemented yet. GENIA_STATE.md remains the
 authority on what is implemented.
 
 ## 1. Purpose
@@ -22,7 +20,7 @@ The maintainer's direction (2026-12-18): failures should not be lost, and error
 handling should feed diagnostics rather than surface as an exception, possibly
 through a Flow.
 
-This draft applies that to R14 lifecycle scopes first, because they already
+This contract applies that to R14 lifecycle scopes first, because they already
 record several failures in one result and lose them in only a few places.
 
 ## 2. Decisions
