@@ -1,8 +1,8 @@
-# Failures as diagnostics: proposed contract (Draft 2)
+# Failures as diagnostics: proposed contract (Draft 3)
 
 Status: **DRAFT — DECISIONS F1 TO F3 APPROVED — NOT IMPLEMENTED**. The maintainer
 approved F1, F2 and F3 on 2026-12-18. Independent review of Draft 1 returned FAIL;
-Draft 2 answers it. **F5 is reopened** because F1 changes what an enclosing scope
+later drafts answer it and a C++ implementability check. **F5 is reopened** because F1 changes what an enclosing scope
 reports (section 4, Cost), which the approval did not cover.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
@@ -36,6 +36,12 @@ record several failures in one result and lose them in only a few places.
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
 is simpler and loses less.
+
+F6 was added after the C++ check:
+
+| ID | Question | Recommendation |
+|---|---|---|
+| **F6** | What is the `reason` of a raised failure? | **Open.** The text an uncaught raise prints, without the `Error: ` prefix (section 6). This is today's behavior on the reference, which no contract states. |
 
 ## 3. Evidence
 
@@ -74,6 +80,11 @@ A malformed outcome produces this `failure_value`:
   `cleanup_failures` in exit-call order.
 - **Cleanup** is unchanged from #1396: every entered peer's `exit` is attempted
   exactly once, with the same summaries.
+- **Summaries.** Until a failure is recorded, each `exit` receives `{status:
+  quote(ok), phase: quote(work), peer: none("lifecycle-no-peer")}`. Afterwards it
+  receives `quote(error)` with the primary failure's `phase` and `peer`. Cleanup
+  failures never change it.
+- **Field order** in every map is the order shown in this document and in R14.
 - **The returned value is not included**, because it could be protected or
   large. For `context_not_map`, the `err`'s own reason is also left out, since
   the outcome as a whole is untrusted.
@@ -155,11 +166,38 @@ one way to read it:
 No unbounded buffer is introduced. A scope records at most one primary failure
 and one cleanup failure per entered peer.
 
-## 6. F3: recording a failure cannot lose it
+## 6. Raised failures
 
-When a raised failure is recorded, R14 reads its message. If reading the
-message itself fails, the host uses the reason `"lifecycle-failure"`, which it
-already uses for an empty message, with an empty context. The unwind continues.
+### Which raises are recorded
+
+A raise from `enter`, work or `exit` is recorded, as the reference does today:
+
+- **`enter`:** the primary failure. That peer is not entered, later peers and work
+  are skipped, and entered peers unwind.
+- **Work:** the primary failure.
+- **`exit`:** treated like an `err` from that `exit`. The remaining exits still run.
+
+Only a language raise is recorded. A host that meets an operation it does not
+support must report the program as unsupported, and must never turn that into a
+lifecycle failure. Internal faults and resource exhaustion in the host are not
+language raises either. Interrupts are F4.
+
+### F6: the reason text
+
+The `reason` is the text that the same raise prints when nothing catches it,
+without the `Error: ` prefix and the final newline. The `context` is an empty map.
+Text added by a pipeline stage is part of it. A host that cannot produce the same
+text must report the program as unsupported.
+
+This gives two hosts one testable rule without a separate table of messages.
+Some messages name a host type today, such as `received int`. This rule keeps them
+as they are; changing them belongs to #1274.
+
+### F3: recording a failure cannot lose it
+
+The host obtains the reason once. If that fails, or the text is empty, the reason
+is `"lifecycle-failure"`. Any other text is kept unchanged, including spaces and
+newlines. Recording one failure never replaces another, and never stops the unwind.
 
 ## 7. Left for later
 
@@ -176,6 +214,12 @@ already uses for an empty message, with an empty context. The unwind continues.
   once.
 - **DataStore failures.** R32 deliberately drops provider messages (S3).
   Recording that detail was withheld would amend the R32 contract.
+- **Questions R14 leaves open,** found by the C++ check and not changed here:
+  - an earlier peer's `exit` can read a later peer's context, although R14 says a
+    later peer's context is never visible to an earlier one;
+  - whether `exit` may return `some` of something other than `"nil"`;
+  - when a peer's callback types and argument counts are checked;
+  - whether an ordinary peer may be named `config`.
 - **Reasons that are not strings.** `err(quote(x))` stores a symbol as `reason`,
   although R14 documents a string. This draft does not change it.
 - **Other messages that name host types,** such as the one for invalid peers.
@@ -186,6 +230,9 @@ already uses for an empty message, with an empty context. The unwind continues.
 
 R10 protection and R32 S3 are unchanged. The new failure carries only the peer
 name, the phase and two fixed identifiers. It never carries the malformed value.
+
+A recorded raise shows the text an uncaught raise already prints, so it exposes
+nothing new. The rules that keep protected values out of error output apply to it.
 
 ## 9. Compatibility and evidence
 
@@ -222,7 +269,12 @@ Failing tests come first, and should cover:
 8. both causes;
 9. an unreadable failure message in `enter`, work and `exit`, with the remaining
    exits still run (host tests);
-10. a protected value returned as a malformed outcome, which must not appear.
+10. a protected value returned as a malformed outcome, which must not appear;
+11. a raised reason that equals the uncaught error text, for a plain raise and for
+    one wrapped by a pipeline stage.
+
+The revised `r14-malformed-*` cases must inspect the inner failure record, not only
+the outer status. Otherwise a host could lose the failure and still pass.
 
 ## 10. Non-goals
 
