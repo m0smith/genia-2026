@@ -3,8 +3,8 @@
 Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED**. The
 maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
 consequence (section 4, Cost), on 2026-12-18, and confirmed the precise form of F6 in
-section 6 on 2026-12-19. Independent reviews of Drafts 1, 3 and 4 returned FAIL; this
-draft answers them and awaits review. On 2026-12-19 the maintainer also confirmed that
+section 6 on 2026-12-19. Independent reviews of Drafts 1, 3 and 4 returned FAIL; the
+review of Draft 5 returned PASS, and its one wording correction is applied. On 2026-12-19 the maintainer also confirmed that
 F6 replaces R14's rule for raised failures (section 6, "What F6 replaces").
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
@@ -208,12 +208,14 @@ changing them belongs to #1274.
 
 ### What F6 replaces
 
-R14's work phase says a raise is normalized as "`reason`/`context` from the exception
-when it supplies them, otherwise a non-sensitive default". The reference does not do
-this: it records the message and an empty context.
+R14's work phase says a raise is normalized "the same way R8 normalizes lifecycle
+exceptions (`reason`/`context` from the exception when it supplies them, otherwise a
+non-sensitive default)". The R8 reference code records the exception's message, so the
+two halves of that sentence disagree. The R14 reference records the message and an
+empty context. F6 replaces the whole sentence.
 
-The two rules differ in what they reveal. Under R14's text, `1 / 0` would record only a
-fixed default, which loses the diagnostic. Under F6 it records `exact division by
+The parenthetical and F6 differ in what they reveal. Read literally, the parenthetical
+would record only a fixed default for `1 / 0`, which loses the diagnostic. Under F6 it records `exact division by
 zero`, but an unmatched call also records its unprotected arguments. F6 chooses the
 diagnostic. Section 8 states the risk, and protected values stay protected.
 
