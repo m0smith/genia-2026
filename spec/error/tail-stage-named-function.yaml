@@ -1,0 +1,12 @@
+name: tail-stage-named-function
+category: error
+description: "#1404: a failing tail stage of a named function keeps its stage text"
+input:
+  source: |
+    d(x) = x / 0
+    f() = 5 |> d
+    f()
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 1 failed in Value mode at d [<command>:2]: stage received int; exact division by zero\n"
+  exit_code: 1

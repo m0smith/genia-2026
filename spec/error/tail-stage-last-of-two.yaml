@@ -1,0 +1,13 @@
+name: tail-stage-last-of-two
+category: error
+description: "#1404: the failing last stage of a longer tail pipeline is the one reported"
+input:
+  source: |
+    d(x) = x / 0
+    e(x) = x + 1
+    f() = 5 |> e |> d
+    f()
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 2 failed in Value mode at d [<command>:3]: stage received int; exact division by zero\n"
+  exit_code: 1

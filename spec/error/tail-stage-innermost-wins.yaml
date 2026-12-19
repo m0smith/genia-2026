@@ -1,0 +1,13 @@
+name: tail-stage-innermost-wins
+category: error
+description: "#1404: through two functions in tail position, the innermost stage is reported"
+input:
+  source: |
+    d(x) = x / 0
+    g(y) = y |> d
+    f() = 1 |> g
+    f()
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 1 failed in Value mode at d [<command>:2]: stage received int; exact division by zero\n"
+  exit_code: 1
