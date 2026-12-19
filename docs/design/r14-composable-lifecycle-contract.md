@@ -216,6 +216,25 @@ callable:
    entered peer's `exit`.
 4. Assemble the closed `LifecycleResult` from the outcome above.
 
+**Malformed outcomes** (amendment, maintainer approval 2026-12-18, #1396). A
+peer's `enter` or `exit` outcome is malformed when it is neither `some(...)`
+nor `err(...)`, or is an `err(...)` whose context is present but is not a map.
+A malformed outcome is misuse: the scope raises and produces no
+`LifecycleResult`. It raises only after the unwind has finished.
+
+- **Malformed `enter`:** the peer is not entered, no later peer is entered, and
+  work is skipped. The already-entered peers are unwound as in step 3, with the
+  summary `{status: quote(error), phase: quote(enter), peer: some(name)}`,
+  naming the malformed peer.
+- **Malformed `exit`:** the remaining entered peers are still unwound. If no
+  primary failure exists yet, their summary is `{status: quote(error), phase:
+  quote(exit), peer: some(name)}`. Otherwise the existing primary failure's
+  summary is unchanged.
+- The first malformed outcome is the one raised. Later failures during the same
+  unwind do not replace it and are not reported.
+
+These rules apply equally to root, child and element scopes.
+
 This algorithm is identical for `lifecycle_scope` (`scope: quote(root)`),
 `lifecycle_child` (`scope: quote(child)`), and one element application inside
 `lifecycle_repeat` (`scope: quote(element)`); only the scope tag and the
