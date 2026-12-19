@@ -1,6 +1,7 @@
 # Failures as diagnostics: proposed contract (Draft 1)
 
-Status: **PROPOSED — NOT APPROVED — NOT IMPLEMENTED**.
+Status: **DRAFT — DECISIONS F1 TO F3 APPROVED — NOT IMPLEMENTED**. The maintainer
+approved F1, F2 and F3 on 2026-12-18. The full text is awaiting independent review.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -9,8 +10,7 @@ diagnostics, R33), [#1396](https://github.com/m0smith/genia-2026/issues/1396)
 (C++ lifecycle).
 
 This draft describes proposed behavior only. GENIA_STATE.md remains the
-authority on what is implemented. The decisions in section 2 block acceptance,
-failing tests and implementation.
+authority on what is implemented.
 
 ## 1. Purpose
 
@@ -21,15 +21,15 @@ through a Flow.
 This draft applies that to R14 lifecycle scopes first, because they already
 record several failures in one result and lose them in only a few places.
 
-## 2. Decisions needed
+## 2. Decisions
 
-| ID | Question | Recommendation |
+| ID | Question | Decision |
 |---|---|---|
-| **F1** | Does a malformed `enter` or `exit` outcome still raise? | **No.** Record it as an ordinary failure in the `LifecycleResult`. This replaces the "raises" rule approved for #1396; the cleanup rules stay. |
-| **F2** | Do diagnostics need a new Flow? | **No.** The result holds the record. Existing Lists and Flows are enough to stream it (section 5). |
-| **F3** | What if a failure's own message cannot be read? | Record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
-| **F4** | Should an interrupt run the remaining `exit` calls? | Decide separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
-| **F5** | Should a scope notice that work returned a failed inner result? | Not in this change. See section 7. |
+| **F1** | Does a malformed `enter` or `exit` outcome still raise? | **Approved: no.** Record it as an ordinary failure in the `LifecycleResult`. This replaces the "raises" rule approved for #1396; the cleanup rules stay. |
+| **F2** | Do diagnostics need a new Flow? | **Approved: no.** The result holds the record. Existing Lists and Flows are enough to stream it (section 5). |
+| **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
+| **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
+| **F5** | Should a scope notice that work returned a failed inner result? | **Deferred.** See section 7. |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
