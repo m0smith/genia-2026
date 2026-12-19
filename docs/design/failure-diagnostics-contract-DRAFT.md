@@ -4,8 +4,8 @@ Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED
 maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
 consequence (section 4, Cost), on 2026-12-18, and confirmed the precise form of F6 in
 section 6 on 2026-12-19. Independent reviews of Drafts 1, 3 and 4 returned FAIL; this
-draft answers them and awaits review. **To confirm:** F6 replaces an R14 rule that
-earlier drafts overlooked (section 6, "What F6 replaces").
+draft answers them and awaits review. On 2026-12-19 the maintainer also confirmed that
+F6 replaces R14's rule for raised failures (section 6, "What F6 replaces").
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
