@@ -2,9 +2,9 @@
 
 Status: **DRAFT — DECISIONS F1, F2, F3, F5 AND F6 APPROVED — NOT IMPLEMENTED**. The
 maintainer approved F1 to F3, and then F5 and F6 after seeing the nested-scope
-consequence (section 4, Cost), on 2026-12-18. Independent reviews of Drafts 1 and 3
-returned FAIL; this draft answers them. It restates F6 more precisely, which the
-maintainer has not yet confirmed, and it has not been reviewed.
+consequence (section 4, Cost), on 2026-12-18, and confirmed the precise form of F6 in
+section 6 on 2026-12-19. Independent reviews of Drafts 1 and 3 returned FAIL; this
+draft answers them and awaits review.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -33,7 +33,7 @@ record several failures in one result and lose them in only a few places.
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
 | **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
 | **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, to be proposed separately and added before DataStore transactions (section 7). Nothing is propagated automatically. |
-| **F6** | What is the `reason` of a raised failure? | **Approved:** the text an uncaught raise prints, without the `Error: ` prefix. Section 6 makes this precise for pipeline stages outside the scope. This is today's behavior on the reference, which no contract stated. |
+| **F6** | What is the `reason` of a raised failure? | **Approved:** the raise's message as it reaches the scope's callback (section 6). Unless a pipeline stage outside the scope adds text, that is what the uncaught raise prints, without `Error: `. This is today's behavior on the reference, which no contract stated. |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
