@@ -800,6 +800,7 @@ These operators apply Outcome matcher functions. A matcher function is a callabl
   - pipeline evaluation does not create implicit Value→Flow conversions
   - flow values still come from explicit bridge/stage functions such as `lines`, `evolve`, `collect`, and `run`
   - tail position propagates through the final pipeline stage, except a stage lifted over `some(...)`
+  - a failure inside a final stage in tail position reports the same stage text as in any other position (#1404)
 
 
 Slash accessor invariants (phase 1):

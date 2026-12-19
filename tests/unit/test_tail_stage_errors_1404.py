@@ -48,7 +48,7 @@ def test_the_original_exception_type_and_cause_survive():
 def test_a_protected_stage_input_is_not_revealed():
     """The stage text describes a protected input without its payload."""
     env = make_global_env([])
-    env.set("CARRIER", GeniaConfigProvider(({"K": SECRET},)).protect(SECRET, GeniaSymbol("api")))
+    env.set_host("CARRIER", GeniaConfigProvider(({"K": SECRET},)).protect(SECRET, GeniaSymbol("api")), visibility="entry-only")
     message = _message('f() = CARRIER |> split(",")\nf()', env)
     assert "stage received protected" in message and SECRET not in message
 

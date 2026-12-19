@@ -4,8 +4,8 @@ description: "#1404: the failing last stage of a longer tail pipeline is the one
 input:
   source: |
     d(x) = x / 0
-    e(x) = x + 1
-    f() = 5 |> e |> d
+    inc(x) = x + 1
+    f() = 5 |> inc |> d
     f()
 expected:
   stdout: ""

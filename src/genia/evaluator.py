@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import subprocess
 from dataclasses import dataclass
+from functools import partial
 from types import FunctionType
 from typing import Any, Callable, Iterable, Optional
 
@@ -46,7 +47,7 @@ if __package__ in (None, ""):
         make_none, symbol, truthy,
     )
     from genia.callable import (
-        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, invoke_callable as _invoke_callable,
+        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, TailCall, invoke_callable as _invoke_callable,
         _callable_explicitly_handles_some,
         GeniaLinkedOpenFunction, GeniaOpenContributionUnit, GeniaOpenFunction, OpenClauseRecord,
         OpenFunctionDuplicateSelectionError, OpenFunctionIncompatibleContributionError,
@@ -92,7 +93,7 @@ else:
         make_none, symbol, truthy,
     )
     from .callable import (
-        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, invoke_callable as _invoke_callable,
+        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, TailCall, invoke_callable as _invoke_callable,
         _callable_explicitly_handles_some,
         GeniaLinkedOpenFunction, GeniaOpenContributionUnit, GeniaOpenFunction, OpenClauseRecord,
         OpenFunctionDuplicateSelectionError, OpenFunctionIncompatibleContributionError,
@@ -1135,13 +1136,18 @@ class Evaluator:
             return RuntimeError(rendered)
 
     def eval_pipeline(self, node: IrPipeline, tail_position: bool) -> Any:
-        """Apply stages in order, chaining new wrappers and keeping preserved errors intact."""
+        """Apply stages in order, chaining new wrappers and keeping preserved errors intact.
+
+        A final stage in tail position may come back as a deferred `TailCall`. Its
+        failure happens later, so the call carries what is needed to report this stage,
+        unless a stage inside it already does.
+        """
         stage_value = self.eval(node.source)
         for index, stage in enumerate(node.stages):
             if is_none(stage_value) or is_err(stage_value):
                 return stage_value
             try:
-                stage_value = self.eval_pipeline_stage(
+                result = self.eval_pipeline_stage(
                     stage,
                     stage_value,
                     tail_position=tail_position and index == len(node.stages) - 1,
@@ -1153,7 +1159,16 @@ class Evaluator:
                 if wrapped is exc:
                     raise
                 raise wrapped from exc
+            if isinstance(result, TailCall) and result.stage_error is None:
+                result.stage_error = partial(self._deferred_stage_error, index, stage, stage_value)
+            stage_value = result
         return stage_value
+
+    def _deferred_stage_error(self, index: int, stage: IrNode, stage_input: Any, exc: Exception) -> Exception:
+        """Return `exc` with this stage's text, or `exc` itself when it must stay as it is."""
+        if isinstance(exc, GeniaQuietBrokenPipe):
+            return exc
+        return self._wrap_pipeline_stage_error(exc, index, stage, stage_input)
 
     def eval_pipeline_stage(self, node: IrNode, stage_value: Any, *, tail_position: bool) -> Any:
         """Apply one pipeline stage to `stage_value` and return the stage result.
