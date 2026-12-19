@@ -1,0 +1,12 @@
+name: r14-malformed-worked-example
+category: eval
+description: "R14 malformed outcomes (#1399): the contract's worked example, with every field in order"
+requires: [lifecycle]
+input:
+  source: |
+    bad = {name: quote(b), enter: (s) -> some(1), exit: (s, r) -> 42}
+    lifecycle_scope([bad], (t) -> 1 / 0)
+expected:
+  stdout: "{status: error, state: failed, scope: root, phase: work, peer: none(\"lifecycle-no-peer\"), result: none(\"lifecycle-no-result\"), primary_failure: {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"exact division by zero\", context: {}}, cleanup_failures: [{peer: some(b), phase: exit, reason: \"lifecycle-malformed-outcome\", context: {cause: not_outcome}}]}\n"
+  stderr: ""
+  exit_code: 0

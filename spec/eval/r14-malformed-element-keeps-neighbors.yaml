@@ -1,0 +1,12 @@
+name: r14-malformed-element-keeps-neighbors
+category: eval
+description: "R14 malformed outcomes (#1399): one malformed element leaves the results before and after it intact"
+requires: [lifecycle]
+input:
+  source: |
+    odd = {name: quote(b), enter: (s) -> unwrap_or(0, lifecycle_context(s, quote(element))), exit: (s, r) -> some(nil)}
+    map((r) -> [r.status, r.result], lifecycle_repeat([odd], [some(1), 2, some(3)], (t) -> lifecycle_context(t, quote(index))))
+expected:
+  stdout: "[[ok, some(some(1))], [error, none(\"lifecycle-no-result\")], [ok, some(some(3))]]\n"
+  stderr: ""
+  exit_code: 0

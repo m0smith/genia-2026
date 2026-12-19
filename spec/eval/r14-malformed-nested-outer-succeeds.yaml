@@ -15,8 +15,9 @@ input:
     }
     brief(f) = [f.peer, f.phase, f.reason, f.context]
     o = lifecycle_scope([peer(quote(tx), some(1), some(nil))], (s) -> lifecycle_child(s, [peer(quote(b), 42, some(nil))], (t) -> 1))
-    [o.status, o.phase, ref_get(log)]
+    i = o.result |> unwrap_or(nil)
+    [o.status, o.phase, brief(i.primary_failure), ref_get(log)]
 expected:
-  stdout: "[ok, exit, [[tx, \"enter\"], [b, \"enter\"], [tx, \"exit\", ok, work, none(\"lifecycle-no-peer\")]]]\n"
+  stdout: "[ok, exit, [some(b), enter, \"lifecycle-malformed-outcome\", {cause: not_outcome}], [[tx, \"enter\"], [b, \"enter\"], [tx, \"exit\", ok, work, none(\"lifecycle-no-peer\")]]]\n"
   stderr: ""
   exit_code: 0

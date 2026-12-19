@@ -28,8 +28,9 @@ tests and no examples.
 
 > **Superseded in part (2026-12-19, #1399):** a malformed callback outcome is now recorded as
 > a failure with reason `lifecycle-malformed-outcome`, not raised. See
-> [failure-diagnostics-contract.md](failure-diagnostics-contract.md). This overrides D3 and the
-> identifier `lifecycle-peer-protocol-invalid` below.
+> [failure-diagnostics-contract.md](failure-diagnostics-contract.md). This overrides D3
+> only on malformed outcomes raising, and the identifier `lifecycle-peer-protocol-invalid`.
+> Whether `exit` may return `some(...)` of a value other than `"nil"` stays open.
 
 ## 1. Purpose and terminology
 
