@@ -1,0 +1,13 @@
+name: r14-scope-work-outcome-is-data
+category: eval
+description: "R14 basics (#1018): work returning err or none is ordinary result data, not a failure"
+requires: [lifecycle]
+input:
+  source: |
+    e = lifecycle_scope([], (s) -> err("x", {}))
+    n = lifecycle_scope([], (s) -> none("y"))
+    [e.status, e.result, n.status, n.result]
+expected:
+  stdout: "[ok, some(err(\"x\", {})), ok, some(none(\"y\"))]\n"
+  stderr: ""
+  exit_code: 0
