@@ -1,0 +1,12 @@
+name: tail-stage-deep-loop
+category: error
+description: "#1404: a deep tail loop reports its last stage and keeps constant stack"
+input:
+  source: |
+    loop(0) = 1 / 0
+    loop(n) = (n - 1) |> loop
+    loop(20000)
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 1 failed in Value mode at loop [<command>:2]: stage received int; exact division by zero\n"
+  exit_code: 1

@@ -767,10 +767,13 @@ class TailCall:
     """Deferred callee/argument tuple for the next trampoline iteration.
 
     Construction neither invokes nor validates the callee and transfers no
-    resource ownership.
+    resource ownership. `stage_error`, set when the call is the final stage of a
+    pipeline, adds that stage's text to an exception the call raises later.
+    It keeps that one stage's input alive until the call finishes.
     """
     fn: Any
     args: tuple[Any, ...]
+    stage_error: Callable[[Exception], Exception] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -791,67 +794,81 @@ def eval_with_tco(
     replaces the current callee and arguments, so self and mutual tail
     recursion across ordinary functions, open interfaces, and linked views
     (R20 contract 5.1) use constant host stack.
-    Failure: arity, dispatch, and body errors propagate unchanged.
+    Failure: arity, dispatch, and body errors propagate unchanged, except that a
+    failure inside a deferred pipeline stage gains that stage's text. Only the
+    latest such stage is kept: it is the innermost one still running, which is
+    the one a nested evaluation would report, and it keeps memory constant.
     """
     current_fn = fn
     current_args = args
+    stage_error = None
 
-    while True:
-        if isinstance(current_fn, GeniaClosedFunctionRecord):
-            current_fn.closed._check_invocation()
-        if isinstance(current_fn, GeniaFunctionGroup):
-            result = current_fn._dispatch_once(current_args, debug_hooks, debug_mode)
-        elif isinstance(current_fn, GeniaFunction) and (current_fn.pattern is not None or current_fn.guard is not None):
-            if current_fn.rest_param is None:
-                if len(current_args) != current_fn.arity:
-                    raise TypeError(f"{current_fn.name} expected {current_fn.arity} args, got {len(current_args)}")
-            elif len(current_args) < current_fn.arity:
-                raise TypeError(f"{current_fn.name} expected at least {current_fn.arity} args, got {len(current_args)}")
-            result = _run_pattern_record(current_fn, current_args, debug_hooks, debug_mode)
-            if result is _CLAUSE_MISS:
+    try:
+        while True:
+            if isinstance(current_fn, GeniaClosedFunctionRecord):
+                current_fn.closed._check_invocation()
+            if isinstance(current_fn, GeniaFunctionGroup):
+                result = current_fn._dispatch_once(current_args, debug_hooks, debug_mode)
+            elif isinstance(current_fn, GeniaFunction) and (current_fn.pattern is not None or current_fn.guard is not None):
+                if current_fn.rest_param is None:
+                    if len(current_args) != current_fn.arity:
+                        raise TypeError(f"{current_fn.name} expected {current_fn.arity} args, got {len(current_args)}")
+                elif len(current_args) < current_fn.arity:
+                    raise TypeError(f"{current_fn.name} expected at least {current_fn.arity} args, got {len(current_args)}")
+                result = _run_pattern_record(current_fn, current_args, debug_hooks, debug_mode)
+                if result is _CLAUSE_MISS:
+                    if __package__ in (None, ""):
+                        from genia.evaluator import _format_args_for_diagnostic
+                    else:
+                        from .evaluator import _format_args_for_diagnostic
+                    raise RuntimeError(
+                        f"No matching case for function {current_fn.name}/{len(current_args)} "
+                        f"with arguments {_format_args_for_diagnostic(current_args)}"
+                    )
+            elif isinstance(current_fn, GeniaFunction):
+                if current_fn.rest_param is None:
+                    if len(current_args) != current_fn.arity:
+                        raise TypeError(f"{current_fn.name} expected {current_fn.arity} args, got {len(current_args)}")
+                elif len(current_args) < current_fn.arity:
+                    raise TypeError(f"{current_fn.name} expected at least {current_fn.arity} args, got {len(current_args)}")
+                frame = Env(current_fn.closure, internal_access=current_fn.internal_access)
+                for p, a in zip(current_fn.params, current_args):
+                    frame.set(p, a)
+                if current_fn.rest_param is not None:
+                    frame.set(current_fn.rest_param, list(current_args[current_fn.arity:]))
+                if debug_mode:
+                    debug_hooks.on_function_enter(current_fn.name, current_args, frame, current_fn.span)
                 if __package__ in (None, ""):
-                    from genia.evaluator import _format_args_for_diagnostic
+                    from genia.evaluator import Evaluator
                 else:
-                    from .evaluator import _format_args_for_diagnostic
-                raise RuntimeError(
-                    f"No matching case for function {current_fn.name}/{len(current_args)} "
-                    f"with arguments {_format_args_for_diagnostic(current_args)}"
+                    from .evaluator import Evaluator
+                result = Evaluator(frame, debug_hooks=debug_hooks, debug_mode=debug_mode).eval_function_body(
+                    current_fn.params,
+                    current_args,
+                    current_fn.body,
+                    current_fn.name,
                 )
-        elif isinstance(current_fn, GeniaFunction):
-            if current_fn.rest_param is None:
-                if len(current_args) != current_fn.arity:
-                    raise TypeError(f"{current_fn.name} expected {current_fn.arity} args, got {len(current_args)}")
-            elif len(current_args) < current_fn.arity:
-                raise TypeError(f"{current_fn.name} expected at least {current_fn.arity} args, got {len(current_args)}")
-            frame = Env(current_fn.closure, internal_access=current_fn.internal_access)
-            for p, a in zip(current_fn.params, current_args):
-                frame.set(p, a)
-            if current_fn.rest_param is not None:
-                frame.set(current_fn.rest_param, list(current_args[current_fn.arity:]))
-            if debug_mode:
-                debug_hooks.on_function_enter(current_fn.name, current_args, frame, current_fn.span)
-            if __package__ in (None, ""):
-                from genia.evaluator import Evaluator
+                if debug_mode:
+                    debug_hooks.on_function_exit(current_fn.name, result, frame, current_fn.span)
+            elif isinstance(current_fn, (GeniaOpenFunction, GeniaLinkedOpenFunction)):
+                result = current_fn._dispatch_once(current_args)
             else:
-                from .evaluator import Evaluator
-            result = Evaluator(frame, debug_hooks=debug_hooks, debug_mode=debug_mode).eval_function_body(
-                current_fn.params,
-                current_args,
-                current_fn.body,
-                current_fn.name,
-            )
-            if debug_mode:
-                debug_hooks.on_function_exit(current_fn.name, result, frame, current_fn.span)
-        elif isinstance(current_fn, (GeniaOpenFunction, GeniaLinkedOpenFunction)):
-            result = current_fn._dispatch_once(current_args)
-        else:
-            result = current_fn(*current_args)
+                result = current_fn(*current_args)
 
-        if isinstance(result, TailCall):
-            current_fn = result.fn
-            current_args = result.args
-            continue
-        return result
+            if isinstance(result, TailCall):
+                current_fn = result.fn
+                current_args = result.args
+                if result.stage_error is not None:
+                    stage_error = result.stage_error
+                continue
+            return result
+    except Exception as error:  # noqa: BLE001 - only adds stage text
+        if stage_error is None:
+            raise
+        reported = stage_error(error)
+        if reported is error:
+            raise
+        raise reported from error
 
 
 # ---------------------------------------------------------------------------
