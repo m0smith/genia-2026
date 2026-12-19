@@ -5,6 +5,7 @@ import tracemalloc
 import pytest
 
 from genia import make_global_env, run_source
+from genia.errors import GeniaQuietBrokenPipe
 from genia.values import GeniaConfigProvider, GeniaSymbol
 
 PRELUDE = "d(x) = x / 0\nid(x) = x\n"
@@ -43,6 +44,32 @@ def test_the_original_exception_type_and_cause_survive():
     with pytest.raises(TypeError) as failure:
         run_source('f() = 5 |> split(",")\nf()', make_global_env([]))
     assert str(failure.value.__cause__) == "split expected a string, received int"
+
+
+def test_a_preserved_error_stays_as_it_is():
+    """An error marked to keep its own text gains no stage text in tail position either."""
+    tail = _message('f() = 5 |> select(["a"])\nf()')
+    assert tail == _message('f() = [5 |> select(["a"])]\nf()') and tail.startswith("select expected")
+
+
+def test_a_tail_stage_under_a_lifted_stage_is_the_one_reported():
+    """A lifted stage runs its callee to the end, so the stage inside it is innermost."""
+    assert " at d [" in _message("g(y) = y |> d\nf() = some(1) |> g\nf()")
+
+
+def test_a_quiet_broken_pipe_escapes_unchanged():
+    """The closed-output signal is not a failure, so it is never reworded."""
+    signal = GeniaQuietBrokenPipe()
+
+    def closed(value):
+        """Raise the signal as a closed output would."""
+        raise signal
+
+    env = make_global_env([])
+    env.set_host("closed_output", closed, visibility="entry-only")
+    with pytest.raises(GeniaQuietBrokenPipe) as failure:
+        run_source("f() = 5 |> closed_output\nf()", env)
+    assert failure.value is signal
 
 
 def test_a_protected_stage_input_is_not_revealed():

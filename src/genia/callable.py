@@ -769,6 +769,7 @@ class TailCall:
     Construction neither invokes nor validates the callee and transfers no
     resource ownership. `stage_error`, set when the call is the final stage of a
     pipeline, adds that stage's text to an exception the call raises later.
+    It keeps that one stage's input alive until the call finishes.
     """
     fn: Any
     args: tuple[Any, ...]
