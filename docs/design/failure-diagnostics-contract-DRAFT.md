@@ -1,7 +1,9 @@
-# Failures as diagnostics: proposed contract (Draft 1)
+# Failures as diagnostics: proposed contract (Draft 2)
 
 Status: **DRAFT — DECISIONS F1 TO F3 APPROVED — NOT IMPLEMENTED**. The maintainer
-approved F1, F2 and F3 on 2026-12-18. The full text is awaiting independent review.
+approved F1, F2 and F3 on 2026-12-18. Independent review of Draft 1 returned FAIL;
+Draft 2 answers it. **F5 is reopened** because F1 changes what an enclosing scope
+reports (section 4, Cost), which the approval did not cover.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -29,7 +31,7 @@ record several failures in one result and lose them in only a few places.
 | **F2** | Do diagnostics need a new Flow? | **Approved: no.** The result holds the record. Existing Lists and Flows are enough to stream it (section 5). |
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
 | **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
-| **F5** | Should a scope notice that work returned a failed inner result? | **Deferred.** See section 7. |
+| **F5** | How does a nested scope's failure reach the enclosing scope? | **Open.** Recommended: an explicit helper, added before DataStore transactions (section 7). |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
 raised and carried the other failures with it. Section 3 shows why recording it
@@ -52,7 +54,8 @@ raise loses them, so removing the raise needs no new result shape.
 ## 4. F1: a malformed outcome is a recorded failure
 
 "Malformed" keeps its R14 meaning: neither `some(...)` nor `err(...)`, or an
-`err(...)` whose context is present but is not a map.
+`err(...)` whose context is present but is not a map. Only an omitted context is
+absent, so `err("e", none("x"))` is malformed, as it is today.
 
 A malformed outcome produces this `failure_value`:
 
@@ -76,9 +79,18 @@ A malformed outcome produces this `failure_value`:
   the outcome as a whole is untrusted.
 - **No host type or exception is named.**
 
-Misuse found before any peer enters still raises: an invalid peer list, a
-duplicate or reserved name, an expired handle, or a source of the wrong kind.
-No work has run in that scope and no earlier failure exists there to lose.
+### Misuse that still raises
+
+F1 covers only the value an `enter` or `exit` returns. Other misuse still raises:
+
+- **Invalid peers** raise when a scope starts, before any peer in it enters.
+  `lifecycle_repeat` checks them for each element, so an empty source does not raise.
+- **An expired or invalid handle,** and a source of the wrong kind, raise where
+  they are used.
+- **A raise inside an enclosing callback is recorded by that scope,** as today.
+  For example, `lifecycle_child` misuse inside work is the parent's work failure.
+- **A raise from the Flow source itself** belongs to no element and still ends
+  the stream.
 
 ### Worked example
 
@@ -108,9 +120,24 @@ err(...)`. Proposed:
 
 ### Cost
 
-A bug in a peer no longer stops the program by itself. A program that ignores
-`status` will not notice it. That is already true of every other lifecycle
-failure, so this makes the rule uniform, but it does remove a loud signal.
+**A bug in a peer no longer stops the program by itself.** A program that ignores
+`status` will not notice it, as with every other lifecycle failure today.
+
+**An enclosing scope no longer fails by itself.** Today a malformed outcome in a
+nested scope raises into the outer work, so the outer scope fails. Under F1 the
+nested scope returns a failed result, and the outer scope succeeds if work returns
+normally. With an outer peer `tx` whose `exit` records its summary:
+
+| Nested peer's `enter` returns | Outer `status` | `tx` exit summary |
+|---|---|---|
+| `42`, today | `error` | `error`, `work` |
+| `err("x", {})`, today; and `42` under F1 | `ok` | `ok`, `work` |
+
+An outer peer that commits on `ok` and rolls back on `error` therefore rolls back
+today and would commit under F1. This is already the rule for a proper `err`, and
+R32 T4 says a transaction commits when work returns normally. F1 extends it to
+malformed outcomes. Until F5 is settled, work must check the nested `status` and
+raise if the outer scope should fail.
 
 ## 5. F2: where a Flow fits
 
@@ -136,15 +163,22 @@ already uses for an empty message, with an empty context. The unwind continues.
 
 ## 7. Left for later
 
-- **Failed inner results (F5).** If work returns an inner scope's failed result
+- **Nested failures (F5).** If work returns an inner scope's failed result
   as its value, the outer scope reports `ok`. R14 says `result` is never
-  inspected, so changing this would give one map shape a special meaning. A
-  separate, explicit way to propagate it would be safer.
+  inspected, so detecting this automatically would give one map shape a special
+  meaning and would fail programs that handle the inner failure on purpose.
+  Recommended: an explicit helper that returns a completed scope's value, and
+  otherwise raises so that the enclosing scope fails. How it keeps the inner
+  failures, and its name, need their own proposal. It should land before DataStore
+  transactions (E32-7).
 - **Richer failures.** Stable codes, source locations and causes belong to
   #1274. This draft keeps `failure_value` unchanged so that work can extend it
   once.
 - **DataStore failures.** R32 deliberately drops provider messages (S3).
   Recording that detail was withheld would amend the R32 contract.
+- **Reasons that are not strings.** `err(quote(x))` stores a symbol as `reason`,
+  although R14 documents a string. This draft does not change it.
+- **Other messages that name host types,** such as the one for invalid peers.
 - **Raises outside lifecycle scopes,** including pipeline stages, where one
   failing element ends the pipeline.
 
@@ -155,15 +189,24 @@ name, the phase and two fixed identifiers. It never carries the malformed value.
 
 ## 9. Compatibility and evidence
 
-- **Changed:** programs that relied on a malformed outcome raising. The four
-  `r14-malformed-*` shared cases and the #1396 unit tests need new expected
-  results; their cleanup expectations stay.
-- **Unchanged:** well-formed outcomes, the `LifecycleResult` and `failure_value`
-  shapes, and misuse found before any peer enters.
-- **C++:** it has no lifecycle support yet, so nothing regresses. The targets
-  listed on #1018 would be updated.
-- **Documents:** the R14 "Malformed outcomes" amendment, GENIA_RULES section 26
-  and GENIA_STATE section 9.8.
+- **Changed results:** programs that relied on a malformed outcome raising, and
+  enclosing scopes as described in section 4.
+- **Changed cleanup:** cleanup within each scope stays. `lifecycle_repeat` now
+  continues to later elements, so more `enter` and `exit` calls run. On an
+  unbounded Flow, a peer that is always malformed yields failed results until the
+  consumer stops.
+- **Tests to update:** the four `r14-malformed-*` shared cases and the #1396 unit
+  tests. The shared cases wrap the failing scope in an outer one, so their outer
+  status changes from `error, work` to `ok, exit`, and the element case's log gains
+  its second element.
+- **Unchanged:** well-formed outcomes, and the `LifecycleResult` and
+  `failure_value` shapes.
+- **C++:** it has no lifecycle support yet, so nothing regresses.
+- **Documents to update:** the R14 "Malformed outcomes" amendment, GENIA_RULES
+  section 26, GENIA_STATE section 9.8 and the C++ targets listed on #1018. The
+  unapproved application-lifecycle drafts propose that public misuse keeps raising
+  (D3) and use the identifier `lifecycle-peer-protocol-invalid`; they need a note
+  that this contract supersedes them on that point.
 
 Failing tests come first, and should cover:
 
@@ -171,10 +214,15 @@ Failing tests come first, and should cover:
 2. a malformed `enter` after an entered peer;
 3. a malformed `exit` after successful work, where it becomes primary and
    `result` keeps the work value;
-4. `lifecycle_repeat` over a List and over a Flow, with one malformed element;
-5. both causes;
-6. an unreadable failure message (host test);
-7. a protected value returned as a malformed outcome, which must not appear.
+4. a malformed `enter` followed by a malformed `exit`, and two malformed exits,
+   checking order;
+5. the exact summary each `exit` receives in cases 1 to 4;
+6. `lifecycle_repeat` over a List and over a Flow, with later elements still run;
+7. the nested case in section 4, including the outer `exit` summary;
+8. both causes;
+9. an unreadable failure message in `enter`, work and `exit`, with the remaining
+   exits still run (host tests);
+10. a protected value returned as a malformed outcome, which must not appear.
 
 ## 10. Non-goals
 
