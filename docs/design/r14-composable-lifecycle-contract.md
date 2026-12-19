@@ -193,9 +193,7 @@ callable:
    - Returns ordinarily: capture the return value as `result`; no failure yet.
    - Raises: the primary failure becomes
      `{peer: none("lifecycle-no-peer"), phase: quote(work), reason, context}`,
-     normalized from the exception the same way R8 normalizes lifecycle
-     exceptions (`reason`/`context` from the exception when it supplies them,
-     otherwise a non-sensitive default).
+     where `reason` and `context` follow "Raised failures" below.
 3. **Unwind (exit) phase.** For every entered peer, in strict reverse
    attachment order, call `p_i.exit(scope_handle, primary_summary)`, where
    `primary_summary` is exactly `{status: quote(ok) | quote(error), phase,
@@ -216,22 +214,27 @@ callable:
    entered peer's `exit`.
 4. Assemble the closed `LifecycleResult` from the outcome above.
 
-**Malformed outcomes** (amendment, maintainer approval 2026-12-18, #1396). A
-peer's `enter` or `exit` outcome is malformed when it is neither `some(...)`
-nor `err(...)`, or is an `err(...)` whose context is present but is not a map.
-A malformed outcome is misuse: the scope raises and produces no
-`LifecycleResult`. It raises only after the unwind has finished.
+**Raised failures** (amendment, accepted 2026-12-19, #1399). A raise during
+`enter`, work or `exit` is recorded as that phase's failure. Its `reason` is the
+raise's message when it reaches the scope's callback, and its `context` is an
+empty map, even if the host exception carries its own. If the message is empty or
+cannot be read, the reason is `"lifecycle-failure"`. A raise from `exit` is
+otherwise treated like an `err` from that `exit`.
 
-- **Malformed `enter`:** the peer is not entered, no later peer is entered, and
-  work is skipped. The already-entered peers are unwound as in step 3, with the
-  summary `{status: quote(error), phase: quote(enter), peer: some(name)}`,
-  naming the malformed peer.
-- **Malformed `exit`:** the remaining entered peers are still unwound. If no
-  primary failure exists yet, their summary is `{status: quote(error), phase:
-  quote(exit), peer: some(name)}`. Otherwise the existing primary failure's
-  summary is unchanged.
-- The first malformed outcome is the one raised. Later failures during the same
-  unwind do not replace it and are not reported.
+**Malformed outcomes** (amendment, accepted 2026-12-19, #1399; replaces the #1396
+amendment, under which the scope raised). A peer's `enter` or `exit` outcome is
+malformed when it is neither `some(...)` nor `err(...)`, or is an `err(...)` whose
+context is present but is not a map. It is recorded as that peer's failure, with
+reason `"lifecycle-malformed-outcome"` and context `{cause: quote(not_outcome) |
+quote(context_not_map)}`. The returned value is never included.
+
+- **Malformed `enter`:** the primary failure. The peer is not entered, no later
+  peer is entered, work is skipped, and the already-entered peers are unwound.
+- **Malformed `exit`:** placed like an `err` from that `exit`. The remaining
+  entered peers are still unwound.
+
+The full rules, costs and security notes are in
+[failure-diagnostics-contract.md](failure-diagnostics-contract.md).
 
 These rules apply equally to root, child and element scopes.
 

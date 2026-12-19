@@ -26,6 +26,11 @@ supply normative behavior missing from this contract**: every externally
 observable rule below stands without it. This contract contains no executable
 tests and no examples.
 
+> **Superseded in part (2026-12-19, #1399):** a malformed callback outcome is now recorded as
+> a failure with reason `lifecycle-malformed-outcome`, not raised. See
+> [failure-diagnostics-contract.md](failure-diagnostics-contract.md). This overrides D3 and the
+> identifier `lifecycle-peer-protocol-invalid` below.
+
 ## 1. Purpose and terminology
 
 A Genia application is ordinary Genia work executed within a host-selected

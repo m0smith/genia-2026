@@ -148,39 +148,37 @@ def _validate_peers(
 
 
 def _normalize_exception(error: Exception) -> tuple[str, GeniaMap]:
-    """Convert a host exception into the lifecycle failure reason envelope."""
+    """Return a raised failure's message as its reason, with an empty context.
 
-    reason = str(error) or "lifecycle-failure"
-    return reason, GeniaMap()
+    An empty or unreadable message becomes a fixed identifier, so recording a
+    failure can neither lose it nor stop the unwind.
+    """
 
-
-def _outcome_context(context: Any, operation: str) -> GeniaMap:
-    """Normalize an err context value to the map required by lifecycle results."""
-
-    if context is None:
-        return GeniaMap()
-    if not isinstance(context, GeniaMap):
-        raise TypeError(f"{operation} expected err(...) context to be a map")
-    return context
+    try:
+        reason = str(error)
+    except Exception:  # noqa: BLE001 - a broken message must not replace the failure
+        reason = ""
+    return reason or "lifecycle-failure", GeniaMap()
 
 
-def _classify_outcome(outcome: Any, name: str, phase: str) -> tuple[GeniaMap | None, TypeError | None]:
-    """Return the failure and misuse one peer outcome stands for, both None for some(...).
+def _classify_outcome(outcome: Any, name: str, phase: str) -> GeniaMap | None:
+    """Return the failure one peer outcome stands for, or None for some(...).
 
-    A malformed outcome is returned as misuse rather than raised, so the caller
-    can finish unwinding entered peers first. Its failure value only feeds the
-    summary later exits see. The message names no host type.
+    A malformed outcome is itself a failure. Only its cause is recorded, never
+    the returned value, which could be protected or large.
     """
 
     if isinstance(outcome, GeniaOptionSome):
-        return None, None
-    try:
-        if not isinstance(outcome, GeniaOptionErr):
-            raise TypeError(f"lifecycle {phase} for peer {name!r} must return some(...) or err(...)")
-        context = _outcome_context(outcome.context, f"lifecycle {phase}")
-    except TypeError as misuse:
-        return _failure_value(name, phase, str(misuse), GeniaMap()), misuse
-    return _failure_value(name, phase, outcome.reason, context), None
+        return None
+    if not isinstance(outcome, GeniaOptionErr):
+        cause = "not_outcome"
+    elif outcome.context is None:
+        return _failure_value(name, phase, outcome.reason, GeniaMap())
+    elif isinstance(outcome.context, GeniaMap):
+        return _failure_value(name, phase, outcome.reason, outcome.context)
+    else:
+        cause = "context_not_map"
+    return _failure_value(name, phase, "lifecycle-malformed-outcome", GeniaMap().put("cause", symbol(cause)))
 
 
 def _failure_value(peer_name: str | None, phase: str, reason: str, context: GeniaMap) -> GeniaMap:
@@ -232,8 +230,8 @@ def _run_scope(
 ) -> GeniaMap:
     """Run the lifecycle enter/work/exit algorithm for one scope instance.
 
-    A malformed enter or exit outcome raises TypeError, but only after every
-    entered peer has exited; the first malformed outcome is the one raised.
+    Every failure is recorded in the returned map, including a malformed enter
+    or exit outcome. Only invalid peers raise, before any peer enters.
     """
 
     operation = _OPERATION_BY_KIND[kind]
@@ -248,7 +246,6 @@ def _run_scope(
 
     entered: list[tuple[str, GeniaMap]] = []
     primary_failure: GeniaMap | None = None
-    misuse: TypeError | None = None
 
     for name, peer in validated_peers:
         enter_fn = peer.get("enter")
@@ -263,7 +260,7 @@ def _run_scope(
         finally:
             scope.entering_peer = None
             scope.entering_thread = None
-        primary_failure, misuse = _classify_outcome(outcome, name, "enter")
+        primary_failure = _classify_outcome(outcome, name, "enter")
         if primary_failure is not None:
             break
         scope.context[name] = outcome.value
@@ -293,8 +290,7 @@ def _run_scope(
                 reason, context = _normalize_exception(error)
                 failure = _failure_value(name, "exit", reason, context)
             else:
-                failure, malformed = _classify_outcome(outcome, name, "exit")
-                misuse = misuse or malformed
+                failure = _classify_outcome(outcome, name, "exit")
             if failure is not None:
                 if primary_failure is None:
                     primary_failure = failure
@@ -302,9 +298,6 @@ def _run_scope(
                     cleanup_failures.append(failure)
 
     scope.lifetime = "completed" if primary_failure is None else "failed"
-
-    if misuse is not None:
-        raise misuse
 
     if primary_failure is None:
         return (
