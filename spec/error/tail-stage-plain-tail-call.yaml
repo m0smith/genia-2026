@@ -1,0 +1,13 @@
+name: tail-stage-plain-tail-call
+category: error
+description: "#1404: a failure reached by a plain tail call keeps the stage that led to it"
+input:
+  source: |
+    h(x) = x / 0
+    g(y) = h(y)
+    f() = 1 |> g
+    f()
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 1 failed in Value mode at g [<command>:3]: stage received int; exact division by zero\n"
+  exit_code: 1
