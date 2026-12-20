@@ -135,3 +135,71 @@ def test_admissions_are_a_closed_map_in_contract_order():
     assert format_debug(NONE) == (
         '{nil: false, string: false, boolean: false, bytes: false, integer: none("unsupported"), '
         'decimal: none("unsupported"), rational: false, float64: false, list: false, map: false, map_keys: string}')
+
+
+def test_nil_with_a_context_is_not_nil():
+    """`none("nil", context)` is not plain nil, so its context is never stored or skipped (V5)."""
+    assert _check('none("nil", {secret: (x) -> x})') == _unrepresentable("[]", "none")
+
+
+def _timed(value, values=ALL, limit=5):
+    """Run the check on a thread, failing if it takes longer than `limit` seconds."""
+    import threading
+
+    out = []
+    worker = threading.Thread(target=lambda: out.append(check_storable(value, values, "submit")), daemon=True)
+    worker.start()
+    worker.join(limit)
+    assert not worker.is_alive(), "the check did not finish"
+    return None if out[0] is None else format_debug(out[0])
+
+
+def test_shared_sub_values_are_checked_once():
+    """A value that reuses one List many times is checked in linear time."""
+    value = _value("v = reduce((acc, _) -> [acc, acc], 0, range(1, 60))\n[v, (x) -> x]")
+    assert _timed(value) == _unrepresentable("[{item: 2}]", "function")
+
+
+def test_a_shared_sub_value_reports_its_first_path():
+    """A failing value reached twice is reported where it is first met."""
+    value = _value("bad = [(x) -> x]\n[bad, bad]")
+    assert _timed(value) == _unrepresentable("[{item: 1}, {item: 1}]", "function")
+
+
+def test_deep_nesting_is_fast():
+    """Path copying does not make a deep value slow.
+
+    Depth stays under the security detectors' recursion limit, which is
+    older than this check and applies at every sink.
+    """
+    value = 0
+    for _ in range(500):
+        value = [value]
+    value = [value, (lambda x: x)]
+    assert _timed(value, limit=3) == _unrepresentable("[{item: 2}]", "function")
+    failing = (lambda x: x)
+    for _ in range(500):
+        failing = [failing]
+    path = "[" + ", ".join(["{item: 1}"] * 500) + "]"
+    assert _timed(failing, limit=3) == _unrepresentable(path, "function")
+
+
+@pytest.mark.parametrize("bound", ["{max: 5}", '{min: "a", max: 5}', "{digits: 3}"])
+def test_a_malformed_integer_bound_admits_nothing(bound):
+    """A bounds map without integer `min` and `max` fails closed with the err, never a raise."""
+    assert _check("1", admissions(integer=_value(bound))) == _unrepresentable("[]", "integer")
+
+
+def test_a_malformed_decimal_bound_admits_nothing():
+    """A bounds map without an integer `digits` fails closed."""
+    assert _check("1.5", admissions(decimal=_value("{digits: true}"))) == _unrepresentable("[]", "decimal")
+
+
+def test_the_longest_decimal_is_counted():
+    """The largest Decimal the host allows has its digits counted exactly."""
+    from genia.numeric_runtime import GeniaDecimal
+
+    value = GeniaDecimal(10 ** 4200 + 1, 0)
+    assert check_storable(value, admissions(decimal=_value("{digits: 4201}")), "submit") is None
+    assert format_debug(check_storable(value, admissions(decimal=_value("{digits: 4200}")), "submit")) == \
+        _unrepresentable("[]", "decimal")
