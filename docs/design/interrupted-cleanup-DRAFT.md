@@ -1,13 +1,14 @@
 # Stop requests during lifecycle scopes (F4): proposal
 
-Status: **DRAFT — NOT APPROVED — NOT IMPLEMENTED**. This answers F4 of the
+Status: **DRAFT — DECISIONS I1 TO I6 APPROVED 2026-12-19 — NOT IMPLEMENTED**. Not
+independently reviewed yet. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
 from section 7 of the unapproved
 [application lifecycle draft](application-lifecycle-contract-DRAFT.md) (decision D4,
 [#1271](https://github.com/m0smith/genia-2026/issues/1271)), so public scopes do not have
-to wait for that larger work. Approving this would settle those parts of D4.
+to wait for that larger work. The approved decisions settle those parts of D4.
 
 **Maintainer direction (2026-12-19):** follow the usual best practice for processes. Section 6
 states that practice for POSIX systems, and the decisions in section 5 follow it.
@@ -98,7 +99,7 @@ change when structured diagnostics (#1274) arrive. Section 6 gives the exit stat
 
 ## 5. Decisions
 
-| ID | Question | Recommendation |
+| ID | Question | Decision (approved 2026-12-19) |
 |---|---|---|
 | **I1** | Run the remaining exits on a stop request? | **Yes** |
 | **I2** | Record the request and return a result, or keep stopping? | **Keep stopping.** Returning a result would let a program ignore Ctrl-C, and `lifecycle_repeat` would carry on |
