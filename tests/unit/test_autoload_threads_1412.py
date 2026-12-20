@@ -1,10 +1,13 @@
 """Threads that first use one library file together wait for its load (#1412)."""
 
+import sys
 import threading
 
 import pytest
 
 from genia import make_global_env, run_source
+from genia.builtins import make_program_env
+from genia.environment import Env, _LibraryLoads
 from genia.utf8 import format_debug
 
 WAIT = 10
@@ -49,7 +52,7 @@ class Runner(threading.Thread):
         self.start()
 
     def run(self):
-        """Evaluate in a child scope, as a background worker does."""
+        """Evaluate in the given environment."""
         try:
             self.outcome = format_debug(run_source(self.source, self.env))
         except Exception as error:  # noqa: BLE001 - the test inspects it
@@ -171,3 +174,110 @@ def test_the_reported_programs(source, expected):
     """The issue's programs, repeated in fresh environments."""
     for _ in range(25):
         assert Runner(make_global_env([]), source).result() == expected
+
+
+def test_the_command_line_environment_waits_too():
+    """The environment programs run in has its own entry scope."""
+    source = ("r = ref()\np = spawn((m) -> ref_set(r, length([1, 2, m])))\nsend(p, 1)\n"
+              "a = length([1])\n[a, ref_get(r)]")
+    for _ in range(25):
+        assert Runner(make_program_env([]), source).result() == "[1, 3]"
+
+
+def test_a_module_loaded_during_a_trusted_load_stays_untrusted(tmp_path):
+    """A user's module does not keep the library loader's access."""
+    gate = Gate()
+    env = _env(tmp_path, {"lib": (["lib"], "gate()\nlib(x) = x")}, gate)
+    root = env.root()
+    root.trusted_autoloads.add(("lib", 1))
+    name = next(name for name in root.internal_values if name not in root.values)
+    (tmp_path / "user.genia").write_text(f"peek() = {name}", encoding="utf-8")
+    first = Runner(env, "lib(1)")
+    assert gate.entered.wait(WAIT)
+    made = []
+
+    def build():
+        """Load the module while the library load is held open."""
+        made.append(root.load_module("user", str(tmp_path / "x.genia")).get_export("peek"))
+
+    worker = threading.Thread(target=build, daemon=True)
+    worker.start()
+    worker.join(WAIT)
+    gate.opened.set()
+    assert first.result() == "1"
+    with pytest.raises(NameError):
+        made[0]()
+
+
+def test_metadata_is_never_read_from_half_a_file():
+    """A load that starts during the read makes the reader look again."""
+    env = Env()
+    loads = _LibraryLoads()
+    seen = []
+
+    class Values(dict):
+        """Start and finish a load in the middle of the first lookup."""
+
+        def __contains__(self, name):
+            """Report the binding, changing its metadata the first time."""
+            if not seen:
+                seen.append(name)
+                with loads.turn():
+                    env.binding_metadata["x"] = "new"
+                return dict.__contains__(self, name)
+            return dict.__contains__(self, name)
+
+    class Metadata(dict):
+        """Return the value that was current before the load, once."""
+
+        def get(self, name, default=None):
+            """Serve a stale first answer."""
+            seen.append("read")
+            return "old" if seen.count("read") == 1 else dict.get(self, name, default)
+
+    env.values = Values(x=1)
+    env.binding_metadata = Metadata(x="old")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("genia.environment._LIBRARY_LOADS", loads)
+        assert env.get_metadata("x") == "new"
+
+
+def test_an_interrupt_never_leaves_other_threads_waiting():
+    """Whatever line of `turn` is interrupted, readers and later loads go on."""
+    code = _LibraryLoads.turn.__wrapped__.__code__
+    interrupted = 0
+    for target in range(40):
+        loads, count = _LibraryLoads(), [0]
+
+        def trace(frame, event, _arg):
+            """Interrupt at the chosen line event inside `turn`."""
+            if frame.f_code is not code:
+                return None
+            if event == "line":
+                count[0] += 1
+                if count[0] == target + 1:
+                    raise KeyboardInterrupt
+            return trace
+
+        def load():
+            """Run one traced turn."""
+            sys.settrace(trace)
+            try:
+                with loads.turn():
+                    pass
+            except KeyboardInterrupt:
+                hit.append(True)
+            finally:
+                sys.settrace(None)
+            with loads.turn():
+                inside.append(loads.epoch & 1)
+
+        hit, inside, after = [], [], []
+        for work in (load, lambda: after.append(loads.settled())):
+            thread = threading.Thread(target=work, daemon=True)
+            thread.start()
+            thread.join(WAIT)
+            assert not thread.is_alive(), f"still waiting after line event {target + 1}"
+        assert inside == [1] and after[0] % 2 == 0
+        interrupted += bool(hit)
+    assert interrupted >= 5
