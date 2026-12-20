@@ -1,0 +1,78 @@
+# C++ Host Roadmap
+
+Status: **APPROVED 2026-12-20 — PLANNING ONLY — NOT AUTHORITATIVE.** `GENIA_STATE.md` remains final
+authority for implemented behavior. The maintainer decided on 2026-12-20 that Python and
+C++ releases are separate from now on ([#1387](https://github.com/m0smith/genia-2026/issues/1387)).
+The maintainer approved the milestones and their order the same day.
+
+## The rule
+
+1. **A language release (R-number) ships on the Python reference host.** It is accepted when
+   its shared specs pass there and every gap it leaves in C++ has an issue and is in the
+   table below: in a C++ milestone, or under "Later" until it is scheduled (decision H4).
+2. **C++ ships in its own milestones (C-numbers).** A milestone is done when every shared
+   case listed for it passes on C++, `genia-cpp` declares its capabilities `supported`, and
+   the parity gate reports `PARITY_OK`. The gate alone is not enough: it skips required
+   capabilities and cannot see cases that name no capability. A case that also needs a
+   capability from a later milestone, or from "Later", moves there, and the move is recorded.
+3. **Neither waits for the other** unless a contract or acceptance record names the other
+   explicitly.
+
+**What does not change.** C++ still gives the same result as the reference or answers
+`unsupported`. `unsupported` is never a pass. Every gap keeps an owner, an issue, evidence
+and a removal condition. Only its target changes, from an R-release to a C-milestone or "Later".
+
+## R32
+
+R32 will be accepted on Python. The one C++ piece its contract requires (decision D10) is E32-CP,
+protected values, which is done. R32's other C++ rows move to the milestones below, as does
+C++ support for the data store itself.
+
+## Milestones
+
+In working order; C8 needs only C1 and C2. The old target is from
+[`host-parity-inventory.md`](../host-parity-inventory.md). Case counts are from that
+inventory's baseline and need refreshing when a milestone starts.
+
+| Milestone | Work | Old target | Status |
+|---|---|---|---|
+| **C1** | Protected values (`config_protected`, 38 cases) | R32 | **Done** (E32-CP, genia-cpp #72) |
+| **C2** | Lifecycle, including child and repeated scopes, recorded failures and `lifecycle_require`; correct cells and processes (genia-cpp #82 to #86) | R32 | In progress (genia-cpp #79, #81). `lifecycle_require` follows its Python version (#1411) |
+| **C3** | Configuration snapshots, `resource_io`, `read_file` and `write_file` | R32 | Snapshots were implemented in E32-CP (genia-cpp #71), but not yet declared; their gap entries remain. The rest is not started |
+| **C4** | Templates and validation (199 cases), the `json_strict` partial, `flow_ext` (10) | R32 | Not started |
+| **C5** | Core library and patterns (137), including the prelude files they need; standalone `map2` (14); format strings (73); `doc_help`; file-mode arguments; `debugger_stdio` | R33 | Not started |
+| **C6** | Immutable bindings, default-open and closed functions | R43 | Not started |
+| **C7** | Multi-file programs, the rest of prelude autoload, remaining open functions | R44 | Not started |
+| **C8** | Data store (`datastore_core`, `datastore_tabular`) | R32 | Not started; needs C1 and C2 |
+| **Later** | AI and retrieval; host interop; ZIP; processes and shell; simulation; HTTP, web helpers, web annotations (`@route`, `@cors` and similar) and `serve`; actors; test runner and MCP server | R33 to R39 | Not scheduled |
+
+- **Annotations.** C5 includes general annotations such as `@doc`. Only the web ones wait.
+- **C5 before C7.** C5's cases need some prelude files, so C5 brings those and C7 finishes
+  the rest. Imports and `doc_help` cases that need C6 or C7 move there under rule 2.
+- **AI and retrieval** lose their R34 target (D-D in the inventory) for C++. They stay
+  separately gated.
+- **`pipe_mode_record_pipeline_collect_validated_boundary_error`** is in no milestone. It
+  needs a test change in this repository (D-C in the inventory).
+- **`core_ir_eval` and `shared_spec_runner`** are partial until the other rows are done.
+
+Permanent exceptions, such as `json_compat`, stay in the inventory's exception register.
+
+## Decisions
+
+| ID | Question | Decision (approved 2026-12-20) |
+|---|---|---|
+| **H1** | Is the order C2 to C8 right? | Yes. It follows the dependencies, and puts the largest block of everyday programs (C4, C5) before newer language features |
+| **H2** | Should the R43 and R44 C++ rows move here too? | Yes, for the same reason as R32's. Any Python or contract work in those releases stays there |
+| **H3** | Does the C++ data store need its own milestone? | Yes. R32's contract says it cannot start before protected values and lifecycle pass |
+| **H4** | Can C++ work wait without a milestone? | Yes, under "Later". Each entry keeps an owner, an issue and a removal condition. The list is reviewed whenever a language release is accepted. Adding an entry needs maintainer approval |
+
+## Follow-up
+
+Not done yet; each is its own change:
+
+- `spec/known_host_gaps.json` entries name a C-milestone instead of an R-release.
+- `host-parity-cotagged-cases.json` does the same.
+- R32, R33, R43 and R44 planning text stops listing C++ rows. R43 and R44 are mostly C++
+  work, so the maintainer then decides whether they close.
+- `AGENTS.md`, `docs/ai/LLM_CONTRACT.md` and `docs/process/08-roadmap-ticketing.md` ask for
+  a target milestone for each host instead of a target release.

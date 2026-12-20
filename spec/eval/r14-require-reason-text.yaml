@@ -1,0 +1,20 @@
+name: r14-require-reason-text
+category: eval
+description: "R14 lifecycle_require (#1399): empty, non-string and imitated reasons have defined text"
+requires: [lifecycle]
+input:
+  source: |
+    bad(t) = 1 / 0
+    late = {name: quote(b), enter: (s) -> some(1), exit: (s, r) -> err("late", {n: 1})}
+    log = ref([])
+    tx = {name: quote(tx), enter: (s) -> some(1), exit: (s, r) -> { ref_update(log, (x) -> [..x, r.status])
+      some(nil) }}
+    peer(v) = {name: quote(p), enter: (s) -> v(), exit: (s, r) -> some(nil)}
+    text(v) = { o = lifecycle_scope([], (s) -> lifecycle_require(lifecycle_child(s, [peer(v)], (t) -> 1)))
+      f = o.primary_failure
+      f.reason }
+    [() -> err(""), () -> err(42), () -> err(quote(sym)), () -> err("boom", {nested: []}), () -> err("boom", {nested: [{index: 1, cause: quote(not_result)}]})] |> map(text)
+expected:
+  stdout: "[\"lifecycle-nested-failure\", \"lifecycle-nested-failure: 42\", \"lifecycle-nested-failure: sym\", \"lifecycle-nested-failure: boom\", \"boom\"]\n"
+  stderr: ""
+  exit_code: 0

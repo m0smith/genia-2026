@@ -6,6 +6,9 @@ implements nothing, approves no syntax, and adds no release. Policy:
 [`multi-host-conformance-policy.md`](multi-host-conformance-policy.md).
 Tracking issue: [#1341](https://github.com/m0smith/genia-2026/issues/1341).
 
+**C++ targets moved (2026-12-20, #1387).** C++ work is now scheduled in
+[`hosts/cpp.md`](hosts/cpp.md). The release targets below are the historical record.
+
 ## Evidence base (exact revisions)
 
 | Item | Revision / value |

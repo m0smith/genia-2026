@@ -1,0 +1,18 @@
+name: r14-require-unusual-map
+category: eval
+description: "R14 lifecycle_require (#1399): a map with a List key is only an item that is not a result, and never hides a real failure"
+requires: [lifecycle]
+input:
+  source: |
+    odd = map_put({}, [1], 2)
+    failed = lifecycle_scope([], (s) -> 1 / 0)
+    p = {name: quote(p), enter: (s) -> err("boom", {nested: [odd]}), exit: (s, r) -> some(nil)}
+    a = lifecycle_scope([], (s) -> lifecycle_require(odd))
+    b = lifecycle_scope([], (s) -> lifecycle_require([odd, failed]))
+    c = lifecycle_scope([], (s) -> lifecycle_require(lifecycle_child(s, [p], (t) -> 1)))
+    cf = c.primary_failure
+    [a.primary_failure, b.primary_failure, cf.reason]
+expected:
+  stdout: "[{peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"lifecycle_require expected a lifecycle result or a list of them\", context: {}}, {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"lifecycle-nested-failure: exact division by zero\", context: {nested: [{index: 1, cause: not_result}, {index: 2, scope: root, primary_failure: {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"exact division by zero\", context: {}}, cleanup_failures: []}]}}, \"lifecycle-nested-failure: boom\"]\n"
+  stderr: ""
+  exit_code: 0

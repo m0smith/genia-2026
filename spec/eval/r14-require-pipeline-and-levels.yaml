@@ -1,0 +1,18 @@
+name: r14-require-pipeline-and-levels
+category: eval
+description: "R14 lifecycle_require (#1399): pipeline stages keep the context, and two levels keep one prefix"
+requires: [lifecycle]
+input:
+  source: |
+    bad(t) = 1 / 0
+    late = {name: quote(b), enter: (s) -> some(1), exit: (s, r) -> err("late", {n: 1})}
+    log = ref([])
+    tx = {name: quote(tx), enter: (s) -> some(1), exit: (s, r) -> { ref_update(log, (x) -> [..x, r.status])
+      some(nil) }}
+    id(x) = x
+    o = lifecycle_scope([tx], (s) -> lifecycle_child(s, [], (t) -> lifecycle_child(t, [], bad) |> lifecycle_require) |> lifecycle_require |> id)
+    [ref_get(log), o.primary_failure]
+expected:
+  stdout: "[[error], {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"lifecycle-nested-failure: exact division by zero\", context: {nested: [{scope: child, primary_failure: {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"lifecycle-nested-failure: exact division by zero\", context: {nested: [{scope: child, primary_failure: {peer: none(\"lifecycle-no-peer\"), phase: work, reason: \"exact division by zero\", context: {}}, cleanup_failures: []}]}}, cleanup_failures: []}]}}]\n"
+  stderr: ""
+  exit_code: 0

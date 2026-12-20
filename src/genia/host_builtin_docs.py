@@ -81,6 +81,7 @@ _PUBLIC_DOCS = (
     _public("lifecycle_config", "Bind an already-constructed configuration provider as a reserved, non-shadowable lifecycle peer.", "Lifecycle", "lifecycle_config(provider)", stability="Experimental"),
     _public("lifecycle_context", "Read inward-only lifecycle context exposed by an entered peer or an ancestor scope.", "Lifecycle", "lifecycle_context(scope_handle, name)", stability="Experimental"),
     _public("lifecycle_repeat", "Run a fresh element execution scope for each consumed list or flow element, exposing reserved element/index context.", "Lifecycle", "lifecycle_repeat(peers, source, element_work)", stability="Experimental"),
+    _public("lifecycle_require", "Return a lifecycle result's value, or fail the enclosing scope and keep every inner failure. Accepts one result or a list of them. Call it directly: in a pipeline, an earlier none or err skips it.", "Lifecycle", "lifecycle_require(result)", stability="Experimental"),
     _public("lifecycle_scope", "Run a fresh root execution scope through explicit peer definitions and one work callable.", "Lifecycle", "lifecycle_scope(peers, work)", stability="Experimental"),
     _public("log", "Write values to standard error with a trailing newline.", "I/O", "log(..values)"),
     _public("meta", "Return the metadata map for a bound name.", "Documentation", "meta(name)"),

@@ -4,6 +4,8 @@ Status: Planning guide -- non-authoritative. `GENIA_STATE.md` remains final auth
 
 This report groups the current C++ host gaps recorded in
 `spec/known_host_gaps.json` into the roadmap releases that should close them.
+Since 2026-12-20 the targets are the C++ milestones in [`hosts/cpp.md`](hosts/cpp.md)
+(#1387); the release names here are historical.
 It does not make any planned behavior implemented, and it does not replace the
 host-parity CI gate. A gap is closed only when the C++ host declares the
 capability `supported`, the relevant shared evidence passes, and

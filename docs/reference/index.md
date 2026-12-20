@@ -1,6 +1,6 @@
 # Function Reference
 
-Alphabetical index of the **308** out-of-the-box Genia functions available from the autoloaded prelude and Python reference host. Every entry is generated from canonical documentation metadata -- see [the @doc Style Guide](../style/doc-style.md). Do not edit these pages by hand.
+Alphabetical index of the **309** out-of-the-box Genia functions available from the autoloaded prelude and Python reference host. Every entry is generated from canonical documentation metadata -- see [the @doc Style Guide](../style/doc-style.md). Do not edit these pages by hand.
 
 ## All functions (A-Z)
 
@@ -155,6 +155,7 @@ Alphabetical index of the **308** out-of-the-box Genia functions available from 
 | [`lifecycle_config`](functions/lifecycle_config.md) | Lifecycle | `lifecycle_config(provider)` | Bind an already-constructed configuration provider as a reserved, non-shadowable lifecycle peer. |
 | [`lifecycle_context`](functions/lifecycle_context.md) | Lifecycle | `lifecycle_context(scope_handle, name)` | Read inward-only lifecycle context exposed by an entered peer or an ancestor scope. |
 | [`lifecycle_repeat`](functions/lifecycle_repeat.md) | Lifecycle | `lifecycle_repeat(peers, source, element_work)` | Run a fresh element execution scope for each consumed list or flow element, exposing reserved element/index context. |
+| [`lifecycle_require`](functions/lifecycle_require.md) | Lifecycle | `lifecycle_require(result)` | Return a lifecycle result's value, or fail the enclosing scope and keep every inner failure. Accepts one result or a list of them. Call it directly: in a pipeline, an earlier none or err skips it. |
 | [`lifecycle_scope`](functions/lifecycle_scope.md) | Lifecycle | `lifecycle_scope(peers, work)` | Run a fresh root execution scope through explicit peer definitions and one work callable. |
 | [`lines`](functions/lines.md) | flow | `lines(source)` | Create a Flow from `stdin`, an incoming Flow, or a list of strings. |
 | [`list`](functions/list.md) | list | `list(..xs)` | Build a list from all provided arguments. |
@@ -392,6 +393,7 @@ Alphabetical index of the **308** out-of-the-box Genia functions available from 
 - [`lifecycle_config`](functions/lifecycle_config.md) - Bind an already-constructed configuration provider as a reserved, non-shadowable lifecycle peer.
 - [`lifecycle_context`](functions/lifecycle_context.md) - Read inward-only lifecycle context exposed by an entered peer or an ancestor scope.
 - [`lifecycle_repeat`](functions/lifecycle_repeat.md) - Run a fresh element execution scope for each consumed list or flow element, exposing reserved element/index context.
+- [`lifecycle_require`](functions/lifecycle_require.md) - Return a lifecycle result's value, or fail the enclosing scope and keep every inner failure. Accepts one result or a list of them. Call it directly: in a pipeline, an earlier none or err skips it.
 - [`lifecycle_scope`](functions/lifecycle_scope.md) - Run a fresh root execution scope through explicit peer definitions and one work callable.
 
 ### Numeric

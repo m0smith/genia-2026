@@ -19,9 +19,11 @@ from __future__ import annotations
 from threading import get_ident
 from typing import Any, Callable
 
+from .utf8 import format_display
 from .values import (
     GeniaMap,
     GeniaOptionErr,
+    GeniaOptionNone,
     GeniaOptionSome,
     GeniaSymbol,
     make_none,
@@ -37,6 +39,14 @@ _NO_PEER = make_none("lifecycle-no-peer")
 _NO_RESULT = make_none("lifecycle-no-result")
 _NO_FAILURE = make_none("lifecycle-no-failure")
 _EXPIRED = "lifecycle-scope-expired"
+_NESTED = "lifecycle-nested-failure"
+_NESTED_CONTEXT = "_genia_lifecycle_nested_context"
+
+_RESULT_FIELDS = {
+    "status", "state", "scope", "phase", "peer", "result", "primary_failure", "cleanup_failures",
+}
+_FAILURE_FIELDS = {"peer", "phase", "reason", "context"}
+_ENTRY_FIELDS = {"scope", "primary_failure", "cleanup_failures"}
 
 
 class GeniaLifecycleScope:
@@ -151,14 +161,20 @@ def _normalize_exception(error: Exception) -> tuple[str, GeniaMap]:
     """Return a raised failure's message as its reason, with an empty context.
 
     An empty or unreadable message becomes a fixed identifier, so recording a
-    failure can neither lose it nor stop the unwind.
+    failure can neither lose it nor stop the unwind. Only a nested failure from
+    ``require_lifecycle_result`` carries a context; a host exception's own
+    ``reason`` or ``context`` is never read.
     """
 
+    try:
+        nested = getattr(error, _NESTED_CONTEXT, None)
+    except Exception:  # noqa: BLE001 - a host exception's attributes may be unreadable
+        nested = None
     try:
         reason = str(error)
     except Exception:  # noqa: BLE001 - a broken message must not replace the failure
         reason = ""
-    return reason or "lifecycle-failure", GeniaMap()
+    return reason or "lifecycle-failure", nested if isinstance(nested, GeniaMap) else GeniaMap()
 
 
 def _classify_outcome(outcome: Any, name: str, phase: str) -> GeniaMap | None:
@@ -323,6 +339,117 @@ def _run_scope(
         .put("primary_failure", primary_failure)
         .put("cleanup_failures", cleanup_failures)
     )
+
+
+def _nested_failure(reason: str, context: GeniaMap) -> RuntimeError:
+    """Build the raise that carries inner failures to the enclosing scope.
+
+    It stays a plain RuntimeError because cell and process error text shows the
+    class name. The pipeline marker keeps stages from adding text and rebuilding
+    it, which would lose the context.
+    """
+
+    error = RuntimeError(reason)
+    setattr(error, "_genia_preserve_pipeline_error", True)
+    setattr(error, _NESTED_CONTEXT, context)
+    return error
+
+
+def _has_fields(value: Any, fields: set[str]) -> bool:
+    """Whether `value` is a map with exactly `fields`; its keys may be any value."""
+
+    return (
+        isinstance(value, GeniaMap)
+        and value.count() == len(fields)
+        and all(isinstance(key, str) and key in fields for key, _value in value.items())
+    )
+
+
+def _is_status(value: Any, name: str) -> bool:
+    """Whether a status field is the symbol `name`."""
+
+    return isinstance(value, GeniaSymbol) and value.name == name
+
+
+def _is_failed_result(value: Any) -> bool:
+    """Whether `value` has the shape of a failed LifecycleResult."""
+
+    return (
+        _has_fields(value, _RESULT_FIELDS)
+        and _is_status(value.get("status"), "error")
+        and _has_fields(value.get("primary_failure"), _FAILURE_FIELDS)
+        and isinstance(value.get("cleanup_failures"), list)
+    )
+
+
+def _is_ok_result(value: Any) -> bool:
+    """Whether `value` has the shape of a successful LifecycleResult."""
+
+    return (
+        _has_fields(value, _RESULT_FIELDS)
+        and _is_status(value.get("status"), "ok")
+        and isinstance(value.get("result"), GeniaOptionSome)
+        and isinstance(value.get("primary_failure"), GeniaOptionNone)
+    )
+
+
+def _is_nested_entry(entry: Any) -> bool:
+    """Whether `entry` has the shape `require_lifecycle_result` records."""
+
+    if _has_fields(entry, {"index", "cause"}):
+        return True
+    return (
+        (_has_fields(entry, _ENTRY_FIELDS) or _has_fields(entry, _ENTRY_FIELDS | {"index"}))
+        and _has_fields(entry.get("primary_failure"), _FAILURE_FIELDS)
+        and isinstance(entry.get("cleanup_failures"), list)
+    )
+
+
+def _nested_reason(failure: GeniaMap) -> str:
+    """Return the text for an inner failure, with the identifier added only once."""
+
+    reason = failure.get("reason")
+    text = reason if isinstance(reason, str) else format_display(reason)
+    context = failure.get("context")
+    entries = context.get("nested") if isinstance(context, GeniaMap) and context.has("nested") else None
+    if isinstance(entries, list) and entries and all(_is_nested_entry(entry) for entry in entries):
+        return text or _NESTED
+    return f"{_NESTED}: {text}" if text else _NESTED
+
+
+def require_lifecycle_result(value: Any) -> Any:
+    """Return a completed scope's value: ``lifecycle_require(result)``.
+
+    A failed result raises a nested failure, so the enclosing scope fails and
+    records every inner failure. A List gives all its values, or one nested
+    failure holding every failed result; an item that is not a result is then
+    recorded by position only. With nothing failed, a wrong argument is misuse,
+    and the message never shows it.
+    """
+
+    many = isinstance(value, list)
+    items = value if many else [value]
+    entries: list[GeniaMap] = []
+    first: GeniaMap | None = None
+    misused = False
+    for index, item in enumerate(items, start=1):
+        entry = GeniaMap().put("index", index) if many else GeniaMap()
+        if _is_failed_result(item):
+            first = first or item.get("primary_failure")
+            entries.append(
+                entry.put("scope", item.get("scope"))
+                .put("primary_failure", item.get("primary_failure"))
+                .put("cleanup_failures", item.get("cleanup_failures"))
+            )
+        elif not _is_ok_result(item):
+            misused = True
+            entries.append(entry.put("cause", symbol("not_result")))
+    if first is not None:
+        raise _nested_failure(_nested_reason(first), GeniaMap().put("nested", entries))
+    if misused:
+        raise TypeError("lifecycle_require expected a lifecycle result or a list of them")
+    values = [item.get("result").value for item in items]
+    return values if many else values[0]
 
 
 def run_lifecycle_scope(peers: Any, work: Any, invoke: Invoke) -> GeniaMap:
