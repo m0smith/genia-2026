@@ -166,14 +166,15 @@ def _normalize_exception(error: Exception) -> tuple[str, GeniaMap]:
     ``reason`` or ``context`` is never read.
     """
 
-    nested = getattr(error, _NESTED_CONTEXT, None)
-    if isinstance(nested, GeniaMap):
-        return str(error), nested
+    try:
+        nested = getattr(error, _NESTED_CONTEXT, None)
+    except Exception:  # noqa: BLE001 - a host exception's attributes may be unreadable
+        nested = None
     try:
         reason = str(error)
     except Exception:  # noqa: BLE001 - a broken message must not replace the failure
         reason = ""
-    return reason or "lifecycle-failure", GeniaMap()
+    return reason or "lifecycle-failure", nested if isinstance(nested, GeniaMap) else GeniaMap()
 
 
 def _classify_outcome(outcome: Any, name: str, phase: str) -> GeniaMap | None:
@@ -355,9 +356,13 @@ def _nested_failure(reason: str, context: GeniaMap) -> RuntimeError:
 
 
 def _has_fields(value: Any, fields: set[str]) -> bool:
-    """Whether `value` is a map with exactly `fields`."""
+    """Whether `value` is a map with exactly `fields`; its keys may be any value."""
 
-    return isinstance(value, GeniaMap) and {key for key, _value in value.items()} == fields
+    return (
+        isinstance(value, GeniaMap)
+        and value.count() == len(fields)
+        and all(isinstance(key, str) and key in fields for key, _value in value.items())
+    )
 
 
 def _is_status(value: Any, name: str) -> bool:

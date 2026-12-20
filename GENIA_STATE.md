@@ -3252,16 +3252,15 @@ Explicit limitations:
 
 Current-state digest of former sections 9.8-9.20 (ticket-by-ticket text is preserved verbatim, as non-authoritative
 provenance, in `docs/state-record/r14-lifecycle-http-records.md`). Approved contract:
-`docs/design/r14-composable-lifecycle-contract.md`; release page: `docs/releases/R14.md`. All behavior
-below is ordinary functions over ordinary values: no new syntax, parser, AST, or Core IR node, and no ambient or global
-"current lifecycle". Shared/multi-host conformance for this surface is Partial; no C++ implementation exists.
+`docs/design/r14-composable-lifecycle-contract.md`; release page: `docs/releases/R14.md`. These are
+ordinary functions: no new syntax, parser, AST, or Core IR node, and no ambient "current lifecycle". Multi-host conformance is Partial; no C++ implementation exists.
 
 LANGUAGE CONTRACT (Experimental; portable behavior, implemented on the Python reference host only):
 
 - **Lifecycle scopes.** `lifecycle_scope(peers, work)`, `lifecycle_child(scope_handle, peers, work)`, and
   `lifecycle_context(scope_handle, name)` run entry/work/unwind.
   - A peer is a closed map `{name: symbol, enter: callable/1, exit: callable/2}`. Any other shape, a non-symbol or empty
-    `name`, or a duplicate name in one list is misuse (`TypeError`) raised before any `enter`.
+    `name`, or a duplicate name in one list is misuse (`TypeError`) before any `enter`.
   - `enter(scope_handle)` returns `some(context_value)` or `err(reason, context)`. A malformed `enter` or `exit` outcome is
     that peer's failure, reason `"lifecycle-malformed-outcome"`. A successful `enter` exposes its context under the peer's name to later peers and
     to `work`, never to earlier peers.
@@ -3287,7 +3286,8 @@ LANGUAGE CONTRACT (Experimental; portable behavior, implemented on the Python re
   a Flow of them; any other source raises the Seq-compatibility `TypeError`. Each element gets a fresh scope
   (`scope: quote(element)`, no parent) whose reserved context `quote(element)` and `quote(index)` (1-based pull order) is
   readable through `lifecycle_context` before any peer's `enter`. Peers named `element` or `index` are misuse. Early Flow
-  termination never leaves an element scope partially entered; `none(...)`/`err(...)` from `element_work` is ordinary data.
+  termination never leaves an element scope partially entered; cleanup is the existing Flow finalization rule. No cross-element
+  leakage; `none(...)`/`err(...)` from `element_work` is ordinary data.
 - **Configuration binding.** `lifecycle_config(provider)` accepts an already-constructed R10/R13 provider (the unwrapped
   result of `config_provider`/`config_standard`; a plain map, `some(provider)`, `none`, or `err` raises `TypeError`) and
   returns one peer named `quote(config)`. `enter` captures the exact provider reference (no lookup, acquisition, or refresh)
