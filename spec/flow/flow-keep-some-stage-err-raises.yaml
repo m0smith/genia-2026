@@ -8,5 +8,5 @@ input:
     lines(["a", "b", "c"]) |> keep_some(f) |> collect
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 2 failed in Explicit bridge mode at collect [<command>:2]: stage received flow; keep_some expected items to be some(...) or none(...), received err\n"
+  stderr: "Error: pipeline stage 2 failed in Explicit bridge mode at collect [<command>:2]: stage received flow; keep_some expected stage(item) to return some(...) or none(...), received err\n"
   exit_code: 1
