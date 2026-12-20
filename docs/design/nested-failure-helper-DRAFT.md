@@ -3,7 +3,9 @@
 Status: **DRAFT — DECISIONS N1 TO N4 APPROVED — NOT IMPLEMENTED**. The maintainer approved
 the direction (an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
 [failure diagnostics contract](failure-diagnostics-contract.md), and the decisions in
-section 6 as recommended on 2026-12-19. Not independently reviewed yet.
+section 6 as recommended on 2026-12-19. An independent review of Draft 1 returned FAIL on
+wording and gaps; this Draft 2 answers it and awaits review. Rules added since the approval
+are listed in section 6.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). Needed before
 DataStore transactions (E32-7).
@@ -34,11 +36,13 @@ lifecycle_require(result) -> value
 | A result whose `status` is `ok` | The value inside its `result` |
 | A result whose `status` is `error` | Raises a nested failure (section 3) |
 | A List of results | A List of the values if all are `ok`. Otherwise raises one nested failure that holds **every** failed result |
-| Anything else | Raises misuse |
+| Anything else, including `none(...)` and `err(...)` | Raises misuse |
 
 ```genia
-lifecycle_scope([tx], (s) -> lifecycle_child(s, [], risky) |> lifecycle_require)
+lifecycle_scope([tx], (s) -> lifecycle_require(lifecycle_child(s, peers, risky)))
 ```
+
+Call it directly, as here. Section 4 explains why a pipeline is weaker.
 
 Now the outer scope fails and `tx` sees `error`, so a transaction rolls back.
 
@@ -63,13 +67,22 @@ The enclosing scope records an ordinary `failure_value`:
 }
 ```
 
-- **`reason`** is `lifecycle-nested-failure: ` followed by the first failed result's own
-  primary reason. The prefix is not repeated when scopes nest more than once.
+- **`reason`** is `lifecycle-nested-failure: ` followed by the first failed result's
+  primary reason.
+  - A string is used as it is. Any other value is written as the language displays it, so a
+    protected one appears only as its marker. An empty one gives the identifier alone,
+    without `: `.
+  - If that failure is itself a nested failure, its reason is reused, so the prefix is not
+    repeated. "Nested" is judged by its context having a `nested` List, not by its text,
+    which a peer could imitate.
 - **`context.nested`** has one entry per failed result, in order, with that result's
   `scope`, `primary_failure` and `cleanup_failures` unchanged. For a List argument each
   entry starts with `index`, counting from 1.
 - **Nothing is lost.** Deeper nesting keeps each level inside the one above it.
 - Successful values and `result` are not copied into the failure.
+- **The phase is wherever the raise happened.** The example shows work. A raise in a peer's
+  `enter` or `exit` is recorded with that peer and phase, and as a cleanup failure if an
+  earlier failure is already primary. The context is kept in every case.
 
 ### This amends F6
 
@@ -86,21 +99,40 @@ already do. The inner reasons keep their own stage text.
 
 ## 4. Misuse
 
-The argument must be a map with exactly the fields of a `LifecycleResult`, with `status`
-`ok` or `error`. Otherwise the helper raises `lifecycle_require expected a lifecycle
-result or a list of them`. The message never shows the value.
+The argument must be a `LifecycleResult`, or a List of them. A value counts as one if it is
+a map with exactly the eight result fields and either:
 
-The check is on shape only, because results are ordinary maps. A program can build one
-by hand, as it can today.
+- `status` is `ok`, `result` is `some(...)` and `primary_failure` is `none(...)`; or
+- `status` is `error`, `primary_failure` is a map with exactly the four `failure_value`
+  fields, and `cleanup_failures` is a List.
 
-**`none` and `err`.** A direct call with `none(...)` or `err(...)` is misuse. But in a
-pipeline, `none(...) |> lifecycle_require` never calls the helper, because pipelines stop
-at `none` and `err`. The outer scope then succeeds. Lifecycle operations always return a
-result, so this needs a program that looked the result up and found nothing. The
-documentation must warn about it.
+Otherwise the helper raises `lifecycle_require expected a lifecycle result or a list of
+them`. The message never shows the value. The check is on shape only, because results are
+ordinary maps that a program can build by hand.
 
-`some(result) |> lifecycle_require` works by the ordinary lifting rule and returns
-`some(value)`.
+**A List with a failed result and something else in it** raises the nested failure, so the
+real failure is not lost. The other item gets its own entry, `{index, cause:
+quote(not_result)}`. If nothing in the List failed, it is misuse.
+
+### `none` and `err` can skip the helper
+
+A lifecycle call given `none(...)` or `err(...)` as an argument does not run. Like other
+calls, it returns that value:
+
+```genia
+lifecycle_child(s, none("no-config"), risky)      # none("no-config")
+```
+
+- **A direct call catches this.** `lifecycle_require(none("no-config"))` is misuse, so the
+  outer scope fails. The helper therefore accepts `none` and `err` as arguments, which most
+  functions do not.
+- **A pipeline does not.** In `lifecycle_child(...) |> lifecycle_require`, the pipeline stops
+  at the `none`. The helper never runs, the outer scope succeeds, and a transaction commits.
+
+The documentation must recommend the direct call and show this case.
+
+`some(result) |> lifecycle_require` follows the ordinary lifting rule: the value is wrapped
+in `some` again unless it is already a `some`, `none`, `err` or Flow.
 
 ## 5. Security
 
@@ -116,6 +148,14 @@ But it moves them outward, where they may be stored or sent. The contract's warn
 | **N2** | Keep inner failures in `context`, amending F6? | **Yes.** Text alone would lose cleanup failures and everything after the first |
 | **N3** | Accept a List of results? | **Yes.** With `map`, the first failure would hide the rest |
 | **N4** | Reason text | The prefix plus the inner reason, so an uncaught failure still says what went wrong |
+
+Added after the approval, from the review, for the maintainer to confirm:
+
+| ID | Rule |
+|---|---|
+| **N5** | Recommend the direct call, because a pipeline can skip the helper |
+| **N6** | In a mixed List, keep the real failure and record the other item as `not_result` |
+| **N7** | Reasons that are empty or not strings, as in section 3 |
 
 ### Considered and not recommended
 
@@ -134,7 +174,16 @@ Run on the Python reference at `943e61b5`:
   call, a pipeline, two levels of nesting, a failed inner `exit` and a List with two
   failures out of four. The outer peer then saw `error`.
 - `none("x") |> helper` left the outer scope `ok`, even with a helper that accepts `none`.
+- `lifecycle_child(s, none("no-config"), work)` returned `none("no-config")` without running
+  work. Piped onward, the outer scope was `ok` and `tx` saw `ok`.
+- The prototype did not cover N6 or N7.
 
 No shared cases exist yet. Failing tests should come first and cover each row and bullet
 in sections 2 to 4, with a protected value in an inner failure. C++ answers unsupported
 until it supports child scopes.
+
+## 8. Documents to update
+
+F6 in the failure diagnostics contract, R14, GENIA_RULES section 26, GENIA_STATE section 9.8,
+the function's reference documentation, R32 T4 (how to roll back after a nested failure) and
+the C++ targets on #1018.

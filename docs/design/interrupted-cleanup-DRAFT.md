@@ -1,7 +1,8 @@
 # Stop requests during lifecycle scopes (F4): proposal
 
-Status: **DRAFT — DECISIONS I1 TO I6 APPROVED 2026-12-19 — NOT IMPLEMENTED**. Not
-independently reviewed yet. This answers F4 of the
+Status: **DRAFT — DECISIONS I1 TO I6 APPROVED 2026-12-19 — NOT IMPLEMENTED**. An
+independent review of Draft 1 returned FAIL on gaps; this Draft 2 answers it and awaits
+review. Rules added since the approval are I7 to I9 in section 5. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
@@ -38,7 +39,8 @@ not a stop request: the program never sees it, so nothing can be promised.
 1. **The scope stops and cleans up.** Later peers are not entered and work does not
    continue. Every entered peer's `exit` still runs once, in the usual order.
 2. **The request counts as a failure where it arrives,** under the existing
-   first-failure rule. So later exits see `error`, and a transaction rolls back.
+   first-failure rule. So later exits see `error`, and a transaction whose peer has not yet
+   exited rolls back.
 3. **The program still stops.** After cleanup the request continues outward, through
    every enclosing scope, which cleans up in the same way. No scope returns a result for
    it, so a program cannot swallow it by accident.
@@ -59,6 +61,16 @@ not a stop request: the program never sees it, so nothing can be promised.
 | Work | All exit | `error`, `work`, no peer |
 | A peer's `exit`, no earlier failure | That `exit` is not retried. The remaining peers exit | `error`, `exit`, that peer |
 | Any `exit`, after an earlier failure | As above | Unchanged: the first failure |
+| Between two callbacks | As for the callback that would run next, which does not run if it is an `enter` or work. A pending `exit` still runs | `error`, with that phase and peer |
+| After the last `exit` | Nothing is left to do | The scope's outcome is unchanged, and the request continues outward |
+
+- **A request held back until a callback returns** counts as arriving between callbacks, so
+  a peer whose `exit` succeeded is not blamed.
+- **An enclosing scope** records the request in whichever of its own callbacks was running,
+  usually work.
+- **`lifecycle_repeat`** stops. The current element cleans up and no later element starts. A
+  request between elements, or while reading the source, has no element to clean up. Results
+  already finished in a List run are not returned; their failures are reported like others.
 
 Handles expire when their scope ends, as they do after any failure.
 
@@ -70,9 +82,15 @@ Error: interrupted
   exit a: late
 ```
 
-The first line is always the request: `interrupted` or `terminated`. Each recorded failure follows, in the order it
-happened. With nothing recorded, only the first line is printed. The exact layout can
-change when structured diagnostics (#1274) arrive. Section 6 gives the exit status.
+The first line is the request: `interrupted` or `terminated`. Then comes each failure
+recorded in the scopes it ended, in the order they happened, including any nested inside
+another (F5). With nothing recorded, only the first line is printed. The layout can change
+when structured diagnostics (#1274) arrive.
+
+**These lines can be sensitive.** A reason can contain unprotected arguments, as the failure
+diagnostics contract warns, and standard error is often kept in logs. The context is not
+printed, except for nested reasons. Protected values stay protected. An ordinary uncaught error already prints
+its message there, so this adds no new kind of exposure, but it can print more messages.
 
 ## 3. Limits
 
@@ -95,6 +113,11 @@ change when structured diagnostics (#1274) arrive. Section 6 gives the exit stat
 - A host that cannot catch them says so in its documentation and keeps today's behavior.
 - A long-running service may give a request its own meaning, such as finishing current
   requests first. That belongs to the server lifecycle and #1271.
+- **An interactive session** stops the current entry, cleans up, and returns to the prompt.
+  A second request during cleanup abandons that cleanup. A termination request ends the
+  session.
+- **Scopes running on background workers** are not covered: whether they clean up is left
+  open, and must be documented by each host.
 - There is no new syntax, value or function. Programs cannot raise or detect a stop request.
 
 ## 5. Decisions
@@ -107,6 +130,18 @@ change when structured diagnostics (#1274) arrive. Section 6 gives the exit stat
 | **I4** | Report failures from stopped scopes? | **Yes,** on standard error |
 | **I5** | Treat termination requests like interrupts? | **Yes.** The D4 draft makes this optional; best practice does not |
 | **I6** | How does the program end? | **By the same signal,** after cleanup, where the system has signals |
+
+Added after the approval, from the review, for the maintainer to confirm:
+
+| ID | Question | Recommendation |
+|---|---|---|
+| **I7** | What counts as a second request? | Any stop request that arrives **at least one second** after the first. Earlier ones are treated as the same request |
+| **I8** | What if the process cannot end itself by the signal? | Exit at once with status 128 plus the signal number |
+| **I9** | Where this differs from D4 | In D4 an earlier failure stays first and gives status 1. Here the request always comes first and decides how the program ends. This replaces D4 on that point |
+
+**Why I7:** one stop can deliver two signals. A wrapper may pass on a Ctrl-C the program also
+received directly, and some service managers send `SIGHUP` straight after `SIGTERM`. Without a
+short gap, cleanup would be skipped although nobody asked twice.
 
 I3 trades safety for control: an impatient second Ctrl-C can skip a rollback. Without it,
 a stuck `exit` could only be ended by a forced kill, which skips the rollback as well.
@@ -122,11 +157,15 @@ Host guidance rather than portable language behavior.
 | `SIGHUP` | The terminal closed | The same as `SIGTERM` |
 | `SIGKILL` | `kill -9`, or a manager whose wait ran out | Cannot be caught. No cleanup |
 
-- **The signal handler only notes the request.** Cleanup never runs inside the handler.
+- **The signal handler only notes the request,** or ends the process for a second one. Cleanup never runs inside the handler.
 - **After cleanup** the host restores the default action and sends itself the same signal.
   A shell then reports 130 for `SIGINT`, 143 for `SIGTERM` and 129 for `SIGHUP`, and a
   script that ran the program can stop too.
-- **The second request** gets the default action, which ends the process immediately.
+- **Output is flushed first,** or text still in a buffer would be lost.
+- **A second request** (I7) ends the process immediately, without cleanup.
+- **As the first process in a container,** a program is not ended by the default action of a
+  signal from inside the container. The host must then use I8, for the first request after
+  cleanup and for the second one.
 - **A signal that was ignored at startup stays ignored,** as `nohup` and some background
   jobs rely on.
 
@@ -152,9 +191,16 @@ Run on the Python reference at `943e61b5`:
 - A `SIGTERM` during work also ended the process by that signal, with no exits.
 - In both cases the process already ends by the signal, as section 6 asks. Only the cleanup
   is missing.
-- `SIGHUP` was not tested.
+- `SIGHUP`, containers, wrappers and interactive sessions were not tested. The container and
+  double-signal points come from documented system behavior.
 
 An interrupted DataStore transaction was not tested, because transactions do not exist yet.
 Failing tests come first, as host tests with injected requests plus real signals, covering
 each position, a second signal, the exit status and a signal ignored at startup. There are
 no portable shared cases, because a program cannot cause a stop request.
+
+## 8. Documents to update
+
+F4 in the failure diagnostics contract, R14, GENIA_RULES section 26, GENIA_STATE section 9.8,
+R32 T2 and T3, the host and command-line documentation, and D4 in the application lifecycle
+drafts.
