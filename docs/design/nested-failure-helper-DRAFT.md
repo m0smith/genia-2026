@@ -4,7 +4,8 @@ Status: **DRAFT — DECISIONS N1 TO N7 APPROVED — NOT IMPLEMENTED**. The maint
 the direction (an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
 [failure diagnostics contract](failure-diagnostics-contract.md), and the decisions in
 section 6 as recommended on 2026-12-19. An independent review of Draft 1 returned FAIL on
-wording and gaps; this Draft 2 answers it and awaits review. The maintainer confirmed the
+wording and gaps. The review of Draft 2 returned FAIL on one false claim, that `err` skips a
+lifecycle call; this Draft 3 corrects it and awaits review. The maintainer confirmed the
 rules added since, N5 to N7, on 2026-12-19.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). Needed before
@@ -73,11 +74,13 @@ The enclosing scope records an ordinary `failure_value`:
     protected one appears only as its marker. An empty one gives the identifier alone,
     without `: `.
   - If that failure is itself a nested failure, its reason is reused, so the prefix is not
-    repeated. "Nested" is judged by its context having a `nested` List, not by its text,
-    which a peer could imitate.
+    repeated. "Nested" is judged by its context having a non-empty `nested` List whose
+    entries have the shape below, not by its text. A peer can still build such a context by
+    hand. That only removes the prefix; nothing is lost.
 - **`context.nested`** has one entry per failed result, in order, with that result's
   `scope`, `primary_failure` and `cleanup_failures` unchanged. For a List argument each
-  entry starts with `index`, counting from 1.
+  entry starts with `index`, counting from 1, and an item that is not a result also has an
+  entry (section 4).
 - **Nothing is lost.** Deeper nesting keeps each level inside the one above it.
 - Successful values and `result` are not copied into the failure.
 - **The phase is wherever the raise happened.** The example shows work. A raise in a peer's
@@ -114,22 +117,26 @@ ordinary maps that a program can build by hand.
 real failure is not lost. The other item gets its own entry, `{index, cause:
 quote(not_result)}`. If nothing in the List failed, it is misuse.
 
-### `none` and `err` can skip the helper
+### `none` can skip the helper
 
-A lifecycle call given `none(...)` or `err(...)` as an argument does not run. Like other
-calls, it returns that value:
+A lifecycle call given `none(...)` as an argument does not run. Like other calls, it returns
+that value:
 
 ```genia
 lifecycle_child(s, none("no-config"), risky)      # none("no-config")
 ```
 
 - **A direct call catches this.** `lifecycle_require(none("no-config"))` is misuse, so the
-  outer scope fails. The helper therefore accepts `none` and `err` as arguments, which most
+  outer scope fails. The helper must therefore accept `none` as an argument, which most
   functions do not.
 - **A pipeline does not.** In `lifecycle_child(...) |> lifecycle_require`, the pipeline stops
   at the `none`. The helper never runs, the outer scope succeeds, and a transaction commits.
 
 The documentation must recommend the direct call and show this case.
+
+**`err(...)` does not have this problem.** As the handle, the peers or a repeat source, it is
+misuse and the outer scope fails. As the work, it gives a failed child result, which the
+helper reports. Only an `err` piped straight into the helper skips it.
 
 `some(result) |> lifecycle_require` follows the ordinary lifting rule: the value is wrapped
 in `some` again unless it is already a `some`, `none`, `err` or Flow.

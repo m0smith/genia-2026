@@ -1,8 +1,9 @@
 # Stop requests during lifecycle scopes (F4): proposal
 
 Status: **DRAFT — DECISIONS I1 TO I9 APPROVED 2026-12-19 — NOT IMPLEMENTED**. An
-independent review of Draft 1 returned FAIL on gaps; this Draft 2 answers it and awaits
-review. I7 to I9 were added from that review. This answers F4 of the
+independent review of Draft 1 returned FAIL on gaps. Its review of Draft 2 returned PASS for
+this document with two points to settle, answered here in Draft 3. I7 to I9 came from the
+first review; I10, from the second, awaits confirmation. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
@@ -64,6 +65,7 @@ not a stop request: the program never sees it, so nothing can be promised.
 | Just before an `enter` | That `enter` does not run. Earlier peers exit | `error`, `enter`, that peer |
 | Just before work | Work does not run. All exit | `error`, `work`, no peer |
 | Just before an `exit`, no earlier failure | That `exit` and the rest still run | `error`, `work`, no peer |
+| Just before an `exit`, after an earlier failure | As above | Unchanged: the first failure |
 | After the last `exit` | Nothing is left to do | The scope's outcome is unchanged, and the request continues outward |
 
 - **A request held back until a callback returns** counts as arriving just
@@ -84,15 +86,28 @@ Error: interrupted
   exit a: late
 ```
 
-The first line is the request: `interrupted` or `terminated`. Then comes each failure
-recorded in the scopes it ended, in the order they happened, including any nested inside
-another (F5). With nothing recorded, only the first line is printed. The layout can change
-when structured diagnostics (#1274) arrive.
+- **The first line is the request:** `interrupted` or `terminated`. With nothing recorded, it
+  is the only line.
+- **Then one line per failure** recorded in the scopes the request ended, in the order they
+  happened: two spaces, the phase, the peer if there is one, a colon and the reason.
+- **A nested failure (F5)** prints its own line, then one line for each failure inside it,
+  indented two more spaces. Its own line shows only `nested failure`, because its reason
+  repeats the first inner one. An item that was not a result prints as
+  `item <index>: not a lifecycle result`.
+
+```text
+Error: terminated
+  work: nested failure
+    work: exact division by zero
+    exit db: late
+```
+
+The layout can change when structured diagnostics (#1274) arrive.
 
 **These lines can be sensitive.** A reason can contain unprotected arguments, as the failure
 diagnostics contract warns, and standard error is often kept in logs. The context is not
-printed, except for nested reasons. Protected values stay protected. An ordinary uncaught error already prints
-its message there, so this adds no new kind of exposure, but it can print more messages.
+printed, except for nested reasons. Protected values stay protected. An ordinary uncaught
+error already prints its message there, so this adds no new kind of exposure, but it can print more messages.
 
 ## 3. Limits
 
@@ -116,8 +131,9 @@ its message there, so this adds no new kind of exposure, but it can print more m
 - A long-running service may give a request its own meaning, such as finishing current
   requests first. That belongs to the server lifecycle and #1271.
 - **An interactive session** stops the current entry, cleans up, and returns to the prompt.
-  A second request during cleanup abandons that cleanup. A termination request ends the
-  session.
+  A second request during cleanup abandons that cleanup. Each entry starts afresh, so an
+  interrupt of one entry never counts as the first request for the next. A termination
+  request ends the session.
 - **Scopes running on background workers** are not covered: whether they clean up is left
   open, and must be documented by each host.
 - There is no new syntax, value or function. Programs cannot raise or detect a stop request.
@@ -141,6 +157,12 @@ Added from the review and confirmed by the maintainer on 2026-12-19:
 | **I8** | What if the process cannot end itself by the signal? | Exit at once with status 128 plus the signal number |
 | **I9** | Where this differs from D4 | In D4 an earlier failure stays first and gives status 1. Here the request always comes first and decides how the program ends. This replaces D4 on that point |
 
+Found by the second review, for the maintainer to confirm:
+
+| ID | Question | Recommendation |
+|---|---|---|
+| **I10** | If the second request is a different kind, which one decides how the program ends? | **The second,** because it is the one that ends the program. `SIGINT`, then `SIGTERM` five seconds later, ends as 143. A request inside the one-second window is treated as part of the first, and the first decides |
+
 **Why I7:** one stop can deliver two signals. A wrapper may pass on a Ctrl-C the program also
 received directly, and some service managers send `SIGHUP` straight after `SIGTERM`. Without a
 short gap, cleanup would be skipped although nobody asked twice.
@@ -159,7 +181,8 @@ Host guidance rather than portable language behavior.
 | `SIGHUP` | The terminal closed | The same as `SIGTERM` |
 | `SIGKILL` | `kill -9`, or a manager whose wait ran out | Cannot be caught. No cleanup |
 
-- **The signal handler only notes the request,** or ends the process for a second one. Cleanup never runs inside the handler.
+- **The signal handler does little:** it notes the request and may break off a blocking call,
+  or it ends the process for a second request. Cleanup never runs inside it.
 - **After cleanup** the host restores the default action and sends itself the same signal.
   A shell then reports 130 for `SIGINT`, 143 for `SIGTERM` and 129 for `SIGHUP`, and a
   script that ran the program can stop too.
@@ -174,10 +197,14 @@ Host guidance rather than portable language behavior.
 The D4 draft proposes a plain exit status of 130 for an interrupt and 1 for other requests.
 Ending by the signal gives the same 130 in a shell, and 143 instead of 1.
 
-**Python reference.** It could either hold the request until a safe point, or catch it around
-each callback. The first closes the gap in section 3, but long-running work must check for
-it. The D4 draft recommends the first. The choice should follow a small experiment, since
-blocking calls such as `sleep` must still stop promptly.
+**Python reference.** It could either hold the request until a safe point, or raise it from
+the handler and catch it around each callback. The first closes the gap in section 3, but
+long-running work must check for it, and a blocking call such as `sleep` resumes unless the
+handler raises. The D4 draft recommends the first. A mix is possible: raise during a
+callback, hold between callbacks. The choice should follow a small experiment.
+
+The Python MCP host already handles `SIGTERM` and `SIGHUP` itself and exits with 128 plus the
+signal number, to clean up its worker. This proposal leaves that as it is.
 
 **C++** does not handle these signals today, so each ends the process without cleanup. It
 would document that under section 4 until it does.
