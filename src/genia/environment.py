@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sys
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from .closed_publication import _PublicationTransaction, _publication_admitted
 from .values import GeniaMap, ModuleValue, _merge_metadata_maps
@@ -37,6 +38,55 @@ class ImmutableBindingError(RuntimeError):
 # short check and table write, never across initializer, RHS or annotation
 # evaluation; code under it must not call another locking method.
 _BINDING_LOCK = threading.Lock()
+
+
+class _LibraryLoads:
+    """Let one thread at a time autoload library files; others wait at the root scope.
+
+    A file defines its names one by one in the shared root, so a reader there
+    could meet a function before its helpers or later clauses exist. `epoch` is
+    odd during a load. Readers take an even epoch with `settled`, read, then
+    check with `unchanged`. The loading thread may load further files and reads
+    freely. Nothing here is taken while holding `_BINDING_LOCK`, and a loading
+    file must not wait for another thread, which could itself be waiting here.
+    """
+
+    def __init__(self) -> None:
+        """Start with no load in progress."""
+        self._lock = threading.RLock()
+        self._owner: int | None = None
+        self.epoch = 0
+
+    @contextmanager
+    def turn(self) -> Iterator[None]:
+        """Hold the right to load, waiting for another thread's whole load."""
+        with self._lock:
+            if self._owner is not None:
+                yield
+                return
+            self._owner = threading.get_ident()
+            self.epoch += 1
+            try:
+                yield
+            finally:
+                self.epoch += 1
+                self._owner = None
+
+    def settled(self) -> int:
+        """Return the epoch once no other thread is loading."""
+        while True:
+            epoch = self.epoch
+            if not epoch & 1 or self._owner == threading.get_ident():
+                return epoch
+            with self._lock:
+                pass
+
+    def unchanged(self, epoch: int) -> bool:
+        """Whether no other thread's load began since `settled` returned `epoch`."""
+        return self.epoch == epoch
+
+
+_LIBRARY_LOADS = _LibraryLoads()
 
 
 # Identity-hashed descriptors; membership is an optimization, never authority.
@@ -590,7 +640,10 @@ class Env:
         A retained slot is valid even when the owner removes it concurrently.
         """
         env: Env | None = self
+        epoch = 0
         while env is not None:
+            if env.parent is None:
+                epoch = _LIBRARY_LOADS.settled()
             slots = env._provisional_slots
             slot = slots.get(name) if slots else None
             if slot is not None:
@@ -598,7 +651,10 @@ class Env:
                 if value is not _FALLTHROUGH:
                     return value
             elif name in env.values:
-                return env.binding_metadata.get(name, GeniaMap()) if metadata else env.values[name]
+                found = env.binding_metadata.get(name, GeniaMap()) if metadata else env.values[name]
+                if env.parent is None and not _LIBRARY_LOADS.unchanged(epoch):
+                    return self._get_guarded(name, metadata=metadata)
+                return found
             env = env.parent
         if not metadata:
             root = self.root()
@@ -612,11 +668,21 @@ class Env:
         """Resolve a lexical name, guarding private reservations while any are open."""
         if _OPEN_TRANSACTIONS:
             return self._get_guarded(name)
-        env: Env | None = self
-        while env is not None:
+        env = self
+        while env.parent is not None:
             if name in env.values:
                 return env.values[name]
             env = env.parent
+        # Only the root is shared with library loads, so only it needs the check.
+        while True:
+            epoch = _LIBRARY_LOADS.epoch
+            if epoch & 1:
+                epoch = _LIBRARY_LOADS.settled()
+            if name not in env.values:
+                break
+            value = env.values[name]
+            if _LIBRARY_LOADS.epoch == epoch:
+                return value
         root = self.root()
         if self.internal_access and name in root.internal_values:
             return root.internal_values[name]
@@ -860,6 +926,8 @@ class Env:
         """Resolve binding metadata without exposing provisional callable metadata."""
         if _OPEN_TRANSACTIONS:
             return self._get_guarded(name, metadata=True)
+        if self.parent is None:
+            _LIBRARY_LOADS.settled()
         if name in self.values:
             return self.binding_metadata.get(name, GeniaMap())
         if self.parent is not None:
@@ -916,6 +984,12 @@ class Env:
             root.trusted_autoloads.discard(key)
 
     def try_autoload(self, name: str, arity: int) -> bool:
+        """Load the library file registered for `name`, returning whether one exists.
+
+        A thread that needs a file another thread is loading waits for it, then
+        uses the result. Raises RuntimeError when a file needs itself while it is
+        loading, and the file's own error when it fails; a later call tries again.
+        """
         runtime = _interpreter_runtime()
 
         root = self.root()
@@ -936,23 +1010,27 @@ class Env:
         if key in root.loaded_files:
             return True
 
-        if key in root.loading_files:
-            raise RuntimeError(f"Autoload cycle detected while loading {key}")
+        with _LIBRARY_LOADS.turn():
+            if key in root.loaded_files:
+                return True
+            # Only this thread can be loading now, so this is a real cycle.
+            if key in root.loading_files:
+                raise RuntimeError(f"Autoload cycle detected while loading {key}")
 
-        root.loading_files.add(key)
-        try:
-            runtime.run_source(
-                source,
-                root,
-                filename=key,
-                debug_hooks=root.debug_hooks,
-                debug_mode=root.debug_mode,
-                internal_access=autoload_key in root.trusted_autoloads,
-            )
-            root.loaded_files.add(key)
-            return True
-        finally:
-            root.loading_files.remove(key)
+            root.loading_files.add(key)
+            try:
+                runtime.run_source(
+                    source,
+                    root,
+                    filename=key,
+                    debug_hooks=root.debug_hooks,
+                    debug_mode=root.debug_mode,
+                    internal_access=autoload_key in root.trusted_autoloads,
+                )
+                root.loaded_files.add(key)
+                return True
+            finally:
+                root.loading_files.remove(key)
 
     def resolve_module_source(self, module_name: str, requester_filename: str | None = None) -> tuple[str, str, bool]:
         runtime = _interpreter_runtime()
