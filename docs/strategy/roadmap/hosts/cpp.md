@@ -9,18 +9,18 @@ The maintainer approved the milestones and their order the same day.
 
 1. **A language release (R-number) ships on the Python reference host.** It is accepted when
    its shared specs pass there and every gap it leaves in C++ has an issue and is in the
-   table below: in a C++ milestone, or under "Later" until it is scheduled.
+   table below: in a C++ milestone, or under "Later" until it is scheduled (decision H4).
 2. **C++ ships in its own milestones (C-numbers).** A milestone is done when every shared
    case listed for it passes on C++, `genia-cpp` declares its capabilities `supported`, and
    the parity gate reports `PARITY_OK`. The gate alone is not enough: it skips required
    capabilities and cannot see cases that name no capability. A case that also needs a
-   later milestone's capability moves to that milestone, and the move is recorded.
+   capability from a later milestone, or from "Later", moves there, and the move is recorded.
 3. **Neither waits for the other** unless a contract or acceptance record names the other
    explicitly.
 
 **What does not change.** C++ still gives the same result as the reference or answers
 `unsupported`. `unsupported` is never a pass. Every gap keeps an owner, an issue, evidence
-and a removal condition. Only its target changes, from an R-release to a C-milestone.
+and a removal condition. Only its target changes, from an R-release to a C-milestone or "Later".
 
 ## R32
 
@@ -44,8 +44,9 @@ inventory's baseline and need refreshing when a milestone starts.
 | **C6** | Immutable bindings, default-open and closed functions | R43 | Not started |
 | **C7** | Multi-file programs, the rest of prelude autoload, remaining open functions | R44 | Not started |
 | **C8** | Data store (`datastore_core`, `datastore_tabular`) | R32 | Not started; needs C1 and C2 |
-| **Later** | AI and retrieval; host interop; ZIP; processes and shell; simulation; HTTP, web helpers, annotations and `serve`; actors; test runner and MCP server | R33 to R39 | Not scheduled |
+| **Later** | AI and retrieval; host interop; ZIP; processes and shell; simulation; HTTP, web helpers, web annotations (`@route`, `@cors` and similar) and `serve`; actors; test runner and MCP server | R33 to R39 | Not scheduled |
 
+- **Annotations.** C5 includes general annotations such as `@doc`. Only the web ones wait.
 - **C5 before C7.** C5's cases need some prelude files, so C5 brings those and C7 finishes
   the rest. Imports and `doc_help` cases that need C6 or C7 move there under rule 2.
 - **AI and retrieval** lose their R34 target (D-D in the inventory) for C++. They stay
@@ -63,6 +64,7 @@ Permanent exceptions, such as `json_compat`, stay in the inventory's exception r
 | **H1** | Is the order C2 to C8 right? | Yes. It follows the dependencies, and puts the largest block of everyday programs (C4, C5) before newer language features |
 | **H2** | Should the R43 and R44 C++ rows move here too? | Yes, for the same reason as R32's. Any Python or contract work in those releases stays there |
 | **H3** | Does the C++ data store need its own milestone? | Yes. R32's contract says it cannot start before protected values and lifecycle pass |
+| **H4** | Can C++ work wait without a milestone? | Yes, under "Later". Each entry keeps an owner, an issue and a removal condition. The list is reviewed whenever a language release is accepted. Adding an entry needs maintainer approval |
 
 ## Follow-up
 
