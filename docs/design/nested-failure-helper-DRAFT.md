@@ -1,11 +1,11 @@
 # Passing a nested scope's failure outward (F5): proposal
 
-Status: **DRAFT — DECISIONS N1 TO N4 APPROVED — NOT IMPLEMENTED**. The maintainer approved
+Status: **DRAFT — DECISIONS N1 TO N7 APPROVED — NOT IMPLEMENTED**. The maintainer approved
 the direction (an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
 [failure diagnostics contract](failure-diagnostics-contract.md), and the decisions in
 section 6 as recommended on 2026-12-19. An independent review of Draft 1 returned FAIL on
-wording and gaps; this Draft 2 answers it and awaits review. Rules added since the approval
-are listed in section 6.
+wording and gaps; this Draft 2 answers it and awaits review. The maintainer confirmed the
+rules added since, N5 to N7, on 2026-12-19.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). Needed before
 DataStore transactions (E32-7).
@@ -149,7 +149,7 @@ But it moves them outward, where they may be stored or sent. The contract's warn
 | **N3** | Accept a List of results? | **Yes.** With `map`, the first failure would hide the rest |
 | **N4** | Reason text | The prefix plus the inner reason, so an uncaught failure still says what went wrong |
 
-Added after the approval, from the review, for the maintainer to confirm:
+Added from the review and confirmed by the maintainer on 2026-12-19:
 
 | ID | Rule |
 |---|---|

@@ -1,8 +1,8 @@
 # Stop requests during lifecycle scopes (F4): proposal
 
-Status: **DRAFT — DECISIONS I1 TO I6 APPROVED 2026-12-19 — NOT IMPLEMENTED**. An
+Status: **DRAFT — DECISIONS I1 TO I9 APPROVED 2026-12-19 — NOT IMPLEMENTED**. An
 independent review of Draft 1 returned FAIL on gaps; this Draft 2 answers it and awaits
-review. Rules added since the approval are I7 to I9 in section 5. This answers F4 of the
+review. I7 to I9 were added from that review. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
@@ -133,9 +133,9 @@ its message there, so this adds no new kind of exposure, but it can print more m
 | **I5** | Treat termination requests like interrupts? | **Yes.** The D4 draft makes this optional; best practice does not |
 | **I6** | How does the program end? | **By the same signal,** after cleanup, where the system has signals |
 
-Added after the approval, from the review, for the maintainer to confirm:
+Added from the review and confirmed by the maintainer on 2026-12-19:
 
-| ID | Question | Recommendation |
+| ID | Question | Decision |
 |---|---|---|
 | **I7** | What counts as a second request? | Any stop request that arrives **at least one second** after the first. Earlier ones are treated as the same request |
 | **I8** | What if the process cannot end itself by the signal? | Exit at once with status 128 plus the signal number |
