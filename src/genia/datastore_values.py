@@ -48,24 +48,57 @@ def check_storable(value, values, operation):
     reject_declassification_authority(value, label)
     reject_protected(value, label)
     any_keys = values.get("map_keys") == symbol("any")
-    pending = [((), value, False)]
+    # Admission does not depend on position, so a sub-value checked once is not
+    # walked again; a value shared many times stays linear. A path is a chain of
+    # (parent, step) links, built into a List only for the err.
+    passed = set()
+    pending = [(None, value, False)]
     while pending:
         path, item, text_key = pending.pop()
+        if isinstance(item, _Done):
+            passed.add((id(item.item), item.text_key))
+            continue
+        if (id(item), text_key) in passed:
+            continue
         kind, admitted = _classify(item, values)
         if text_key:
             admitted = isinstance(item, str)
         if not admitted:
-            return GeniaOptionErr(_REASON, GeniaMap().put("path", [_segment(*step) for step in path])
-                                  .put("kind", symbol(kind)))
+            return GeniaOptionErr(_REASON, GeniaMap().put("path", _steps(path)).put("kind", symbol(kind)))
         children = []
         if isinstance(item, list) and not text_key:
-            children = [(path + (("item", index),), child, False) for index, child in enumerate(item, 1)]
+            children = [((path, ("item", index)), child, False) for index, child in enumerate(item, 1)]
         elif isinstance(item, GeniaMap) and not text_key:
             for index, (key, child) in enumerate(item.items(), 1):
-                children.append((path + (("key", index),), key, not any_keys))
-                children.append((path + (("entry", index),), child, False))
-        pending.extend(reversed(children))
+                children.append(((path, ("key", index)), key, not any_keys))
+                children.append(((path, ("entry", index)), child, False))
+        if children:
+            # Marked passed only once every child has passed: a failure returns first.
+            pending.append((path, _Done(item, text_key), False))
+            pending.extend(reversed(children))
+        else:
+            passed.add((id(item), text_key))
     return None
+
+
+class _Done:
+    """A marker popped after every child of `item` has passed."""
+
+    __slots__ = ("item", "text_key")
+
+    def __init__(self, item, text_key):
+        """Remember the container and how it was reached."""
+        self.item, self.text_key = item, text_key
+
+
+def _steps(path):
+    """Turn a chain of (parent, step) links into the err's List of steps, outermost first."""
+    steps = []
+    while path is not None:
+        path, step = path
+        steps.append(_segment(*step))
+    steps.reverse()
+    return steps
 
 
 def _segment(name, index):
@@ -76,7 +109,7 @@ def _segment(name, index):
 def _classify(item, values):
     """Name the kind of `item` and whether this provider admits it, ignoring children."""
     if isinstance(item, GeniaOptionNone):
-        if item.reason == "nil":
+        if item.reason == "nil" and item.context is None:
             return "nil", values.get("nil") is True
         return "none", False
     if isinstance(item, str):
@@ -84,10 +117,10 @@ def _classify(item, values):
     if isinstance(item, bool):
         return "boolean", values.get("boolean") is True
     if isinstance(item, int):
-        return "integer", _within(values.get("integer"), lambda bounds: bounds.get("min") <= item <= bounds.get("max"))
+        return "integer", _within(values.get("integer"), lambda bounds: _whole(bounds, "min") <= item <= _whole(bounds, "max"))
     if isinstance(item, GeniaDecimal):
         digits = len(str(abs(item.coefficient)))
-        return "decimal", _within(values.get("decimal"), lambda bounds: digits <= bounds.get("digits"))
+        return "decimal", _within(values.get("decimal"), lambda bounds: digits <= _whole(bounds, "digits"))
     if isinstance(item, GeniaRational):
         return "rational", values.get("rational") is True
     if isinstance(item, float):
@@ -108,8 +141,28 @@ def _classify(item, values):
     return "opaque", False
 
 
+class _Malformed(Exception):
+    """A bounds map without the Integer field a check needs."""
+
+
+def _whole(bounds, name):
+    """Return the Integer field `name` of a bounds map, or raise _Malformed."""
+    value = bounds.get(name) if isinstance(bounds, GeniaMap) else None
+    if type(value) is not int:
+        raise _Malformed(name)
+    return value
+
+
 def _within(admission, fits):
-    """Whether an Integer or Decimal admission allows the value: unbounded, or inside its bounds."""
+    """Whether an Integer or Decimal admission allows the value: unbounded, or inside its bounds.
+
+    Bounds are inclusive. A malformed bounds map admits nothing (fails closed).
+    """
     if isinstance(admission, GeniaOptionNone):
         return admission.reason == "unbounded"
-    return isinstance(admission, GeniaOptionSome) and fits(admission.value)
+    if not isinstance(admission, GeniaOptionSome):
+        return False
+    try:
+        return fits(admission.value)
+    except _Malformed:
+        return False

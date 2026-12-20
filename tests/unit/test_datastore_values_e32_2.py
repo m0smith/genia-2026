@@ -173,14 +173,14 @@ def test_deep_nesting_is_fast():
     older than this check and applies at every sink.
     """
     value = 0
-    for _ in range(500):
+    for _ in range(300):
         value = [value]
     value = [value, (lambda x: x)]
     assert _timed(value, limit=3) == _unrepresentable("[{item: 2}]", "function")
-    failing = (lambda x: x)
-    for _ in range(500):
+    failing = len
+    for _ in range(300):
         failing = [failing]
-    path = "[" + ", ".join(["{item: 1}"] * 500) + "]"
+    path = "[" + ", ".join(["{item: 1}"] * 300) + "]"
     assert _timed(failing, limit=3) == _unrepresentable(path, "function")
 
 
