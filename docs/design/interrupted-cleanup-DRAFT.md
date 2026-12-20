@@ -61,11 +61,13 @@ not a stop request: the program never sees it, so nothing can be promised.
 | Work | All exit | `error`, `work`, no peer |
 | A peer's `exit`, no earlier failure | That `exit` is not retried. The remaining peers exit | `error`, `exit`, that peer |
 | Any `exit`, after an earlier failure | As above | Unchanged: the first failure |
-| Between two callbacks | As for the callback that would run next, which does not run if it is an `enter` or work. A pending `exit` still runs | `error`, with that phase and peer |
+| Just before an `enter` | That `enter` does not run. Earlier peers exit | `error`, `enter`, that peer |
+| Just before work | Work does not run. All exit | `error`, `work`, no peer |
+| Just before an `exit`, no earlier failure | That `exit` and the rest still run | `error`, `work`, no peer |
 | After the last `exit` | Nothing is left to do | The scope's outcome is unchanged, and the request continues outward |
 
-- **A request held back until a callback returns** counts as arriving between callbacks, so
-  a peer whose `exit` succeeded is not blamed.
+- **A request held back until a callback returns** counts as arriving just
+  before the next one. No peer is blamed for a request that arrived around its `exit`.
 - **An enclosing scope** records the request in whichever of its own callbacks was running,
   usually work.
 - **`lifecycle_repeat`** stops. The current element cleans up and no later element starts. A
