@@ -1,9 +1,9 @@
 # Stop requests during lifecycle scopes (F4): proposal
 
-Status: **DRAFT — DECISIONS I1 TO I9 APPROVED 2026-12-19 — NOT IMPLEMENTED**. An
+Status: **DRAFT — DECISIONS I1 TO I10 APPROVED — NOT IMPLEMENTED**. An
 independent review of Draft 1 returned FAIL on gaps. Its review of Draft 2 returned PASS for
-this document with two points to settle, answered here in Draft 3. I7 to I9 came from the
-first review; I10, from the second, awaits confirmation. This answers F4 of the
+this document with two points to settle, answered here in Draft 3. The maintainer
+approved I1 to I9 on 2026-12-19 and I10 on 2026-12-20. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
@@ -157,9 +157,9 @@ Added from the review and confirmed by the maintainer on 2026-12-19:
 | **I8** | What if the process cannot end itself by the signal? | Exit at once with status 128 plus the signal number |
 | **I9** | Where this differs from D4 | In D4 an earlier failure stays first and gives status 1. Here the request always comes first and decides how the program ends. This replaces D4 on that point |
 
-Found by the second review, for the maintainer to confirm:
+Found by the second review and confirmed by the maintainer on 2026-12-20:
 
-| ID | Question | Recommendation |
+| ID | Question | Decision |
 |---|---|---|
 | **I10** | If the second request is a different kind, which one decides how the program ends? | **The second,** because it is the one that ends the program. `SIGINT`, then `SIGTERM` five seconds later, ends as 143. A request inside the one-second window is treated as part of the first, and the first decides |
 
