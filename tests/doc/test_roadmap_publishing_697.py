@@ -20,6 +20,7 @@ FOCUSED_ROADMAP_DOCS = [
     "docs/strategy/roadmap/README.md",
     "docs/strategy/roadmap/multi-host-conformance-policy.md",
     "docs/strategy/roadmap/host-parity-inventory.md",
+    "docs/strategy/roadmap/hosts/cpp.md",
     "docs/strategy/roadmap/r15.md",
     "docs/strategy/roadmap/r16-r20.md",
     "docs/strategy/roadmap/r21-r24.md",
