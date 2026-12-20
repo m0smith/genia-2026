@@ -15,6 +15,7 @@ Use the focused files in this directory for edits:
 - `r40.md` — planned configuration and secret hardening and ergonomics
 - `r41.md` — planned portable Core IR artifacts
 - `r42.md` — planned persistent interactive-session contract and Jupyter kernel; scheduled from the R26/R27 foundation rather than after R41
+- `hosts/cpp.md` — draft C++ host roadmap, separate from the language releases
 - `sequence.md` — cross-release ordering and dependencies
 - `parking-lot.md` — deferred ideas and historical issue disposition
 
