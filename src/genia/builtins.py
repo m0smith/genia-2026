@@ -406,6 +406,7 @@ def make_global_env(
         return not value
 
     def _make_meta_env() -> GeniaMetaEnv:
+        """Return a fresh metacircular scope over the root, without internal access."""
         base = Env(env, rebind_parent=False, internal_access=False)
         for name, operator in {
             "+": _meta_operator_add,
