@@ -47,6 +47,7 @@ STRATEGY_DOCS = [
     "docs/strategy/roadmap/parking-lot.md",
     "docs/strategy/roadmap/multi-host-conformance-policy.md",
     "docs/strategy/roadmap/host-parity-inventory.md",
+    "docs/strategy/roadmap/hosts/cpp.md",
 ]
 SKIP_FILENAMES = {"CHAPTER_TEMPLATE.md"}
 README_LINK_REWRITES = {

@@ -1,9 +1,9 @@
 # C++ Host Roadmap
 
-Status: **DRAFT — PLANNING ONLY — NOT AUTHORITATIVE.** `GENIA_STATE.md` remains final
+Status: **APPROVED 2026-12-20 — PLANNING ONLY — NOT AUTHORITATIVE.** `GENIA_STATE.md` remains final
 authority for implemented behavior. The maintainer decided on 2026-12-20 that Python and
 C++ releases are separate from now on ([#1387](https://github.com/m0smith/genia-2026/issues/1387)).
-The milestones below are a proposal and need approval.
+The maintainer approved the milestones and their order the same day.
 
 ## The rule
 
@@ -25,7 +25,7 @@ R32 is accepted on Python. The one C++ piece its contract requires (decision D10
 protected values, which is done. R32's other C++ rows move to the milestones below, as does
 C++ support for the data store itself.
 
-## Proposed milestones
+## Milestones
 
 In order of dependency. The old target is from
 [`host-parity-inventory.md`](../host-parity-inventory.md). Case counts are from that
@@ -45,19 +45,17 @@ inventory's baseline and need refreshing when a milestone starts.
 
 Permanent exceptions, such as `json_compat`, stay in the inventory's exception register.
 
-## Questions for the maintainer
+## Decisions
 
-| ID | Question | Recommendation |
+| ID | Question | Decision (approved 2026-12-20) |
 |---|---|---|
 | **H1** | Is the order C2 to C8 right? | Yes. It follows the dependencies, and puts the largest block of everyday programs (C4, C5) before newer language features |
 | **H2** | Should the R43 and R44 C++ rows move here too? | Yes, for the same reason as R32's. Any Python or contract work in those releases stays there |
 | **H3** | Does the C++ data store need its own milestone? | Yes. R32's contract says it cannot start before protected values and lifecycle pass |
 
-## If approved
+## Follow-up
+
+Not done yet; each is its own change:
 
 - `spec/known_host_gaps.json` entries name a C-milestone instead of an R-release.
-- [`multi-host-conformance-policy.md`](../multi-host-conformance-policy.md): a gap needs a
-  target host milestone, not a target release.
-- `host-parity-inventory.md` and `cpp-host-gap-burndown.md` point here for targets and stay
-  as evidence.
 - R32, R43 and R44 planning text stops listing C++ rows.
