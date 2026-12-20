@@ -61,12 +61,13 @@ class _LibraryLoads:
     def turn(self) -> Iterator[None]:
         """Hold the right to load, waiting for another thread's whole load."""
         with self._lock:
-            if self._owner is not None:
+            if self.epoch & 1 and self._owner == threading.get_ident():
                 yield
                 return
             self._owner = threading.get_ident()
-            self.epoch += 1
             try:
+                # An interrupted turn may have left the epoch odd: start a new one.
+                self.epoch += 2 if self.epoch & 1 else 1
                 yield
             finally:
                 self.epoch += 1
@@ -79,7 +80,10 @@ class _LibraryLoads:
             if not epoch & 1 or self._owner == threading.get_ident():
                 return epoch
             with self._lock:
-                pass
+                # Holding the lock, so nobody is loading: an odd epoch was left
+                # by an interrupted turn, and waiting for it would never end.
+                if self.epoch & 1:
+                    self.epoch += 1
 
     def unchanged(self, epoch: int) -> bool:
         """Whether no other thread's load began since `settled` returned `epoch`."""
@@ -926,12 +930,17 @@ class Env:
         """Resolve binding metadata without exposing provisional callable metadata."""
         if _OPEN_TRANSACTIONS:
             return self._get_guarded(name, metadata=True)
-        if self.parent is None:
-            _LIBRARY_LOADS.settled()
-        if name in self.values:
-            return self.binding_metadata.get(name, GeniaMap())
         if self.parent is not None:
+            if name in self.values:
+                return self.binding_metadata.get(name, GeniaMap())
             return self.parent.get_metadata(name)
+        while True:
+            epoch = _LIBRARY_LOADS.settled()
+            if name not in self.values:
+                break
+            metadata = self.binding_metadata.get(name, GeniaMap())
+            if _LIBRARY_LOADS.unchanged(epoch):
+                return metadata
         raise NameError(f"Undefined name: {name}")
 
     def merge_binding_metadata(
@@ -1086,7 +1095,8 @@ class Env:
                 with _BINDING_LOCK:
                     root.loaded_modules[module_name] = module_value
                 return module_value
-            module_env = Env(root, rebind_parent=False)
+            # Never inherit access another thread's trusted library load holds now.
+            module_env = Env(root, rebind_parent=False, internal_access=False)
             module_env._unit_scope = module_env
             module_env.debug_hooks = root.debug_hooks
             module_env.debug_mode = root.debug_mode

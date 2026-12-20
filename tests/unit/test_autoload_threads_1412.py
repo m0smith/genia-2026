@@ -278,6 +278,6 @@ def test_an_interrupt_never_leaves_other_threads_waiting():
             thread.start()
             thread.join(WAIT)
             assert not thread.is_alive(), f"still waiting after line event {target + 1}"
-        assert inside == [1] and after[0] % 2 == 0
+        assert inside == [1] and len(after) == 1
         interrupted += bool(hit)
     assert interrupted >= 5

@@ -411,7 +411,7 @@ Required constraints:
 - loaded exports bind directly into the root environment; no module value is created and no module cache entry is written
 - autoload deduplication uses a separate file-key set, independent of the `loaded_modules` cache
 - autoload cycle detection must raise `RuntimeError("Autoload cycle detected while loading <key>")`
-- a cycle is a file that needs itself while loading on the same thread; another thread that needs the file waits for the whole load and never sees part of it (#1412)
+- a cycle is a file that needs itself while loading on the same thread; another thread that needs the file waits until the load ends and never sees part of a file that is still loading; names a failed load had already defined remain (#1412)
 - autoloads are stdlib-internal infrastructure; they are not accessible through module named access (`mod.name`) and are not part of the user-facing module system
 
 ## 8.3) Assignment invariants
