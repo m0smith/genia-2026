@@ -142,6 +142,66 @@ def test_only_the_recorded_shape_counts_as_nested(context, prefixed):
     assert shown == (f'"{NESTED}: boom"' if prefixed else '"boom"')
 
 
+ODD = "odd = map_put({}, [1], 2)\n"
+
+
+def test_a_map_with_an_unusual_key_is_misuse():
+    """A key that is not text cannot break the shape check."""
+    with pytest.raises(TypeError) as raised:
+        _run(f"{ODD}lifecycle_require(odd)")
+    assert str(raised.value) == MISUSE
+
+
+@pytest.mark.parametrize("items, context", [
+    ("[failed, odd]", "[[1, some(root)], [2, some(not_result)]]"),
+    ("[odd, failed]", "[[1, some(not_result)], [2, some(root)]]"),
+])
+def test_an_unusual_map_never_hides_a_real_failure(items, context):
+    """The failed result is kept whichever side the other item is on."""
+    assert _run(f"{ODD}show(n) = [n.index, some(unwrap_or(unwrap_or(nil, get(\"cause\", n)), get(\"scope\", n)))]\n"
+                f"o = scope((s) -> lifecycle_require({items}))\np = o.primary_failure\n"
+                "[p.reason, nested(p) |> map(show)]") == f'["{NESTED}: exact division by zero", {context}]'
+
+
+def test_an_unusual_map_inside_a_context_is_not_a_nested_entry():
+    """A peer's own `nested` field is only copied."""
+    assert _run(f"{ODD}p = {{name: quote(p), enter: (s) -> err(\"boom\", {{nested: [odd]}}), exit: (s, r) -> some(nil)}}\n"
+                "o = scope((s) -> inner(s, [p], (t) -> 1))\nreason(o.primary_failure)") == f'"{NESTED}: boom"'
+
+
+@pytest.mark.parametrize("call", ["apply_raw(lifecycle_require, [none(\"x\")])", "map(lifecycle_require, [none(\"x\")])"])
+def test_higher_order_calls_refuse_none(call):
+    """The helper receives `none` when it is called indirectly."""
+    with pytest.raises(TypeError) as raised:
+        _run(call)
+    assert str(raised.value) == MISUSE
+
+
+class _Hostile(Exception):
+    """A host exception whose attributes and text cannot be read."""
+
+    def __getattr__(self, name):
+        """Fail for any missing attribute."""
+        raise RuntimeError(name)
+
+    def __str__(self):
+        """Fail as text too."""
+        raise RuntimeError("no text")
+
+
+def test_a_hostile_exception_cannot_stop_the_unwind():
+    """Recording reads attributes safely, so the peer still exits."""
+    env = make_global_env([])
+
+    def hostile():
+        """Raise it."""
+        raise _Hostile()
+
+    env.set_host("hostile", hostile, visibility="entry-only")
+    assert format_debug(run_source(PRELUDE + "o = scope((s) -> hostile())\n[reason(o.primary_failure), ref_get(log)]",
+                                   env)) == '["lifecycle-failure", [error]]'
+
+
 def test_protected_values_stay_protected():
     """A protected reason appears only as its marker, in the text and in the context."""
     shown = _run("o = scope((s) -> inner(s, [fails(CARRIER)], (t) -> 1))\no", secret=True)
