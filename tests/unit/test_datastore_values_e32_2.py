@@ -48,7 +48,7 @@ def test_an_undeclared_kind_is_unrepresentable(source, kind):
 
 
 @pytest.mark.parametrize("source, kind", [
-    ("(x) -> x", "function"), ("print", "function"), ('pair(1, 2)', "pair"), ('represent("json", 1)', "represented"),
+    ("(x) -> x", "function"), ("print", "function"), ('cons(1, 2)', "pair"), ('represent("json", 1)', "represented"),
     ('none("missing")', "none"), ("some(1)", "some"), ('err("bad", {})', "err"), ("quote(a)", "symbol"),
     ("ref(1)", "ref"), ("cell(1)", "cell"), ("spawn((m) -> m)", "process"), ("lines([])", "flow"),
     ('sheet([["a", [1]]])', "sheet"), ("delay(1)", "promise"),
@@ -74,6 +74,8 @@ def test_a_key_that_is_not_text_fails_where_only_text_keys_are_admitted():
 def test_the_first_failure_in_order_is_reported():
     """Traversal is depth-first in list and map order (R17)."""
     assert _check("[[1, quote(x)], (x) -> x]") == _unrepresentable("[{item: 1}, {item: 2}]", "symbol")
+    values = admissions(integer="unbounded", map=True, map_keys="string", string=True)
+    assert _check('map_put({a: quote(x)}, 2, 1)', values) == _unrepresentable("[{entry: 1}]", "symbol")
 
 
 @pytest.mark.parametrize("bound, source, expected", [
@@ -89,7 +91,7 @@ def test_integer_ranges_are_checked_exactly(bound, source, expected):
 
 @pytest.mark.parametrize("source, expected", [
     ("12.345", None), ("0.0001", None), ("1234.5", None),
-    ("123.456", _unrepresentable("[]", "decimal")), ("1e10", None), ("12345e10", _unrepresentable("[]", "decimal")),
+    ("123.456", _unrepresentable("[]", "decimal")), ("1e10", None), ("12345e10", None), ("1.23456e10", _unrepresentable("[]", "decimal")),
 ])
 def test_decimal_digits_count_significant_digits(source, expected):
     """`digits` bounds the canonical coefficient's digits; no rounding (V1)."""
@@ -111,8 +113,8 @@ def test_only_nil_none_is_storable():
 def test_a_protected_value_raises_before_any_kind_check():
     """Security comes first even beside a never-storable kind (V3 step 1)."""
     env = make_global_env([])
-    value = run_source('p = config_protected(config_provider([{kind: quote(values), values: {k: "sentinel-77"}}]))\n'
-                       '[(x) -> x, pair(1, unwrap_or(nil, config_get(p, "k")))]', env)
+    value = run_source('p = config_provider([{kind: quote(values), values: {k: "sentinel-77"}}]) |> unwrap_or(none)\n'
+                       '[(x) -> x, cons(1, secret_get(p, "k", quote(use)))]', env)
     with pytest.raises(TypeError) as raised:
         check_storable(value, ALL, "submit")
     assert str(raised.value) == "protected-value: datastore.submit"
@@ -122,8 +124,8 @@ def test_a_protected_value_raises_before_any_kind_check():
 def test_a_protected_value_inside_a_closure_fails_only_the_kind_check():
     """A detector cannot see into a closure, so the closure kind fails and nothing renders."""
     env = make_global_env([])
-    value = run_source('p = config_protected(config_provider([{kind: quote(values), values: {k: "sentinel-78"}}]))\n'
-                       's = unwrap_or(nil, config_get(p, "k"))\n[() -> s]', env)
+    value = run_source('p = config_provider([{kind: quote(values), values: {k: "sentinel-78"}}]) |> unwrap_or(none)\n'
+                       's = secret_get(p, "k", quote(use))\n[() -> s]', env)
     result = format_debug(check_storable(value, ALL, "submit"))
     assert result == _unrepresentable("[{item: 1}]", "function") and "sentinel-78" not in result
 
