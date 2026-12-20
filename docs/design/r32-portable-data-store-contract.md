@@ -1,6 +1,6 @@
 # R32 Portable Data Store Contract — E32-0 v3.8 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), and amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), and amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -218,7 +218,17 @@ R35 *may* adopt these rules when its contract is written; R32 does not depend on
 
 Why this order: a protected value inside a container the detectors traverse, including a Pair or a Represented wrapper, always reaches step 1 and raises. A protected value hidden where no detector looks (inside a closure or an opaque value) is still never sent: step 2 rejects the enclosing kind, and the `err` context names only `path` and `kind`, never the value. Either way, no protected value reaches a provider.
 
-`path` locates the value structurally. The value is never rendered.
+`path` locates the value structurally. The value is never rendered. Details (v3.9):
+- **m-1, path.** A List of steps from the outer value, each counted from 1: `{item: n}` for a List element, `{entry: n}` for a Map value, and `{key: n}` for a Map key, in R17 order. `[]` is the value itself. Map keys never appear, because they are program data (S3).
+- **m-2, kind.** A symbol naming the failing value's kind:
+  - admittable kinds: `nil`, `string`, `boolean`, `bytes`, `integer`, `decimal`, `rational`, `float64`, `list`, `map`;
+  - never storable: `none`, `some`, `err`, `symbol`, `pair`, `represented`, `function`, `promise`, `ref`, `cell`, `process`, `flow`, `seq`, `sheet`, and `opaque` for anything else.
+
+  A range or precision failure reports the value's own kind.
+- **m-3, Decimal `digits`.** The number of digits in the canonical coefficient, so `12345e10` has 5. R32 does not bound the exponent.
+- **m-4, non-finite Float64.** An infinity is unrepresentable, with kind `float64`, even when `float64` is admitted.
+- **m-5, `map_keys: string`.** Every key must be a string, whatever `values.string` says. With `map_keys: any`, each key is checked like any other value.
+- **m-6, order.** The first failure is reported, depth-first in List and Map order, with a key before its value. Within the security check, a declassification authority is reported before a protected value, as at the output sinks.
 
 **V4, reads map totally.** A stored value with no exact Genia equivalent yields an `err` item (§6), never a lossy value.
 
@@ -764,3 +774,12 @@ Amendment by maintainer approval on 2026-12-20, following the F5 decision on [#1
 | Point | Change |
 |---|---|
 | A failed nested scope inside a transaction | §9 T4 states that it commits unless work calls `lifecycle_require`, and that a pipeline can skip that call. No rule changed |
+
+## Change table: v3.8 to v3.9
+
+Amendment by maintainer approval on 2026-12-20, for E32-2 (#1393).
+
+| Point | Change |
+|---|---|
+| `datastore-value-unrepresentable` context undefined | §5 defines `path` (m-1) and the `kind` names (m-2), so shared specs can assert the exact context |
+| Admission details | §5 defines Decimal `digits` (m-3), non-finite Float64 (m-4), `map_keys: string` (m-5) and the order of failures (m-6) |
