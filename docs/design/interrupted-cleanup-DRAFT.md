@@ -2,8 +2,8 @@
 
 Status: **DRAFT — DECISIONS I1 TO I10 APPROVED — NOT IMPLEMENTED**. An
 independent review of Draft 1 returned FAIL on gaps. Its review of Draft 2 returned PASS for
-this document with two points to settle, answered here in Draft 3. The maintainer
-approved I1 to I9 on 2026-12-19 and I10 on 2026-12-20. This answers F4 of the
+this document with two points to settle, and Draft 3 passed. The maintainer approved I1 to
+I9 on 2026-12-19 and I10 on 2026-12-20. I11, from the third review, awaits confirmation. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
@@ -87,12 +87,13 @@ Error: interrupted
 ```
 
 - **The first line is the request:** `interrupted` or `terminated`. With nothing recorded, it
-  is the only line.
+  is the only line. The request's own entry in a scope is not printed again below it.
 - **Then one line per failure** recorded in the scopes the request ended, in the order they
   happened: two spaces, the phase, the peer if there is one, a colon and the reason.
 - **A nested failure (F5)** prints its own line, then one line for each failure inside it,
-  indented two more spaces. Its own line shows only `nested failure`, because its reason
-  repeats the first inner one. An item that was not a result prints as
+  indented two more spaces. Its own line shows only `nested failure` if its reason is exactly
+  the one F5 would build from those entries, since that repeats the first inner one. Any
+  other reason is printed in full, so a peer's own text is never hidden. An item that was not a result prints as
   `item <index>: not a lifecycle result`.
 
 ```text
@@ -101,6 +102,9 @@ Error: terminated
     work: exact division by zero
     exit db: late
 ```
+
+- **Newlines and control characters in a reason are escaped,** so a reason cannot imitate
+  another failure line.
 
 The layout can change when structured diagnostics (#1274) arrive.
 
@@ -133,7 +137,7 @@ error already prints its message there, so this adds no new kind of exposure, bu
 - **An interactive session** stops the current entry, cleans up, and returns to the prompt.
   A second request during cleanup abandons that cleanup. Each entry starts afresh, so an
   interrupt of one entry never counts as the first request for the next. A termination
-  request ends the session.
+  request always ends the session, after cleanup, even inside the one-second window (I11).
 - **Scopes running on background workers** are not covered: whether they clean up is left
   open, and must be documented by each host.
 - There is no new syntax, value or function. Programs cannot raise or detect a stop request.
@@ -163,6 +167,12 @@ Found by the second review and confirmed by the maintainer on 2026-12-20:
 |---|---|---|
 | **I10** | If the second request is a different kind, which one decides how the program ends? | **The second,** because it is the one that ends the program. `SIGINT`, then `SIGTERM` five seconds later, ends as 143. A request inside the one-second window is treated as part of the first, and the first decides |
 
+Found by the third review, for the maintainer to confirm:
+
+| ID | Question | Recommendation |
+|---|---|---|
+| **I11** | In an interactive session, what if a termination request follows an interrupt within one second? | **The session ends,** after cleanup. Otherwise I7 would treat both as one interrupt, and the session would return to its prompt |
+
 **Why I7:** one stop can deliver two signals. A wrapper may pass on a Ctrl-C the program also
 received directly, and some service managers send `SIGHUP` straight after `SIGTERM`. Without a
 short gap, cleanup would be skipped although nobody asked twice.
@@ -187,7 +197,8 @@ Host guidance rather than portable language behavior.
   A shell then reports 130 for `SIGINT`, 143 for `SIGTERM` and 129 for `SIGHUP`, and a
   script that ran the program can stop too.
 - **Output is flushed first,** or text still in a buffer would be lost.
-- **A second request** (I7) ends the process immediately, without cleanup.
+- **A second request** (I7) ends the process immediately, without cleanup. A repeat inside the
+  one-second window must do nothing: it must not break off an `exit`.
 - **As the first process in a container,** a program is not ended by the default action of a
   signal from inside the container. The host must then use I8, for the first request after
   cleanup and for the second one.
@@ -204,7 +215,8 @@ handler raises. The D4 draft recommends the first. A mix is possible: raise duri
 callback, hold between callbacks. The choice should follow a small experiment.
 
 The Python MCP host already handles `SIGTERM` and `SIGHUP` itself and exits with 128 plus the
-signal number, to clean up its worker. This proposal leaves that as it is.
+signal number, to clean up its worker. This proposal leaves that as it is, as an
+exception to I6. Scopes in the host process itself are not cleaned up there.
 
 **C++** does not handle these signals today, so each ends the process without cleanup. It
 would document that under section 4 until it does.

@@ -5,7 +5,7 @@ the direction (an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
 [failure diagnostics contract](failure-diagnostics-contract.md), and the decisions in
 section 6 as recommended on 2026-12-19. An independent review of Draft 1 returned FAIL on
 wording and gaps. The review of Draft 2 returned FAIL on one false claim, that `err` skips a
-lifecycle call; this Draft 3 corrects it and awaits review. The maintainer confirmed the
+lifecycle call; Draft 3 corrected it and passed review. The maintainer confirmed the
 rules added since, N5 to N7, on 2026-12-19.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). Needed before
@@ -134,9 +134,18 @@ lifecycle_child(s, none("no-config"), risky)      # none("no-config")
 
 The documentation must recommend the direct call and show this case.
 
-**`err(...)` does not have this problem.** As the handle, the peers or a repeat source, it is
-misuse and the outer scope fails. As the work, it gives a failed child result, which the
-helper reports. Only an `err` piped straight into the helper skips it.
+**`err(...)` as an argument does not have this problem.** As the handle, the peers or a
+repeat source, it is misuse and the outer scope fails. (`lifecycle_repeat` checks its peers
+only when there is an element, so an empty source still returns an empty List.) As the work,
+it gives a failed child result, which the helper reports.
+
+**In a pipeline, `err` skips the helper just as `none` does,** whichever earlier stage it
+comes from:
+
+```genia
+load() |> run(s) |> lifecycle_require      # load() returns err: the outer scope is ok
+lifecycle_require(load() |> run(s))        # misuse: the outer scope fails
+```
 
 `some(result) |> lifecycle_require` follows the ordinary lifting rule: the value is wrapped
 in `some` again unless it is already a `some`, `none`, `err` or Flow.
