@@ -1,9 +1,9 @@
 # Stop requests during lifecycle scopes (F4): proposal
 
-Status: **DRAFT — DECISIONS I1 TO I10 APPROVED — NOT IMPLEMENTED**. An
+Status: **DRAFT — DECISIONS I1 TO I11 APPROVED — NOT IMPLEMENTED**. An
 independent review of Draft 1 returned FAIL on gaps. Its review of Draft 2 returned PASS for
 this document with two points to settle, and Draft 3 passed. The maintainer approved I1 to
-I9 on 2026-12-19 and I10 on 2026-12-20. I11, from the third review, awaits confirmation. This answers F4 of the
+I9 on 2026-12-19, and I10 and I11 on 2026-12-20. This answers F4 of the
 [failure diagnostics contract](failure-diagnostics-contract.md).
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399). It takes a first step
@@ -167,9 +167,9 @@ Found by the second review and confirmed by the maintainer on 2026-12-20:
 |---|---|---|
 | **I10** | If the second request is a different kind, which one decides how the program ends? | **The second,** because it is the one that ends the program. `SIGINT`, then `SIGTERM` five seconds later, ends as 143. A request inside the one-second window is treated as part of the first, and the first decides |
 
-Found by the third review, for the maintainer to confirm:
+Found by the third review and confirmed by the maintainer on 2026-12-20:
 
-| ID | Question | Recommendation |
+| ID | Question | Decision |
 |---|---|---|
 | **I11** | In an interactive session, what if a termination request follows an interrupt within one second? | **The session ends,** after cleanup. Otherwise I7 would treat both as one interrupt, and the session would return to its prompt |
 
