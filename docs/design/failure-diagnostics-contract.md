@@ -31,7 +31,7 @@ record several failures in one result and lose them in only a few places.
 | **F2** | Do diagnostics need a new Flow? | **Approved: no.** The result holds the record. Existing Lists and Flows are enough to stream it (section 5). |
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
 | **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
-| **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, to be proposed separately and added before DataStore transactions (section 7). Nothing is propagated automatically. |
+| **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, `lifecycle_require` ([rules](nested-failure-helper-DRAFT.md)), implemented on the Python reference. Nothing is propagated automatically. |
 | **F6** | What is the `reason` of a raised failure? | **Approved:** the raise's message as it reaches the scope's callback (section 6). Unless a pipeline stage outside the scope adds text, that is what the uncaught raise prints, without `Error: `. This is today's behavior on the reference, and it replaces a different rule in R14 (section 6). |
 
 F1 differs from the recommendation first posted on #1399, where misuse still
@@ -142,8 +142,8 @@ normally. With an outer peer `tx` whose `exit` records its summary:
 An outer peer that commits on `ok` and rolls back on `error` therefore rolls back
 today and would commit under F1. This is already the rule for a proper `err`, and
 R32 T4 says a transaction commits when work returns normally. F1 extends it to
-malformed outcomes. Until the F5 helper exists, work must check the nested `status` and
-raise if the outer scope should fail.
+malformed outcomes. To fail the outer scope, work calls the F5 helper,
+`lifecycle_require`.
 
 ## 5. F2: where a Flow fits
 
@@ -217,6 +217,11 @@ would record only a fixed default for `1 / 0`, which loses the diagnostic. Under
 zero`, but an unmatched call also records its unprotected arguments. F6 chooses the
 diagnostic. Section 8 states the risk, and protected values stay protected.
 
+### The one exception to F6
+
+The failure raised by `lifecycle_require` is recorded with the inner failures in its
+context (decision N2). Every other raise has an empty context.
+
 ### F3: recording a failure cannot lose it
 
 The host obtains the reason once. If that fails, or the text is empty, the reason
@@ -230,9 +235,8 @@ newlines. Recording one failure never replaces another, and never stops the unwi
   inspected, so detecting this automatically would give one map shape a special
   meaning and would fail programs that handle the inner failure on purpose.
   F5 approves an explicit helper that returns a completed scope's value, and
-  otherwise raises so that the enclosing scope fails. How it keeps the inner
-  failures, and its name, need their own proposal. It should land before DataStore
-  transactions (E32-7).
+  otherwise raises so that the enclosing scope fails. This is now
+  [`lifecycle_require`](nested-failure-helper-DRAFT.md).
 - **Richer failures.** Stable codes, source locations and causes belong to
   #1274. This draft keeps `failure_value` unchanged so that work can extend it
   once.

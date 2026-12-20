@@ -1,6 +1,6 @@
 # Passing a nested scope's failure outward (F5): proposal
 
-Status: **DRAFT — DECISIONS N1 TO N7 APPROVED — NOT IMPLEMENTED**. The maintainer approved
+Status: **DRAFT — DECISIONS N1 TO N7 APPROVED — IMPLEMENTED ON THE PYTHON REFERENCE**. The maintainer approved
 the direction (an explicit helper, nothing automatic) on 2026-12-18 as F5 of the
 [failure diagnostics contract](failure-diagnostics-contract.md), and the decisions in
 section 6 as recommended on 2026-12-19. An independent review of Draft 1 returned FAIL on
@@ -132,6 +132,9 @@ lifecycle_child(s, none("no-config"), risky)      # none("no-config")
 - **A pipeline does not.** In `lifecycle_child(...) |> lifecycle_require`, the pipeline stops
   at the `none`. The helper never runs, the outer scope succeeds, and a transaction commits.
 
+The same happens inside a program's own function: if `none` is passed to a function that
+wraps both calls, that function does not run either.
+
 The documentation must recommend the direct call and show this case.
 
 **`err(...)` as an argument does not have this problem.** As the handle, the peers or a
@@ -194,9 +197,9 @@ Run on the Python reference at `943e61b5`:
   work. Piped onward, the outer scope was `ok` and `tx` saw `ok`.
 - The prototype did not cover N6 or N7.
 
-No shared cases exist yet. Failing tests should come first and cover each row and bullet
-in sections 2 to 4, with a protected value in an inner failure. C++ answers unsupported
-until it supports child scopes.
+The implementation is covered by six shared cases, `spec/eval/r14-require-*.yaml`, and
+`tests/unit/test_r14_lifecycle_require_1399.py`, including a protected value in an inner
+failure. C++ answers unsupported until it supports child scopes.
 
 ## 8. Documents to update
 

@@ -3270,6 +3270,8 @@ LANGUAGE CONTRACT (Experimental; portable behavior, implemented on the Python re
     `some("nil")` or `err(...)`.
   - `work(scope_handle)` runs only if every peer entered. Its return value is carried verbatim in `result`, never
     inspected for `some`/`none`/`err`; `work` fails only by raising; a raise's message becomes `reason`.
+  - `lifecycle_require(result_or_list)` returns ok values or raises, recording inner failures in `context.nested`.
+    Pipelines skip it on `none`/`err`.
   - Every scope returns exactly one closed `LifecycleResult` (`status`, `state`, `scope`, `phase`, `peer`, `result`,
     `primary_failure`, `cleanup_failures`). Exactly one failure is primary: the first entry, work, or exit failure; later
     exit failures are appended to `cleanup_failures` in exit-call order, and every entered peer's `exit` still runs.
@@ -3285,8 +3287,7 @@ LANGUAGE CONTRACT (Experimental; portable behavior, implemented on the Python re
   a Flow of them; any other source raises the Seq-compatibility `TypeError`. Each element gets a fresh scope
   (`scope: quote(element)`, no parent) whose reserved context `quote(element)` and `quote(index)` (1-based pull order) is
   readable through `lifecycle_context` before any peer's `enter`. Peers named `element` or `index` are misuse. Early Flow
-  termination never leaves an element scope partially entered; cleanup is the existing Flow finalization rule. There is no
-  AWK syntax and no cross-element leakage; `none(...)`/`err(...)` from `element_work` is ordinary `result` data.
+  termination never leaves an element scope partially entered; `none(...)`/`err(...)` from `element_work` is ordinary data.
 - **Configuration binding.** `lifecycle_config(provider)` accepts an already-constructed R10/R13 provider (the unwrapped
   result of `config_provider`/`config_standard`; a plain map, `some(provider)`, `none`, or `err` raises `TypeError`) and
   returns one peer named `quote(config)`. `enter` captures the exact provider reference (no lookup, acquisition, or refresh)
