@@ -1,0 +1,13 @@
+name: flow-keep-some-err-handled-by-map
+category: flow
+description: "A program that handles a failure itself maps every Option item to data with pattern clauses (R32 contract R6)"
+requires: [flow_phase_1]
+input:
+  source: |
+    f(x) = "b" -> err("boom", {n: 1}) | x -> some(x)
+    g(o) = some(v) -> v | err(r, c) -> [r, c]
+    lines(["a", "b", "c"]) |> map(f) |> map(g) |> collect
+expected:
+  stdout: "[\"a\", [\"boom\", {n: 1}], \"c\"]\n"
+  stderr: ""
+  exit_code: 0
