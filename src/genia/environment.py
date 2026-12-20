@@ -1026,8 +1026,8 @@ class Env:
             if key in root.loading_files:
                 raise RuntimeError(f"Autoload cycle detected while loading {key}")
 
-            root.loading_files.add(key)
             try:
+                root.loading_files.add(key)
                 runtime.run_source(
                     source,
                     root,
@@ -1039,7 +1039,7 @@ class Env:
                 root.loaded_files.add(key)
                 return True
             finally:
-                root.loading_files.remove(key)
+                root.loading_files.discard(key)
 
     def resolve_module_source(self, module_name: str, requester_filename: str | None = None) -> tuple[str, str, bool]:
         runtime = _interpreter_runtime()
