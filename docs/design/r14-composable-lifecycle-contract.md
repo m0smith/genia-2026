@@ -67,7 +67,7 @@ authoritative.
 ## Public surface
 
 The complete new R14 public surface is six ordinary functions plus one
-closed result shape:
+closed result shape (`lifecycle_require` was added later, see "Nested failures"):
 
 ```text
 lifecycle_scope(peers, work) -> LifecycleResult
@@ -220,6 +220,13 @@ raise's message when it reaches the scope's callback, and its `context` is an
 empty map, even if the host exception carries its own. If the message is empty or
 cannot be read, the reason is `"lifecycle-failure"`. A raise from `exit` is
 otherwise treated like an `err` from that `exit`.
+
+**Nested failures** (amendment, approved 2026-12-19, #1399).
+`lifecycle_require(result)` returns a successful `LifecycleResult`'s value, and
+otherwise raises so that the enclosing scope fails. That raise, and no other, is
+recorded with a context: `{nested: [...]}`, holding every inner failure. The rules
+are in [nested-failure-helper-DRAFT.md](nested-failure-helper-DRAFT.md). It is a
+seventh public function.
 
 **Malformed outcomes** (amendment, accepted 2026-12-19, #1399; replaces the #1396
 amendment, under which the scope raised). A peer's `enter` or `exit` outcome is

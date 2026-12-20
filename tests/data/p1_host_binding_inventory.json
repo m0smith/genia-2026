@@ -200,6 +200,7 @@
     "lifecycle_config": "runtime-public",
     "lifecycle_context": "runtime-public",
     "lifecycle_repeat": "runtime-public",
+    "lifecycle_require": "runtime-public",
     "lifecycle_scope": "runtime-public",
     "log": "runtime-public",
     "map2": "runtime-public",

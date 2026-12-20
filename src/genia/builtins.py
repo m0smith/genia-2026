@@ -62,6 +62,7 @@ if __package__ in (None, ""):
     )
     from genia.lifecycle_runtime import (
         lookup_lifecycle_context,
+        require_lifecycle_result,
         run_lifecycle_child,
         run_lifecycle_element,
         run_lifecycle_scope,
@@ -197,6 +198,7 @@ else:
     )
     from .lifecycle_runtime import (
         lookup_lifecycle_context,
+        require_lifecycle_result,
         run_lifecycle_child,
         run_lifecycle_element,
         run_lifecycle_scope,
@@ -765,6 +767,15 @@ def make_global_env(
         """Look up lifecycle context by name from a live scope handle."""
 
         return lookup_lifecycle_context(scope_handle, name)
+
+    def lifecycle_require_fn(result: Any) -> Any:
+        """Return a completed scope's value, or fail the enclosing scope."""
+
+        return require_lifecycle_result(result)
+
+    # A direct call must refuse `none` instead of returning it, or a skipped
+    # inner scope would look like success.
+    lifecycle_require_fn.__genia_handles_none__ = True  # type: ignore[attr-defined]
 
     def lifecycle_config_fn(provider: Any) -> Any:
         """Build a lifecycle peer that exposes a configuration provider."""
@@ -6029,6 +6040,10 @@ def make_global_env(
     env.set_host("lifecycle_child", _host_function_group("lifecycle_child", 3, lifecycle_child_fn), visibility="runtime-public")
     env.set_host(
         "lifecycle_context", _host_function_group("lifecycle_context", 2, lifecycle_context_fn),
+        visibility="runtime-public",
+    )
+    env.set_host(
+        "lifecycle_require", _host_function_group("lifecycle_require", 1, lifecycle_require_fn),
         visibility="runtime-public",
     )
     env.set_host(
