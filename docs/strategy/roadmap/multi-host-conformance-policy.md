@@ -61,14 +61,14 @@ Pinned conformance is the release/certification claim. Current-main compatibilit
 
 ## Mandatory supported-host parity (issue #1341)
 
-Every supported host (currently the Python reference host and `m0smith/genia-cpp`) must have a delivery plan for every portable roadmap feature. A capability set that differs between hosts is a **scheduled temporary gap**, never a permanent default. Synchronization still means identical observable behavior for every capability a host claims.
+Every supported host (currently the Python reference host and `m0smith/genia-cpp`) must have a delivery plan for every portable roadmap feature. A capability set that differs between hosts is a **tracked temporary gap**, never a permanent default. Synchronization still means identical observable behavior for every capability a host claims.
 
-- **Temporary gap:** allowed only with an owner, a tracking issue, a target release, evidence (pinned and current-main conformance), and a removal condition. Delivery may land in a later release than the first host.
+- **Temporary gap:** allowed only with an owner, a tracking issue, a target host milestone (or an approved place in the host roadmap's "Later" list, under its decision H4), evidence (pinned and current-main conformance), and a removal condition. Language releases and host releases are separate (maintainer decision, 2026-12-20, #1387): neither waits for the other unless a contract or acceptance record says so. C++ milestones are in [`hosts/cpp.md`](hosts/cpp.md).
 - **Permanent host-specific feature:** requires explicit maintainer authorization with documented scope and reason. Historical "Python-host-only" labels are not grandfathered.
 - **Host implementation freedom** (internal representation, build, REPL prompt/history, interop allowlist contents, CI mechanics) is not a feature exemption.
 - Pinned conformance, truthful `unsupported` accounting, and `GENIA_STATE.md` authority are unchanged; `unsupported` is never `pass`.
 
-The canonical inventory, release assignments, open scheduling decisions and exception register live in [`host-parity-inventory.md`](host-parity-inventory.md). A new portable feature's pre-flight must name each supported host's delivery release or cite an authorized exception.
+The canonical inventory, release assignments, open scheduling decisions and exception register live in [`host-parity-inventory.md`](host-parity-inventory.md). A new portable feature's pre-flight must name each supported host's delivery milestone or "Later" entry, or cite an authorized exception.
 
 The conformance report should make at least these states explicit:
 
