@@ -197,7 +197,7 @@ Run on the Python reference at `943e61b5`:
   work. Piped onward, the outer scope was `ok` and `tx` saw `ok`.
 - The prototype did not cover N6 or N7.
 
-The implementation is covered by six shared cases, `spec/eval/r14-require-*.yaml`, and
+The implementation is covered by seven shared cases, `spec/eval/r14-require-*.yaml`, and
 `tests/unit/test_r14_lifecycle_require_1399.py`, including a protected value in an inner
 failure. C++ answers unsupported until it supports child scopes.
 
