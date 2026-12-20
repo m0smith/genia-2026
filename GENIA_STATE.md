@@ -1877,9 +1877,9 @@ Flow semantics:
   - this helper is local dead-letter routing only; it does not change global `|>` semantics or create a second live output flow
 - `keep_some` semantics:
   - `keep_some(flow)` expects upstream Option items
-  - `keep_some(stage, flow)` applies an Option-returning stage per item
-  - `some(v)` is unwrapped to `v` inside this helper
-  - `none(...)` is dropped inside this helper
+  - `keep_some(stage, flow)` is `keep_some(map(stage, flow))`
+  - `some(v)` is unwrapped and `none(...)` dropped
+  - any other item, including `err(...)`, raises, so a failed Flow never looks complete
 - explicit CLI pipe mode is implemented:
   - `genia -p "<stage_expr>"` / `genia --pipe "<stage_expr>"`
   - runs `<stage_expr>` over `stdin |> lines`, then consumes the final Flow automatically
