@@ -3016,12 +3016,18 @@ def make_global_env(
 
         return GeniaFlow(iterator, label="rules", close_on_early_termination=upstream.close_on_early_termination)
 
-    def keep_some_else_fn(stage_value: Any, dead_value: Any, source: Any) -> GeniaFlow:
+    def keep_some_else_fn(stage_value: Any, dead_value: Any, source: Any, name: str = "keep_some_else") -> GeniaFlow:
+        """Keep stage results that are `some`, sending `none` items to `dead_value`.
+
+        `name` is the public function reported when a stage returns anything
+        else: `keep_some(stage, flow)` passes its own name.
+        """
         stage = _ensure_callable(stage_value, "keep_some_else")
         dead_handler = _ensure_callable(dead_value, "keep_some_else")
         upstream = _ensure_flow(source, "keep_some_else")
 
         def iterator() -> Iterable[Any]:
+            """Yield each `some` value, routing `none` items and raising on anything else."""
             items = upstream.consume()
             try:
                 for item in items:
@@ -3033,7 +3039,7 @@ def make_global_env(
                         _invoke_from_builtin(dead_handler, [item])
                         continue
                     raise TypeError(
-                        "keep_some_else expected stage(item) to return some(...) or none(...), "
+                        f"{name} expected stage(item) to return some(...) or none(...), "
                         f"received {_runtime_type_name(result)}"
                     )
             finally:
