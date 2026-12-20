@@ -281,3 +281,62 @@ def test_an_interrupt_never_leaves_other_threads_waiting():
         assert inside == [1] and len(after) == 1
         interrupted += bool(hit)
     assert interrupted >= 5
+
+
+def test_a_stale_owner_never_hides_a_new_load():
+    """A reader holding an abandoned odd epoch rereads once a real load starts."""
+    loads = _LibraryLoads()
+    loads._owner, loads.epoch = threading.get_ident(), 3
+    epoch = loads.settled()
+    started, release = threading.Event(), threading.Event()
+
+    def load():
+        """Hold a real load open."""
+        with loads.turn():
+            started.set()
+            release.wait(WAIT)
+
+    worker = threading.Thread(target=load, daemon=True)
+    worker.start()
+    assert started.wait(WAIT)
+    changed = not loads.unchanged(epoch)
+    release.set()
+    worker.join(WAIT)
+    assert changed and loads.settled() % 2 == 0
+
+
+def test_a_metacircular_scope_never_inherits_trusted_access():
+    """`empty_env` made while the root is trusted still refuses internal names."""
+    env = make_global_env([])
+    root = env.root()
+    name = next(name for name in root.internal_values if name not in root.values)
+    empty_env = run_source("empty_env", env)
+    root.internal_access = True
+    try:
+        scope = empty_env()
+    finally:
+        root.internal_access = False
+    with pytest.raises(NameError):
+        scope.lookup(name)
+
+
+def test_an_interrupt_before_the_load_starts_is_not_a_cycle(tmp_path, monkeypatch):
+    """An interrupt just after reserving the file does not leave it reserved."""
+    env = _env(tmp_path, {"lib": (["lib"], "lib(x) = x + 1")})
+    root = env.root()
+    real = root.loading_files
+
+    class Interrupting(set):
+        """Raise once, right after the file is reserved."""
+
+        def add(self, key):
+            """Reserve, then interrupt the first time."""
+            set.add(self, key)
+            if not hasattr(self, "done"):
+                self.done = True
+                raise KeyboardInterrupt
+
+    monkeypatch.setattr(root, "loading_files", Interrupting(real))
+    with pytest.raises(KeyboardInterrupt):
+        root.try_autoload("lib", 1)
+    assert Runner(env, "lib(1)").result() == "2"
