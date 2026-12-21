@@ -41,6 +41,7 @@ These pages are illustrations, not the authority on implemented behavior.
 - [R29 — Sheet Record Pipelines](R29.md) — implementation merged; Experimental on the Python reference host
 - [R30 — Sheet Shaped Computation](R30.md) — implementation merged; release acceptance pending
 - [R31 — Relational Sheet Operations](R31.md) — Python operations available, parity and acceptance pending
+- [R32 — Portable Data Stores](R32.md) — all slices implemented on the Python reference; acceptance pending
 
 ## Process
 
