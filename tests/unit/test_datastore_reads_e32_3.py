@@ -297,3 +297,45 @@ def test_finalize_closes_once_under_concurrent_calls():
         for thread in threads:
             thread.join()
     assert len(closes) == 200
+
+
+def test_a_close_failure_on_early_stop_surfaces():
+    """`take` is not a primary error, so a finalization failure surfaces (R3)."""
+    from genia import datastore
+
+    class Cursor:
+        """One page of two items, and a close that fails."""
+
+        def next_page(self):
+            """Two items."""
+            return [1, 2]
+
+        def close(self):
+            """Fail to close."""
+            raise RuntimeError("close failed")
+
+    handle = datastore._Handle("t", datastore.Binding("t", (), None, None, read=lambda s, r: Cursor()), object())
+    items = datastore._Read(handle, None).items()
+    next(items)
+    with pytest.raises(RuntimeError, match="close failed"):
+        items.close()
+
+
+def test_the_end_of_a_read_after_expiry_raises():
+    """Exhaustion found after exit still raises (R4)."""
+    from genia import datastore
+
+    class Cursor:
+        """No rows; the handle expires while the provider answers."""
+
+        def next_page(self):
+            """Expire, then report the end."""
+            handle.live = False
+            return None
+
+        def close(self):
+            """Nothing to release."""
+
+    handle = datastore._Handle("t", datastore.Binding("t", (), None, None, read=lambda s, r: Cursor()), object())
+    with pytest.raises(TypeError, match="datastore-expired"):
+        list(datastore._Read(handle, None).items())
