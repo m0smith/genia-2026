@@ -38,10 +38,14 @@ There is no generic `quote(sql)` dialect: a JDBC adapter for PostgreSQL offers
 `quote(postgres_sql)`, not a JDBC-wide dialect, because two providers never share a dialect
 symbol (Q0).
 
-On Python, a binding is a `genia.datastore.Binding`; its docstring lists the callbacks
-(`read`, `get`, `read_sheet`, `change_data`, `check_change`, `apply_change`, `begin`,
-`commit`, `rollback`, `release`). `sqlite_binding(path, sheet_row_limit=None)` builds the
-SQLite one, with the path chosen by the embedding host.
+On Python, a binding is a `genia.datastore.Binding(provider, keys, acquire, release, ...)`.
+Its docstring describes the callbacks: `acquire(credentials)` opens the session and
+`release(session)` closes it; `read`, `get` and `read_sheet` serve reads; `change_data`,
+`check_change` and `apply_change` serve writes; `begin`, `commit` and `rollback` serve
+transactions; and the optional `retired(session)` is a local flag, never a provider call,
+that marks a session the adapter has given up on, so the DataStore stops being live (q-2).
+`sqlite_binding(path, *, sheet_row_limit=None)` builds the SQLite one, with the path chosen
+by the embedding host.
 
 ## 3. Acquisition (A2)
 
@@ -54,9 +58,11 @@ The host, not the adapter, runs the R10 steps; the adapter supplies the last one
 Adapter obligations:
 - Use the declassified values only to open the connection. Don't log them, put them in
   error contexts or keep them after connecting (S2, S3).
-- Make one attempt; no retry loop (W3 applies the same principle to writes).
-- Map a refused login to `datastore-authorization` and an unreachable endpoint to
-  `datastore-unavailable`, with no driver text (§13, S3).
+- Make the one acquisition attempt A2 step 4 describes.
+- A failure becomes a normalized §13 `err` with no driver text (A2, §13, S3). On Python the
+  shared code reports **every** exception from `acquire` as
+  `err("datastore-unavailable", {stage: quote(acquire), cause: quote(unavailable)})`, so a
+  Python adapter just raises; it cannot report `datastore-authorization` at acquisition.
 - No pooling (§17): the session belongs to this DataStore, and `exit` closes it.
 
 ## 4. Capabilities (§4)
@@ -100,8 +106,9 @@ declares no `rational` and a bounded `integer`; a store with 38-digit numbers de
   `err(reason, context)` item, after which the Flow ends.
 - **Finalization (R3, R4).** Close the cursor exactly once: on exhaustion, early stop
   (`take`), error, or the owner's `exit`. At `exit`, discard rows already fetched but not
-  pulled. On Python, `close()` may run on another thread while `next_page()` is running;
-  the adapter must tolerate that.
+  pulled. On Python, a cursor's `close()` may run on another thread while `next_page()` is
+  running, and `release(session)` may run while `apply_change` is running, when the owning
+  scope exits mid-call; the adapter must tolerate both.
 - **Expiry.** Every page fetch first checks the DataStore is live; after expiry the next pull
   raises `datastore-expired`.
 
@@ -127,7 +134,9 @@ declares no `rational` and a bounded `integer`; a store with 38-digit numbers de
 ## 9. Transactions (§9)
 
 - `begin`, `commit` and `rollback` are each one provider call on the DataStore's own session
-  (x-6). Disable driver autocommit for the transaction's duration, and restore it afterwards.
+  (x-6), and `begin` must open a real provider transaction. How is the driver's business:
+  the SQLite provider keeps the connection in autocommit mode (`isolation_level=None`) and
+  issues an explicit `BEGIN`.
 - No nesting, savepoints or isolation levels (T5). The adapter never opens a savepoint to
   emulate nesting; the shared code refuses a nested transaction before calling the adapter.
 - A failed commit is reported, never treated as success (T3). Commit and rollback failure
@@ -156,11 +165,14 @@ The call is eager and finite (TS4). A host row limit returns `err("datastore-lim
 ## 11. Errors (§13, S3)
 
 - Every failure the provider reports becomes a §13 reason with a **closed context**. Map
-  driver error codes (SQLSTATE classes, SQLite result codes, vendor codes) to the reasons in
-  §13. A code with no mapping is `datastore-other`, optionally with a closed `provider_code`
-  symbol.
+  driver error codes (SQLSTATE classes, SQLite result codes, vendor codes) to the §13 reason
+  that fits; `datastore-other`, with a closed `provider_code` symbol when known, is for what
+  fits none (§13, S3). The SQLite provider maps busy, locked and constraint codes to
+  `datastore-conflict`, full and too-big codes to `datastore-limit`, and everything else
+  to `datastore-request-invalid` with `cause: quote(body)`.
 - **Drop driver messages.** They can contain SQL text, parameter values or keys (S3). The
-  SQLite provider maps result codes and keeps no message.
+  SQLite provider returns no message text; on Python 3.10, where result codes are missing,
+  it reads the message only to choose a reason.
 - Raised errors are only the §13 identifiers. A raised message is exactly the identifier and
   operation (S3).
 
