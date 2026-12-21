@@ -326,10 +326,13 @@ def datastore_read_sheet(handle, request):
     failure = check_storable(request.params, values, "read_sheet")
     if failure is not None:
         return failure
+    if handle.binding.read_sheet is None:
+        raise TypeError("datastore-misuse: datastore_read_sheet")
     try:
         cursor = handle.binding.read_sheet(handle.session, request)
     except ProviderFailure as failure:
         return GeniaOptionErr(failure.reason, failure.context)
+    primary = False
     try:
         columns = list(cursor.columns)
         repeat = _first_repeat(columns)
@@ -342,8 +345,15 @@ def datastore_read_sheet(handle, request):
         if rows is None:
             return GeniaOptionErr("datastore-limit", record(limit=symbol("sheet_rows")))
         return _build_sheet(columns, rows, values)
+    except BaseException:
+        primary = True
+        raise
     finally:
-        cursor.close()
+        try:
+            cursor.close()
+        except Exception:
+            if not primary:
+                raise  # R3: a close failure surfaces only when nothing else is propagating
 
 
 def datastore_get(handle, key):
