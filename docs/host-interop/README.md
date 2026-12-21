@@ -44,6 +44,7 @@ Start here:
 - `HOST_INTEROP.md` for the cross-host semantic contract
 - `HOST_PORTING_GUIDE.md` for the practical checklist when adding a host
 - `HOST_CAPABILITY_MATRIX.md` for current/planned host capability status
+- `datastore-adapter-responsibilities.md` for what an R32 DataStore adapter (JDBC, ODBC, ADBC, native or embedded) must do, restated from the R32 contract (E32-11)
 
 For architecture background, also read:
 
