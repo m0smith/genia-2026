@@ -1,0 +1,32 @@
+name: r32-datastore-tx-ignored-read-failure-commits
+category: eval
+description: "Inside a transaction, ignoring a failed read's err and returning normally commits (\u00a716, E32-7)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}]}}, "fail_after": 1}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    tx = datastore_transaction_peer(quote(tx), quote(db))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    put(k) = datastore_request(quote(fixture), {op: quote(put), collection: "users", key: k, value: {name: "c"}, if_absent: false}, []) |> unwrap_or(nil)
+    scan_req() = datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)
+    test_peer(n, exited) = {
+      m = {name: n, enter: (s) -> some(n), exit: (s, r) -> exited}
+      m
+    }
+    after() = {
+      q = datastore_peer(quote(db2), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+      a = lifecycle_scope([q], (s) -> datastore_read(handle(s, quote(db2)), scan_req()) |> collect)
+      a.result |> unwrap_or(nil)
+    }
+    o = lifecycle_scope([p, tx], (s) -> {
+      datastore_read(handle(s, quote(tx)), scan_req()) |> collect
+      "done"
+    })
+    st = datastore_fixture_stats(datastore_fixture_binding)
+    [o.status, o.result, st.commits, st.rollbacks]
+expected:
+  stdout: "[ok, some(\"done\"), 1, 0]\n"
+  stderr: ""
+  exit_code: 0

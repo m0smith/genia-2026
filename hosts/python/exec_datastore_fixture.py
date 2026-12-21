@@ -83,6 +83,38 @@ def fixture_env(seed):
             raise RuntimeError("exit")
 
     store = _collections(seed)
+
+    class Transaction:
+        """A provider transaction: a staged copy of the store, kept until commit (x-5, x-8)."""
+
+        def __init__(self):
+            """Stage every collection."""
+            self.data = {name: list(items) for name, items in store.items()}
+
+    def _data(session):
+        """The collections a session sees: its transaction's staged copy, or the store."""
+        return session.data if isinstance(session, Transaction) else store
+
+    def begin(session):
+        """One provider call (x-6)."""
+        counters["provider_calls"] += 1
+        return Transaction()
+
+    def commit(transaction):
+        """One provider call, counted as an attempt; a seeded failure applies nothing (x-6, x-8)."""
+        counters["provider_calls"] += 1
+        counters["commits"] += 1
+        if seed.get("fail_commit"):
+            raise RuntimeError("commit")
+        store.clear()
+        store.update(transaction.data)
+
+    def rollback(transaction):
+        """One provider call, counted as an attempt; the staged copy is dropped either way (T3a)."""
+        counters["provider_calls"] += 1
+        counters["rollbacks"] += 1
+        if seed.get("fail_rollback"):
+            raise RuntimeError("rollback")
     declared_columns = {name: collection["columns"] for name, collection in seed.get("collections", {}).items()
                         if "columns" in collection}
     fail_after = seed.get("fail_after")
@@ -131,7 +163,7 @@ def fixture_env(seed):
         if not (_op(body, "scan") and isinstance(body.get("collection"), str)):
             counters["provider_calls"] += 1
             raise _body_error()
-        return Cursor([value for _key, value in store.get(body.get("collection"), [])])
+        return Cursor([value for _key, value in _data(session).get(body.get("collection"), [])])
 
     def read_sheet(session, request):
         """Open a scan with its declared columns; refuse writes and undeclared columns locally (s-1)."""
@@ -142,7 +174,7 @@ def fixture_env(seed):
         if _op(body, "scan") and isinstance(collection, str):
             if collection not in declared_columns:
                 raise ProviderFailure("datastore-request-invalid", record(cause=symbol("no_columns")))
-            cursor = Cursor([value for _key, value in store[collection]])
+            cursor = Cursor([value for _key, value in _data(session).get(collection, [])])
             cursor.columns, cursor.row_limit = declared_columns[collection], seed.get("sheet_row_limit")
             return cursor
         counters["provider_calls"] += 1
@@ -154,7 +186,7 @@ def fixture_env(seed):
         if not (isinstance(key, GeniaMap) and set(name for name, _value in key.items()) == {"collection", "key"}
                 and isinstance(key.get("collection"), str)):
             raise ProviderFailure("datastore-request-invalid", record(cause=symbol("body")))
-        for stored_key, value in store.get(key.get("collection"), []):
+        for stored_key, value in _data(session).get(key.get("collection"), []):
             if genia_equal(stored_key, key.get("key")):
                 return value
         return ABSENT
@@ -210,7 +242,8 @@ def fixture_env(seed):
         ops = _ops(request.body)
         if ops is None or not all(_valid(op) for op in ops):
             raise _body_error()
-        staged = {name: list(items) for name, items in store.items()}
+        target = _data(session)
+        staged = {name: list(items) for name, items in target.items()}
         for position, op in enumerate(ops, start=1):
             items = staged.setdefault(op.get("collection"), [])
             index = next((i for i, (key, _value) in enumerate(items) if genia_equal(key, op.get("key"))), None)
@@ -223,15 +256,16 @@ def fixture_env(seed):
                 raise ProviderFailure("datastore-conflict", record(position=position, cause=symbol("exists")))
             else:
                 items[index] = [op.get("key"), op.get("value")]
-        store.clear()
-        store.update(staged)
+        target.clear()
+        target.update(staged)
         return len(ops)
 
     declared = record(read=True, key_lookup=True, tabular_read=True, submit=True, atomic_submit=True,
-                      transaction=False, change_feed=False, resume=False, dialects=[symbol("fixture")],
+                      transaction=True, change_feed=False, resume=False, dialects=[symbol("fixture")],
                       values=_admissions(seed.get("values")))
     binding = Binding("fixture", ("user", "password"), acquire, release, capabilities=declared, read=read, get=get,
-                      read_sheet=read_sheet, change_data=change_data, check_change=check_change, apply_change=apply_change)
+                      read_sheet=read_sheet, change_data=change_data, check_change=check_change, apply_change=apply_change,
+                      begin=begin, commit=commit, rollback=rollback)
 
     def stats(candidate):
         """Expose a snapshot of the counters for this binding only."""

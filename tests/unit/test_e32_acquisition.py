@@ -19,10 +19,11 @@ def _case(tmp_path, source, seed=None):
 
 
 def test_staged_capabilities():
-    """Keep incomplete core work out of external support claims."""
+    """E32-7 enables core while tabular awaits the SQLite proof."""
     claims = _python_claimed_capabilities()
     assert claims["lifecycle"] == "supported"
-    assert claims["datastore_core"] == "unsupported"
+    assert claims["datastore_core"] == "supported"
+    assert claims["datastore_tabular"] == "unsupported"
 
 
 @pytest.mark.parametrize("seed", [[], {"unavailable": 1}, {"fail_after": -1}])
@@ -133,10 +134,12 @@ report = lifecycle_scope([p], (s) -> 1)
 
 
 @pytest.mark.parametrize("directive", ["fail_commit", "fail_rollback"])
-def test_unimplemented_faults_are_rejected(tmp_path, directive):
-    """Never imply an unimplemented fault was injected."""
+def test_transaction_faults_require_booleans(tmp_path, directive):
+    """Allow transaction fault flags and reject integer lookalikes."""
+    for flag in (True, False):
+        _case(tmp_path, "1", {directive: flag})
     with pytest.raises(ValueError, match="datastore_seed"):
-        _case(tmp_path, "1", {directive: True})
+        _case(tmp_path, "1", {directive: 1})
 
 
 def test_seed_without_fixture_is_invalid():
