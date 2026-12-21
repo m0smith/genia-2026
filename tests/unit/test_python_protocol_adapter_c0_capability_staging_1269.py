@@ -81,10 +81,10 @@ GREEN_CAPABILITY_MAP = {**PRE_C0_CAPABILITY_MAP, "default_open_functions": "supp
 # `unsupported` at RED (history: RED_E24_CAPABILITY_MAP) and is `supported` at GREEN,
 # when the production override is empty again.
 RED_E24_CAPABILITY_MAP = {**GREEN_CAPABILITY_MAP, "closed_functions": "unsupported"}
-PHASE_OVERRIDE = frozenset({"datastore_tabular"})
+PHASE_OVERRIDE = frozenset()
 CURRENT_R29_CAPABILITY_MAP = {**GREEN_CAPABILITY_MAP, "closed_functions": "supported", "sheet_values": "supported", "sheet_relational": "supported"}
 PHASE_MAP = {**CURRENT_R29_CAPABILITY_MAP, "lifecycle": "supported", "datastore_core": "supported",
-             "datastore_tabular": "unsupported"}
+             "datastore_tabular": "supported"}
 
 
 def _stage(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:

@@ -10,6 +10,9 @@ from .values import (
     GeniaProcess, GeniaRef, GeniaRepresented, GeniaSeq, GeniaSymbol, make_none, symbol,
 )
 
+# Provider decoders discard malformed bytes but preserve their position for V3/TS5.
+INVALID_TEXT = object()
+
 _REASON = "datastore-value-unrepresentable"
 # Never storable whatever a provider admits (V2), by the kind name an err reports.
 _NEVER = ((GeniaPair, "pair"), (GeniaRepresented, "represented"), (GeniaOptionSome, "some"),
@@ -108,6 +111,8 @@ def _segment(name, index):
 
 def _classify(item, values):
     """Name the kind of `item` and whether this provider admits it, ignoring children."""
+    if item is INVALID_TEXT:
+        return "string", False
     if isinstance(item, GeniaOptionNone):
         if item.reason == "nil" and item.context is None:
             return "nil", values.get("nil") is True
