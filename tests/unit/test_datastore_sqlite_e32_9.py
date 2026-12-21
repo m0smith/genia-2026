@@ -297,3 +297,30 @@ def test_implicit_rollback_retires_transaction(live):
     with pytest.raises(TypeError, match="datastore-expired"):
         ds.datastore_submit(live, request(UPDATE, ["unexpected"]))
     assert live.session.connection.execute("SELECT email FROM users WHERE id=1").fetchone() == ("first",)
+
+
+@pytest.mark.parametrize("raise_in_work", [False, True])
+def test_peer_after_implicit_abort(database, raise_in_work):
+    """A physical abort completes rollback but must never count as a successful commit."""
+    ending = "1 / 0" if raise_in_work else "1"
+    out = program(database, '''o = lifecycle_scope([p, tx], (s) -> {
+      datastore_submit(d(s), q("update users set email=? where id=1", ["pending"]))
+      datastore_submit(d(s), q("update or rollback users set email=?", ["duplicate"]))
+      ''' + ending + '''
+    })
+    f = o.primary_failure
+    [o.status, o.phase, o.cleanup_failures, f.reason == "datastore-commit-failed"]''')
+    assert out == ("[error, work, [], false]" if raise_in_work else "[error, exit, [], true]")
+    db = sqlite3.connect(database)
+    try:
+        assert db.execute("SELECT email FROM users WHERE id=1").fetchone() == ("first",)
+    finally:
+        db.close()
+
+
+def test_transaction_loss_outside_submission(live):
+    """Simulate SQLite ending the transaction during another operation."""
+    live.binding.begin(live.session)
+    live.session.connection.rollback()
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        sheet(live, "SELECT 1")
