@@ -46,6 +46,8 @@ class Binding:
     has `columns` (names in the provider's order) and `row_limit` (an Integer
     or None), after refusing a request that would write or that produces no
     column description. All raise ProviderFailure for provider-reported failures.
+    A cursor's `close()` may run on another thread while `next_page()` is running,
+    when the owning scope exits during a pull.
     """
 
     def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None,
@@ -193,8 +195,9 @@ class _Read:
             if not self.done:
                 self.cursor = cursor
                 return
+        # Only expiry finalizes a read before its cursor opens.
         cursor.close()
-        self._check()
+        raise TypeError("datastore-expired: datastore_read")
 
     def items(self):
         """Yield `some(value)` items, then one final `err` on a provider failure (R2).
@@ -211,6 +214,7 @@ class _Read:
                     self._check()
                     page = self.cursor.next_page()
                     if page is None:
+                        self._check()
                         return
                     for value in page:
                         self._check()
@@ -218,6 +222,8 @@ class _Read:
             except ProviderFailure as failure:
                 self._check()
                 yield GeniaOptionErr(failure.reason, failure.context)
+        except GeneratorExit:
+            raise  # early termination (`take`) is not a primary error (R3)
         except BaseException:
             primary = True
             raise
