@@ -219,3 +219,45 @@ def test_busy_is_conflict(live, database):
         assert ds.datastore_submit(live, request(UPDATE, ["busy"])).reason == "datastore-conflict"
     finally:
         other.close()
+
+
+def test_reindex_without_indexes_has_no_columns(tmp_path):
+    """q-5: a bare no-op on an unindexed schema has no result description."""
+    provider = binding(tmp_path / "unindexed.db")
+    session = provider.acquire(())
+    try:
+        session.connection.execute("CREATE TABLE t (n INTEGER)")
+        handle = ds._Handle(provider.provider, provider, session)
+        result = sheet(handle, "REINDEX")
+        assert format_debug(result) == 'err("datastore-request-invalid", {cause: no_columns})'
+    finally:
+        provider.release(session)
+
+
+def test_read_only_success_then_commit_and_reopen(database):
+    """A successful guarded read must leave a later committed write durable."""
+    out = program(database, '''o = lifecycle_scope([p, tx], (s) -> {
+      datastore_read_sheet(d(s), q("select id from users", []))
+      datastore_submit(d(s), q("update users set email=? where id=1", ["durable"]))
+    })
+    o.status''')
+    assert out == "ok"
+    db = sqlite3.connect(database)
+    try:
+        assert db.execute("SELECT email FROM users WHERE id=1").fetchone() == ("durable",)
+    finally:
+        db.close()
+
+
+def test_non_finite_sheet_cell(live):
+    """TS5: reject infinity with structural positions instead of leaking a column name."""
+    result = sheet(live, "SELECT 1, 1e999 AS synthetic")
+    assert format_debug(result) == ('err("datastore-value-unrepresentable", '
+                                    '{path: [{row: 1}, {column: 2}], kind: float64})')
+
+
+def test_transient_sql_errors_never_disable_guards(live):
+    """After a syntax error, enforce guards again and restore them for normal submission."""
+    assert sheet(live, "SELECT FROM").reason == "datastore-request-invalid"
+    assert format_debug(sheet(live, "DROP TABLE users")) == 'err("datastore-request-invalid", {cause: not_read_only})'
+    assert isinstance(ds.datastore_submit(live, request(UPDATE, ["next"])), GeniaOptionSome)
