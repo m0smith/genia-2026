@@ -267,3 +267,33 @@ def test_transient_sql_errors_never_disable_guards(live):
     assert sheet(live, "SELECT FROM").reason == "datastore-request-invalid"
     assert format_debug(sheet(live, "DROP TABLE users")) == 'err("datastore-request-invalid", {cause: not_read_only})'
     assert isinstance(ds.datastore_submit(live, request(UPDATE, ["next"])), GeniaOptionSome)
+
+
+@pytest.mark.parametrize("operation", ["sheet", "submit"])
+def test_multiple_statements_are_invalid(live, operation):
+    """SQLite 3.10 may report multiple statements with Warning instead of Error."""
+    if operation == "sheet":
+        result = sheet(live, "SELECT 1; SELECT 2")
+    else:
+        result = ds.datastore_submit(live, request(UPDATE + "; SELECT 1", ["changed"]))
+    assert format_debug(result) == 'err("datastore-request-invalid", {cause: body})'
+    assert live.session.connection.execute("SELECT email FROM users WHERE id = 1").fetchone() == ("first",)
+
+
+def test_invalid_text_is_a_cell_failure(live):
+    """TS5: invalid TEXT carries only its position and kind. BLOB remains bytes."""
+    result = sheet(live, "SELECT x'ff' AS b, 'ok' AS t UNION ALL SELECT NULL, CAST(x'ff' AS TEXT)")
+    assert format_debug(result) == ('err("datastore-value-unrepresentable", '
+                                    '{path: [{row: 2}, {column: 2}], kind: string})')
+    assert isinstance(sheet(live, "SELECT x'ff' AS b"), GeniaOptionSome)
+
+
+def test_implicit_rollback_retires_transaction(live):
+    """SQLite can abort the transaction itself. No later write may run in autocommit."""
+    live.binding.begin(live.session)
+    assert isinstance(ds.datastore_submit(live, request(UPDATE, ["pending"])), GeniaOptionSome)
+    failed = ds.datastore_submit(live, request("UPDATE OR ROLLBACK users SET email = 'duplicate'"))
+    assert failed.reason == "datastore-conflict"
+    with pytest.raises(TypeError, match="datastore-expired"):
+        ds.datastore_submit(live, request(UPDATE, ["unexpected"]))
+    assert live.session.connection.execute("SELECT email FROM users WHERE id=1").fetchone() == ("first",)
