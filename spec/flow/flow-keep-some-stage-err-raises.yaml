@@ -1,0 +1,12 @@
+name: flow-keep-some-stage-err-raises
+category: flow
+description: "keep_some with a stage raises when the stage returns err (R32 contract R6, D3)"
+requires: [flow_phase_1]
+input:
+  source: |
+    f(x) = "b" -> err("boom", {n: 1}) | x -> some(x)
+    lines(["a", "b", "c"]) |> keep_some(f) |> collect
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 2 failed in Explicit bridge mode at collect [<command>:2]: stage received flow; keep_some expected stage(item) to return some(...) or none(...), received err\n"
+  exit_code: 1

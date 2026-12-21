@@ -19,9 +19,14 @@ Keep only successful Option values from a flow.
 ## Returns
 - a lazy Flow of the values inside each `some(value)`
 
+## Errors
+- an `err(...)` item, or any item that is not an Option, raises `keep_some expected items to be some(...) or none(...), received KIND`, where KIND names the item's kind; with a stage, the message is `keep_some expected stage(item) to return some(...) or none(...), received KIND`
+- the raise is deliberate: a Flow that ends with a failure is never silently treated as complete, so inside a lifecycle scope it fails `work`
+
 ## Notes
 - `some(value)` is unwrapped to `value`; `none(...)` items are dropped
-- equivalent to `keep_some_else(stage, (_) -> nil, flow)`
+- with a stage, an item is dropped when `stage` returns `none(...)`
+- to handle a failure yourself, `map` with a pattern-clause function over `some(v)` and `err(r, c)`, or use `keep_some_else` with a stage that turns `err` into `none(...)`
 - lazy and pull-based
 
 ---
