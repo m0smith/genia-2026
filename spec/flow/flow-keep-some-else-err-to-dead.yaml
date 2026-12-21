@@ -1,0 +1,15 @@
+name: flow-keep-some-else-err-to-dead
+category: flow
+description: "keep_some_else with a stage that turns err into none passes the original err to the dead handler (R32 contract R6)"
+requires: [flow_phase_1]
+input:
+  source: |
+    f(x) = "b" -> err("boom", {n: 1}) | x -> some(x)
+    g(o) = some(v) -> some(v) | err(r, c) -> none("read-failed")
+    d = ref([])
+    r = lines(["a", "b", "c"]) |> map(f) |> keep_some_else(g, (x) -> ref_update(d, (l) -> [..l, x])) |> collect
+    [r, ref_get(d)]
+expected:
+  stdout: "[[\"a\", \"c\"], [err(\"boom\", {n: 1})]]\n"
+  stderr: ""
+  exit_code: 0
