@@ -320,3 +320,23 @@ def test_sibling_cannot_end_transaction_or_release_outer(target):
                'o = lifecycle_scope([p, tx, late], (s) -> { datastore_submit(handle(s, quote(tx)), put(3, {name: "c"}))\n'
                " 1 / 0 })\n" + _counts("o.phase, map(peer_name, o.cleanup_failures)"))
     assert out == f'[error, work, [late], 0, 1, {STORED}]'
+
+
+def test_local_read_error_on_outer_cannot_be_pulled_during_transaction():
+    """x-4 applies even when R1a already recorded a local dialect failure."""
+    out = _run(USERS, 'o = lifecycle_scope([p], (s) -> {\n'
+               ' req = unwrap_or(nil, datastore_request(quote(other), "query", []))\n'
+               ' r = datastore_read(handle(s, quote(db)), req)\n'
+               ' i = lifecycle_child(s, [tx], (c) -> collect(r))\n'
+               ' [i.status, i.phase, i.primary_failure]\n})\no.result')
+    assert 'datastore-misuse: datastore_read' in out
+
+
+def test_local_read_error_expires_with_transaction():
+    """R4 and T7 also cover the single error item held by a transaction read."""
+    env = _env(USERS)
+    run_source(PEER + 'req = unwrap_or(nil, datastore_request(quote(other), "query", []))\n'
+               'o = lifecycle_scope([p, tx], (s) -> datastore_read(handle(s, quote(tx)), req))\n'
+               'escaped = unwrap_or(nil, o.result)', env)
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read"):
+        run_source("escaped |> collect", env)
