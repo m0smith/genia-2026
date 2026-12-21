@@ -310,3 +310,13 @@ def test_an_ignored_read_failure_commits():
                'o = lifecycle_scope([p, tx], (s) -> { datastore_read(handle(s, quote(tx)), scan_req("users")) |> collect\n'
                ' "done" })\nc = st()\n[o.status, o.result, c.commits, c.rollbacks]')
     assert out == '[ok, some("done"), 1, 0]'
+
+
+@pytest.mark.parametrize("target", ["tx", "p"])
+def test_sibling_cannot_end_transaction_or_release_outer(target):
+    """A later sibling cannot force a commit or release the session before rollback."""
+    out = _run(USERS, f"finish = {target}.exit\n"
+               "late = {name: quote(late), enter: (s) -> some(1), exit: (s, r) -> finish(s, {status: quote(ok)})}\n"
+               'o = lifecycle_scope([p, tx, late], (s) -> { datastore_submit(handle(s, quote(tx)), put(3, {name: "c"}))\n'
+               " 1 / 0 })\n" + _counts("o.phase, map(peer_name, o.cleanup_failures)"))
+    assert out == f'[error, work, [late], 0, 1, {STORED}]'
