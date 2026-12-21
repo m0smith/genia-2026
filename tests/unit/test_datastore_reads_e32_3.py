@@ -209,3 +209,84 @@ def test_a_bad_seed_fails_at_setup(seed):
     """A seed that breaks a rule is rejected before any Genia runs (r-2)."""
     with pytest.raises(ValueError, match="datastore_seed"):
         _env(seed)
+
+
+@pytest.mark.parametrize("generate, pages", [(2, 1), (3, 1)])
+def test_a_pull_after_expiry_raises_at_a_page_boundary(generate, pages):
+    """Pull a whole page, exit, pull again: raise, without asking the provider for another page (R4)."""
+    env = _env({"collections": {"users": {"generate": generate}}})
+    held = {}
+
+    def keep(flow):
+        """Pull two items and keep the rest of the iteration for later."""
+        items = iter(flow.consume())
+        held["two"], held["rest"] = [next(items), next(items)], items
+        return 0
+
+    env.set_host("keep_two", keep, visibility="entry-only")
+    run_source(PEER + f"o = lifecycle_scope([p], (s) -> {{\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+               f" keep_two(datastore_read(d, {_scan()}))\n}})", env)
+    with pytest.raises(TypeError, match="datastore-expired"):
+        next(held["rest"])
+    stats = run_source("st = datastore_fixture_stats(datastore_fixture_binding)\n[st.pages_served, st.finalizations]", env)
+    assert format_debug(stats) == f"[{pages}, 1]"
+
+
+def test_a_read_registers_and_checks_expiry_in_one_step():
+    """An expiry between the check and registration cannot leave an unfinalized cursor (R3, R4)."""
+    from genia import datastore
+
+    class Cursor:
+        """Counts closes."""
+
+        closed = 0
+
+        def next_page(self):
+            """No rows."""
+            return None
+
+        def close(self):
+            """Count one close."""
+            Cursor.closed += 1
+
+    binding = datastore.Binding("t", (), None, None, read=lambda session, request: Cursor())
+    handle = datastore._Handle("t", binding, object())
+    read = datastore._Read(handle, None)
+    original = read._check
+
+    def expire_after_check():
+        """Expire the handle just after the liveness check passes."""
+        original()
+        handle.expire()
+
+    read._check = expire_after_check
+    with pytest.raises(TypeError, match="datastore-expired"):
+        list(read.items())
+    assert Cursor.closed <= 1
+
+
+def test_finalize_closes_once_under_concurrent_calls():
+    """Two finalizers racing still close the cursor once (R3)."""
+    import threading
+    from genia import datastore
+
+    closes = []
+    handle = datastore._Handle("t", None, None)
+    for _ in range(200):
+        read = datastore._Read(handle, None)
+
+        class Slow:
+            """A close that yields the thread before counting."""
+
+            def close(self):
+                """Count, after a pause that invites a second caller."""
+                threading.Event().wait(0.0005)
+                closes.append(1)
+
+        read.cursor = Slow()
+        threads = [threading.Thread(target=read.finalize) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert len(closes) == 200
