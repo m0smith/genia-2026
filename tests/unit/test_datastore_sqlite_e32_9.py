@@ -1,0 +1,220 @@
+"""E32-9 SQLite proof for R32 §12 TS1–TS7, E12/E13 and q-1 through q-5."""
+
+import sqlite3
+
+import pytest
+
+from genia import datastore as ds, make_global_env, run_source
+from genia.utf8 import format_debug
+from genia.values import GeniaBytes, GeniaConfigProvider, GeniaOptionErr, GeniaOptionSome, make_none, symbol
+
+
+@pytest.fixture
+def database(tmp_path):
+    """Give each test a real file, a spare index and a nullable column."""
+    path = tmp_path / "store.db"
+    connection = sqlite3.connect(path)
+    try:
+        connection.executescript("""
+            CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT UNIQUE);
+            CREATE INDEX emails ON users(email);
+            INSERT INTO users VALUES(1, 'first'), (2, NULL);
+        """)
+    finally:
+        connection.close()
+    return path
+
+
+def binding(path):
+    """Import inside the test so every RED case is collected."""
+    from hosts.python.sqlite_datastore import sqlite_binding
+
+    return sqlite_binding(path)
+
+
+def request(sql, params=None):
+    """Construct through the public request boundary."""
+    return ds.datastore_request(symbol("sqlite_sql"), sql, [] if params is None else params).value
+
+
+def program(path, work):
+    """Execute Genia with explicit, host-created authority and no global database."""
+    env = make_global_env([])
+    env.set_host("db_binding", binding(path), visibility="entry-only")
+    env.set_host("db_config", GeniaConfigProvider(()), visibility="entry-only")
+    source = """p = datastore_peer(quote(db), db_binding, db_config, nil)
+tx = datastore_transaction_peer(quote(tx), quote(db))
+q(sql, params) = unwrap_or(nil, datastore_request(quote(sqlite_sql), sql, params))
+d(s) = unwrap_or(nil, lifecycle_context(s, quote(tx)))
+"""
+    return format_debug(run_source(source + work, env))
+
+
+def test_empty_and_repeated_columns(database):
+    """E12: empty rows keep column order and repeated names fail at position one."""
+    assert program(database, '''o = lifecycle_scope([p, tx], (s) -> {
+      sh = unwrap_or(nil, datastore_read_sheet(d(s), q("select email, id from users where id = ?", [9])))
+      dup = datastore_read_sheet(d(s), q("select a.id, b.id from users a join users b on a.id=b.id", []))
+      [columns(sh), shape(sh), dup]
+    })
+    o.result''') == ('some([["email", "id"], [[rows, 0], [columns, 2]], '
+                     'err("datastore-columns-ambiguous", {position: 1})])')
+
+
+UPDATE = "UPDATE users SET email = ? WHERE id = 1"
+
+
+@pytest.fixture
+def live(database):
+    """Use the actual runtime handle and all normal validation before provider callbacks."""
+    provider = binding(database)
+    session = provider.acquire(())
+    handle = ds._Handle(provider.provider, provider, session)
+    try:
+        yield handle
+    finally:
+        handle.expire()
+        provider.release(session)
+
+
+def sheet(handle, sql, params=None):
+    """Execute an eager Sheet request."""
+    return ds.datastore_read_sheet(handle, request(sql, params))
+
+
+@pytest.mark.parametrize("transaction", [False, True])
+@pytest.mark.parametrize("sql", [
+    UPDATE, "COMMIT", "ROLLBACK", "SAVEPOINT s", "PRAGMA user_version", "PRAGMA query_only = OFF",
+    "ATTACH DATABASE ? AS other", "ANALYZE", "VACUUM INTO ?", "REINDEX", "REINDEX users",
+    "REINDEX emails", "DELETE FROM users RETURNING id", "CREATE TABLE unexpected(x)",
+])
+def test_guards_and_restoration(live, tmp_path, transaction, sql):
+    """E13: reject effects even on cached SQL and restore both layers before a successful write."""
+    provider, session = live.binding, live.session
+    db = session.connection
+    if transaction:
+        provider.begin(session)
+    assert isinstance(ds.datastore_submit(live, request(UPDATE, ["before"])), GeniaOptionSome)
+    target = tmp_path / "forbidden.db"
+    params = ["changed"] if sql == UPDATE else [str(target)] if "?" in sql else []
+    files = set(tmp_path.iterdir())
+    schema = db.execute("SELECT * FROM sqlite_master").fetchall()
+    databases = db.execute("PRAGMA database_list").fetchall()
+    result = sheet(live, sql, params)
+    assert format_debug(result) == 'err("datastore-request-invalid", {cause: not_read_only})'
+    assert db.in_transaction is transaction
+    assert db.execute("PRAGMA query_only").fetchone() == (0,)
+    assert db.execute("PRAGMA database_list").fetchall() == databases
+    assert db.execute("SELECT * FROM sqlite_master").fetchall() == schema
+    assert db.execute("SELECT * FROM users ORDER BY id").fetchall() == [(1, "before"), (2, None)]
+    assert set(tmp_path.iterdir()) == files
+    assert isinstance(ds.datastore_submit(live, request(UPDATE, ["after"])), GeniaOptionSome)
+    if transaction:
+        provider.commit(session)
+    assert db.execute("SELECT email FROM users WHERE id=1").fetchone() == ("after",)
+
+
+def test_refused_commit_does_not_escape_rollback(database):
+    """§16: real transaction peer rolls back earlier writes after a refused COMMIT."""
+    out = program(database, '''o = lifecycle_scope([p, tx], (s) -> {
+      datastore_submit(d(s), q("update users set email = ? where id = 1", ["changed"]))
+      datastore_read_sheet(d(s), q("COMMIT", []))
+      1 / 0
+    })
+    [o.phase, o.cleanup_failures]''')
+    assert out == "[work, []]"
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT email FROM users WHERE id=1").fetchone() == ("first",)
+    db.close()
+
+
+def test_success_restores_and_binds(database):
+    """TS5: parameterized Sheet reads see writes, preserve nil, and leave later writes usable."""
+    out = program(database, '''o = lifecycle_scope([p, tx], (s) -> {
+      datastore_submit(d(s), q("update users set email = :v where id=1", {v: "a'b"}))
+      sh = unwrap_or(nil, datastore_read_sheet(d(s), q("select upper(email) as v from users order by id", [])))
+      saved = datastore_submit(d(s), q("update users set email = ? where id = 1", ["last"]))
+      [rows(sh), saved]
+    })
+    [o.status, o.result]''')
+    assert out == """[ok, some([[[["v", "A'B"]], [["v", none("nil")]]], some({applied: 1})])]"""
+
+
+def test_extension_and_diagnostics(live):
+    """q-1 and S3: no extension loading and no SQL or driver text in errors."""
+    for sql in ("select load_extension('x')", "SELECT * FROM synthetic_missing_table"):
+        result = sheet(live, sql)
+        assert isinstance(result, GeniaOptionErr)
+        assert result.reason == "datastore-request-invalid"
+        assert "synthetic" not in format_debug(result)
+    assert isinstance(ds.datastore_submit(live, request(UPDATE, ["ok"])), GeniaOptionSome)
+
+
+def test_no_columns(live):
+    """q-5: a statement with no effects or column description reports no_columns."""
+    assert format_debug(sheet(live, "-- empty")) == 'err("datastore-request-invalid", {cause: no_columns})'
+
+
+def test_prior_readonly_setting(live):
+    """q-2: a connection that started query-only stays that way."""
+    db = live.session.connection
+    db.execute("PRAGMA query_only = ON")
+    assert isinstance(sheet(live, "select 1"), GeniaOptionSome)
+    assert db.execute("PRAGMA query_only").fetchone() == (1,)
+
+
+@pytest.mark.parametrize("layer", ["authorizer", "query_only"])
+def test_restore_fault_retires_session(live, layer):
+    """q-2: neither an authorizer nor a pragma restore failure can leave a usable session."""
+    db = live.session.connection
+
+    class Fault:
+        """Inject a failure only during guard removal."""
+
+        def __getattr__(self, name):
+            return getattr(db, name)
+
+        def set_authorizer(self, callback):
+            """Fail the second authorizer installation."""
+            if layer == "authorizer" and getattr(self, "installed", False):
+                raise sqlite3.DatabaseError("synthetic")
+            self.installed = True
+            db.set_authorizer(callback)
+
+        def execute(self, sql, *args):
+            """Fail only when switching query_only off."""
+            if layer == "query_only" and sql.replace(" ", "").upper() in ("PRAGMAQUERY_ONLY=OFF", "PRAGMAQUERY_ONLY=0"):
+                raise sqlite3.DatabaseError("synthetic")
+            return db.execute(sql, *args)
+
+    live.session.connection = Fault()
+    with pytest.raises(RuntimeError, match="restore"):
+        sheet(live, "select 1")
+    with pytest.raises(RuntimeError, match="expired"):
+        ds.datastore_submit(live, request(UPDATE, ["bad"]))
+
+
+def test_atomic_submission_conflict(live):
+    """A partial SQLite OR FAIL update cannot leak through a failed submission."""
+    result = ds.datastore_submit(live, request("UPDATE OR FAIL users SET email = 'duplicate'"))
+    assert result.reason == "datastore-conflict"
+    assert live.session.connection.execute("SELECT email FROM users ORDER BY id").fetchall() == [("first",), (None,)]
+
+
+def test_bounded_values_and_lazy_read(live):
+    """Bind blobs and nulls without coercion and reject out-of-range integers before SQLite."""
+    assert sheet(live, "SELECT ?", [2**63]).reason == "datastore-value-unrepresentable"
+    flow = ds.datastore_read(live, request("SELECT ? AS b, ? AS n", [GeniaBytes(b"abc"), make_none("nil")]))
+    row = list(flow.consume())[0].value
+    assert row.get("b").value == b"abc"
+    assert row.get("n").reason == "nil"
+
+
+def test_busy_is_conflict(live, database):
+    """T6: contention is one failed attempt with a portable diagnostic."""
+    other = sqlite3.connect(database)
+    try:
+        other.execute("BEGIN IMMEDIATE")
+        assert ds.datastore_submit(live, request(UPDATE, ["busy"])).reason == "datastore-conflict"
+    finally:
+        other.close()
