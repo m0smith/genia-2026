@@ -1,6 +1,6 @@
 name: r32-datastore-sec-authority
 category: eval
-description: "A declassification authority in params, a key or change data raises, before any provider call (S1, \u00a716)"
+description: "A declassification authority in params, a key or change data raises declassification-authority, before any provider call (S1, z-1, \u00a716)"
 requires: [datastore_core, lifecycle]
 input:
   fixtures: [r32_datastore]
@@ -22,8 +22,8 @@ input:
     fa = a.primary_failure
     fb = b.primary_failure
     fc = c.primary_failure
-    [[a.status, fa.phase], [b.status, fb.phase], [c.status, fc.phase], calls()]
+    [[a.status, fa.phase, contains(fa.reason, "declassification-authority: datastore.read")], [b.status, fb.phase, contains(fb.reason, "declassification-authority: datastore.get")], [c.status, fc.phase, contains(fc.reason, "declassification-authority: datastore.submit")], calls()]
 expected:
-  stdout: "[[error, work], [error, work], [error, work], 3]\n"
+  stdout: "[[error, work, true], [error, work, true], [error, work, true], 3]\n"
   stderr: ""
   exit_code: 0
