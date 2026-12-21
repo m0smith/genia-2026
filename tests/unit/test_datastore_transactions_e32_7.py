@@ -441,7 +441,22 @@ def test_an_if_absent_collision_found_at_commit_fails_the_commit():
                '  datastore_submit(handle(c, quote(tx)), put(5, {name: "also-tx"}))\n'
                '  datastore_submit(handle(c, quote(db2)), put(4, {name: "plain"}))\n'
                " })\n f = a.primary_failure\n"
-               " [a.status, peer_name(f), brief(f), get_of(handle(s, quote(db)), 4), get_of(handle(s, quote(db)), 5)]\n})\n"
-               "o.result")
+               " c = st()\n"
+               " [a.status, peer_name(f), brief(f), get_of(handle(s, quote(db)), 4), get_of(handle(s, quote(db)), 5), "
+               "c.commits, c.rollbacks]\n})\no.result")
     assert out == ('some([error, tx, [exit, "datastore-commit-failed", {}], some({name: "plain"}), '
-                   'none("datastore-absent")])')
+                   'none("datastore-absent"), 1, 0])')
+
+
+def test_deleting_a_key_another_session_removed_still_commits():
+    """x-8 fixture: the replayed delete is a no-op, and the other session's writes survive."""
+    seed = {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}]}}}
+    out = _run(seed, TWO + "del(k) = unwrap_or(nil, datastore_request(quote(fixture), "
+               "{op: quote(delete), collection: \"users\", key: k}, []))\n"
+               "o = lifecycle_scope([p, q], (s) -> {\n"
+               " a = lifecycle_child(s, [tx], (c) -> {\n"
+               "  datastore_submit(handle(c, quote(tx)), del(1))\n"
+               "  datastore_submit(handle(c, quote(db2)), del(1))\n"
+               '  datastore_submit(handle(c, quote(db2)), put(4, {name: "plain"}))\n'
+               " })\n [a.status, get_of(handle(s, quote(db)), 1), get_of(handle(s, quote(db)), 4)]\n})\no.result")
+    assert out == 'some([ok, none("datastore-absent"), some({name: "plain"})])'

@@ -115,6 +115,8 @@ def fixture_env(seed):
             try:
                 staged = _applied(staged, ops)
             except ProviderFailure:
+                # Deliberately drops the conflict's details: a failed commit is
+                # reported as datastore-commit-failed with context {} (x-7).
                 raise RuntimeError("commit") from None
         store.clear()
         store.update(staged)
