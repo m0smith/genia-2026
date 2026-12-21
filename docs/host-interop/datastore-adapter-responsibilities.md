@@ -39,7 +39,7 @@ There is no generic `quote(sql)` dialect: a JDBC adapter for PostgreSQL offers
 symbol (Q0).
 
 On Python, a binding is a `genia.datastore.Binding(provider, keys, acquire, release, ...)`.
-Its docstring describes the callbacks: `acquire(credentials)` opens the session and
+Its constructor takes the callbacks: `acquire(credentials)` opens the session and
 `release(session)` closes it; `read`, `get` and `read_sheet` serve reads; `change_data`,
 `check_change` and `apply_change` serve writes; `begin`, `commit` and `rollback` serve
 transactions; and the optional `retired(session)` is a local flag, never a provider call,
@@ -134,7 +134,8 @@ declares no `rational` and a bounded `integer`; a store with 38-digit numbers de
 ## 9. Transactions (§9)
 
 - `begin`, `commit` and `rollback` are each one provider call on the DataStore's own session
-  (x-6), and `begin` must open a real provider transaction. How is the driver's business:
+  (x-6), and they are what T2 to T4 and x-5 rely on: work runs inside the transaction and
+  nothing is visible outside it until commit. How the driver does that is its business:
   the SQLite provider keeps the connection in autocommit mode (`isolation_level=None`) and
   issues an explicit `BEGIN`.
 - No nesting, savepoints or isolation levels (T5). The adapter never opens a savepoint to
@@ -168,11 +169,14 @@ The call is eager and finite (TS4). A host row limit returns `err("datastore-lim
   driver error codes (SQLSTATE classes, SQLite result codes, vendor codes) to the §13 reason
   that fits; `datastore-other`, with a closed `provider_code` symbol when known, is for what
   fits none (§13, S3). The SQLite provider maps busy, locked and constraint codes to
-  `datastore-conflict`, full and too-big codes to `datastore-limit`, and everything else
-  to `datastore-request-invalid` with `cause: quote(body)`.
+  `datastore-conflict`, full and too-big codes to `datastore-limit`, a read refused by its
+  read-only guard to `datastore-request-invalid` with `cause: quote(not_read_only)`, and
+  everything else to `datastore-request-invalid` with `cause: quote(body)`. That last
+  catch-all suits a proving provider; an adapter for a server would map I/O,
+  unavailability and permission codes to the reasons that fit them.
 - **Drop driver messages.** They can contain SQL text, parameter values or keys (S3). The
-  SQLite provider returns no message text; on Python 3.10, where result codes are missing,
-  it reads the message only to choose a reason.
+  SQLite provider reads message text, on any Python version, only to choose a reason, and
+  never returns it.
 - Raised errors are only the §13 identifiers. A raised message is exactly the identifier and
   operation (S3).
 
