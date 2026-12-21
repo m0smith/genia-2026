@@ -428,6 +428,7 @@ def datastore_submit(handle, request):
         failure = binding.check_change(request)
     if failure is not None:
         return failure
+    _live(handle, "datastore_submit")  # never write on a session released during the checks
     try:
         applied = binding.apply_change(handle.session, request)
     except ProviderFailure as failure:

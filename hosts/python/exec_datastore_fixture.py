@@ -176,6 +176,8 @@ def fixture_env(seed):
             if isinstance(op, GeniaMap):
                 found.append((op.get("key") if "key" in _fields(op) else ABSENT,
                               op.get("value") if "value" in _fields(op) else ABSENT))
+            else:
+                found.append((ABSENT, ABSENT))  # keeps later positions true (w-4)
         return found
 
     def _valid(op):
