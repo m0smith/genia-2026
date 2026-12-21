@@ -348,6 +348,7 @@ def datastore_read_sheet(handle, request):
         try:
             cursor = handle.binding.read_sheet(handle.session, request)
         except ProviderFailure as failure:
+            read._check()
             return GeniaOptionErr(failure.reason, failure.context)
         with handle.lock:
             late = read.done
@@ -366,7 +367,9 @@ def datastore_read_sheet(handle, request):
         try:
             rows = _sheet_rows(cursor, read)
         except ProviderFailure as failure:
+            read._check()
             return GeniaOptionErr(failure.reason, failure.context)
+        read._check()  # s-8: nothing is returned after the owner's exit
         if rows is None:
             return GeniaOptionErr("datastore-limit", record(limit=symbol("sheet_rows")))
         return _build_sheet(columns, rows, values)
