@@ -1,0 +1,20 @@
+name: r32-datastore-sheet-row-limit
+category: eval
+description: Past the row limit the call returns datastore-limit, never a partial Sheet (TS4, s-5)
+requires: [datastore_tabular, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {collections: {users: {columns: [n], generate: 1000}}, sheet_row_limit: 3}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    o = lifecycle_scope([p], (s) -> {
+      d = lifecycle_context(s, quote(db)) |> unwrap_or(nil)
+      q = datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)
+      datastore_read_sheet(d, q)
+    })
+    st = datastore_fixture_stats(datastore_fixture_binding)
+    [o.result, st.pages_served, st.items_served]
+expected:
+  stdout: "[some(err(\"datastore-limit\", {limit: sheet_rows})), 2, 4]\n"
+  stderr: ""
+  exit_code: 0
