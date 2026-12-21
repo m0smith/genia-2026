@@ -134,12 +134,80 @@ def _validate_top_level(data: dict[str, Any], path: Path) -> None:
             raise ValueError(str(exc)) from exc
 
 
+_SEED_ADMISSIONS = {"nil", "string", "boolean", "bytes", "integer", "decimal", "rational", "float64", "list", "map",
+                    "map_keys"}
+
+
+def _seed_json_value(value: Any) -> bool:
+    """Whether a seed value is plain JSON data with no floats (V1: no float substitution)."""
+    if value is None or isinstance(value, (str, bool, int)):
+        return True
+    if isinstance(value, list):
+        return all(_seed_json_value(item) for item in value)
+    if isinstance(value, dict):
+        return all(isinstance(key, str) and _seed_json_value(item) for key, item in value.items())
+    return False
+
+
+def _valid_bound(value: Any, fields: tuple[str, ...]) -> bool:
+    """Whether an Integer or Decimal admission is a name or a bounds map with those Integer fields."""
+    if value in ("unbounded", "unsupported"):
+        return True
+    return (isinstance(value, dict) and set(value) == set(fields)
+            and all(type(value[field]) is int for field in fields))
+
+
+def _valid_values(values: Any) -> bool:
+    """Whether a seed `values` map can become the V2 admissions map."""
+    if not isinstance(values, dict) or not set(values) <= _SEED_ADMISSIONS:
+        return False
+    for name, value in values.items():
+        if name == "integer" and not _valid_bound(value, ("min", "max")):
+            return False
+        if name == "decimal" and not _valid_bound(value, ("digits",)):
+            return False
+        if name == "map_keys" and value not in ("string", "any"):
+            return False
+        if name not in ("integer", "decimal", "map_keys") and type(value) is not bool:
+            return False
+    return True
+
+
+def _valid_collection(collection: Any) -> bool:
+    """Whether one seed collection follows r-2, including the declared-column rule (§14)."""
+    if not isinstance(collection, dict) or not set(collection) <= {"columns", "items", "generate"}:
+        return False
+    columns = collection.get("columns")
+    if columns is not None and not (isinstance(columns, list) and all(isinstance(name, str) for name in columns)):
+        return False
+    generate = collection.get("generate", 0)
+    if type(generate) is not int or generate < 0:
+        return False
+    items = collection.get("items", [])
+    if not isinstance(items, list):
+        return False
+    for item in items:
+        if not (isinstance(item, dict) and set(item) == {"key", "value"} and _seed_json_value(item["key"])
+                and _seed_json_value(item["value"])):
+            return False
+        if columns is not None and not (isinstance(item["value"], dict) and set(item["value"]) == set(columns)):
+            return False
+    return columns is None or generate == 0 or set(columns) == {"n"}
+
+
 def validate_datastore_seed(seed: Any) -> None:
-    """Reject malformed deterministic fault controls before fixture execution."""
+    """Reject malformed fixture seeds and fault controls before fixture execution (§14, r-2)."""
     if not isinstance(seed, dict):
         raise ValueError("datastore_seed must be a mapping")
     for name, value in seed.items():
         if name in ("fail_exit", "unavailable") and type(value) is bool:
+            continue
+        if name == "fail_after" and type(value) is int and value >= 0:
+            continue
+        if name == "values" and _valid_values(value):
+            continue
+        if name == "collections" and isinstance(value, dict) and all(
+                isinstance(key, str) and _valid_collection(item) for key, item in value.items()):
             continue
         raise ValueError("invalid datastore_seed directive")
 

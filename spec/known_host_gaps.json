@@ -18,7 +18,14 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": [
-        "r32-datastore-acquisition"
+        "r32-datastore-acquisition",
+        "r32-datastore-get",
+        "r32-datastore-read-failure-fails-work",
+        "r32-datastore-read-pages-on-demand",
+        "r32-datastore-read-provider-failure",
+        "r32-datastore-read-scan-order",
+        "r32-datastore-read-secret-param",
+        "r32-datastore-request-invalid"
       ],
       "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
     },

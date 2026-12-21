@@ -20,9 +20,9 @@ def _env(seed):
     return fixture_env(seed)
 
 
-def _run(seed, work, tail="o"):
+def _run(seed, work, tail="o", defs=""):
     """Run `work` (a body using `d`, the live DataStore) in a scope and render `tail`."""
-    source = (PEER + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+    source = (PEER + defs + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
               + work + "\n})\n" + tail)
     return format_debug(run_source(source, _env(seed)))
 
@@ -61,15 +61,15 @@ def test_reads_pull_only_the_pages_demand_needs(n, pages, items):
     assert out == f"[{pages}, {items}, 1]"
 
 
-def _failing(route):
+def _failing(route, defs):
     """Five items with `fail_after: 3`, read through `route`."""
     seed = {"collections": {"users": {"generate": 5}}, "fail_after": 3}
-    return _run(seed, f"r = datastore_read(d, {_scan()})\n{route}", "[o.status, o.result]")
+    return _run(seed, f"r = datastore_read(d, {_scan()})\n{route}", "[o.status, o.result]", defs)
 
 
 def test_a_provider_failure_ends_the_flow_with_one_err():
     """Three `some` items, then one final `err(reason, context)` (R2)."""
-    out = _failing("g(x) = some(v) -> v.n | err(r, c) -> \"failed\"\nr |> map(g) |> collect")
+    out = _failing("r |> map(g) |> collect", 'g(x) = some(v) -> v.n | err(r, c) -> "failed"\n')
     assert out == '[ok, some([1, 2, 3, "failed"])]'
 
 
@@ -83,8 +83,8 @@ def test_the_tabular_route_fails_work_on_a_provider_failure():
 
 def test_keep_some_else_routes_the_failure_to_dead():
     """A stage that maps `err` to `none` sends the original item to `dead` once (R6)."""
-    out = _failing('dead = ref(0)\ng(x) = some(v) -> some(v.n) | err(r, c) -> none("read-failed")\n'
-                   "rows = r |> keep_some_else(g, (x) -> ref_update(dead, (k) -> k + 1)) |> collect\n[rows, ref_get(dead)]")
+    out = _failing("rows = r |> keep_some_else(g, (x) -> ref_update(dead, (k) -> k + 1)) |> collect\n[rows, ref_get(dead)]",
+                   'dead = ref(0)\ng(x) = some(v) -> some(v.n) | err(r, c) -> none("read-failed")\n')
     assert out == "[ok, some([[1, 2, 3], 1])]"
 
 
@@ -104,8 +104,8 @@ def test_a_secret_in_params_raises_at_the_call(params, identifier):
 def test_an_unsupported_dialect_is_the_flows_only_item():
     """A local check failure is one `err` item, with no provider call (R1a)."""
     work = ('req = unwrap_or(nil, datastore_request(quote(sqlite_sql), "select 1", []))\nbefore = calls()\n'
-            'items = datastore_read(d, req) |> collect\ng(x) = err(r, c) -> r\n[map(g, items), calls() - before]')
-    assert _run(USERS, work, "o.result") == 'some([["datastore-unsupported"], 0])'
+            'items = datastore_read(d, req) |> collect\n[map(g, items), calls() - before]')
+    assert _run(USERS, work, "o.result", "g(x) = err(r, c) -> r\n") == 'some([["datastore-unsupported"], 0])'
 
 
 def test_an_unadmitted_param_is_the_flows_only_item():

@@ -1,0 +1,14 @@
+name: r32-datastore-request-invalid
+category: eval
+description: A request with a non-symbol dialect or bad params is an err (r-4)
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    [datastore_request("fixture", {op: quote(scan)}, []), datastore_request(quote(fixture), {op: quote(scan)}, 5)]
+expected:
+  stdout: "[err(\"datastore-request-invalid\", {cause: shape}), err(\"datastore-request-invalid\", {cause: shape})]\n"
+  stderr: ""
+  exit_code: 0

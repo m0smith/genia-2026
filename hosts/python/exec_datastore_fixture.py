@@ -6,10 +6,62 @@ import sys
 from genia.builtins import make_program_env
 from genia.configuration import create_declassification_authority
 from genia import interpreter as genia_interpreter
-from genia.datastore import Binding, record
+from genia.datastore import ABSENT, Binding, ProviderFailure, record
+from genia.datastore_values import admissions
+from genia.equality import genia_equal
 from genia.utf8 import format_debug
-from genia.values import GeniaConfigProvider, symbol
+from genia.values import GeniaConfigProvider, GeniaMap, GeniaSymbol, make_none, symbol
 from tools.spec_runner.loader import validate_datastore_seed
+
+PAGE_SIZE = 2  # The only contracted page size (§14).
+_ALL = dict(nil=True, string=True, boolean=True, bytes=True, integer="unbounded", decimal="unbounded",
+            rational=True, float64=True, list=True, map=True, map_keys="any")
+
+
+def _genia(value):
+    """Turn validated seed JSON into Genia data: null is nil, objects are Maps."""
+    if value is None:
+        return make_none("nil")
+    if isinstance(value, list):
+        return [_genia(item) for item in value]
+    if isinstance(value, dict):
+        result = GeniaMap()
+        for key, item in value.items():
+            result = result.put(key, _genia(item))
+        return result
+    return value
+
+
+def _admissions(values):
+    """The V2 map a seed declares, or every kind with any keys (r-2)."""
+    if values is None:
+        return admissions(**_ALL)
+    def bound(value):
+        """A name stays a name; a bounds object becomes a Genia map."""
+        return value if isinstance(value, str) else _genia(value)
+    declared = {name: bound(value) if name in ("integer", "decimal") else value for name, value in values.items()}
+    return admissions(**declared)
+
+
+def _collections(seed):
+    """Seeded items per collection, in seed order, then generated items (r-2, r-3)."""
+    result = {}
+    for name, collection in seed.get("collections", {}).items():
+        items = [[_genia(item["key"]), _genia(item["value"])] for item in collection.get("items", [])]
+        items += [[i, GeniaMap().put("n", i)] for i in range(1, collection.get("generate", 0) + 1)]
+        result[name] = items
+    return result
+
+
+def _body_error():
+    """r-5: a body the fixture cannot run."""
+    return ProviderFailure("datastore-request-invalid", record(cause=symbol("body")))
+
+
+def _op(body, name):
+    """Whether a body is a fixture map for `op: quote(name)`."""
+    op = body.get("op") if isinstance(body, GeniaMap) else None
+    return isinstance(op, GeniaSymbol) and op.name == name
 
 
 def fixture_env(seed):
@@ -30,7 +82,70 @@ def fixture_env(seed):
         if seed.get("fail_exit"):
             raise RuntimeError("exit")
 
-    binding = Binding("fixture", ("user", "password"), acquire, release)
+    store = _collections(seed)
+    fail_after = seed.get("fail_after")
+
+    class Cursor:
+        """Serve one scan page per provider call, failing after `fail_after` items when seeded."""
+
+        def __init__(self, items):
+            """Start before the first item."""
+            self.items, self.position, self.served = items, 0, 0
+
+        def next_page(self):
+            """Return the next page of at most PAGE_SIZE values, or None at the end."""
+            if self.position >= len(self.items):
+                return None
+            counters["provider_calls"] += 1
+            counters["pages_served"] += 1
+            page = self.items[self.position:self.position + PAGE_SIZE]
+            self.position += len(page)
+            return Page(self, page)
+
+        def close(self):
+            """Count one finalization."""
+            counters["finalizations"] += 1
+
+    class Page(list):
+        """A page whose items count as served only when pulled."""
+
+        def __init__(self, cursor, values):
+            """Keep the cursor to count against."""
+            super().__init__(values)
+            self.cursor = cursor
+
+        def __iter__(self):
+            """Count each pulled item, and raise the seeded failure in place of item fail_after + 1."""
+            for value in list.__iter__(self):
+                if fail_after is not None and self.cursor.served >= fail_after:
+                    raise ProviderFailure("datastore-unavailable", record(stage=symbol("read")))
+                self.cursor.served += 1
+                counters["items_served"] += 1
+                yield value
+
+    def read(session, request):
+        """Open a scan; any other body fails on first pull (r-5)."""
+        body = request.body
+        if not (_op(body, "scan") and isinstance(body.get("collection"), str)):
+            counters["provider_calls"] += 1
+            raise _body_error()
+        return Cursor([value for _key, value in store.get(body.get("collection"), [])])
+
+    def get(session, key):
+        """Find one `{collection, key}` (r-1), by Genia equality."""
+        counters["provider_calls"] += 1
+        if not (isinstance(key, GeniaMap) and set(name for name, _value in key.items()) == {"collection", "key"}
+                and isinstance(key.get("collection"), str)):
+            raise ProviderFailure("datastore-request-invalid", record(cause=symbol("body")))
+        for stored_key, value in store.get(key.get("collection"), []):
+            if genia_equal(stored_key, key.get("key")):
+                return value
+        return ABSENT
+
+    declared = record(read=True, key_lookup=True, tabular_read=False, submit=False, atomic_submit=False,
+                      transaction=False, change_feed=False, resume=False, dialects=[symbol("fixture")],
+                      values=_admissions(seed.get("values")))
+    binding = Binding("fixture", ("user", "password"), acquire, release, capabilities=declared, read=read, get=get)
 
     def stats(candidate):
         """Expose a snapshot of the counters for this binding only."""

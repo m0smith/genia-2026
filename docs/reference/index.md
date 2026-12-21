@@ -1,6 +1,6 @@
 # Function Reference
 
-Alphabetical index of the **309** out-of-the-box Genia functions available from the autoloaded prelude and Python reference host. Every entry is generated from canonical documentation metadata -- see [the @doc Style Guide](../style/doc-style.md). Do not edit these pages by hand.
+Alphabetical index of the **312** out-of-the-box Genia functions available from the autoloaded prelude and Python reference host. Every entry is generated from canonical documentation metadata -- see [the @doc Style Guide](../style/doc-style.md). Do not edit these pages by hand.
 
 ## All functions (A-Z)
 
@@ -80,7 +80,10 @@ Alphabetical index of the **309** out-of-the-box Genia functions available from 
 | [`contains`](functions/contains.md) | string | `contains(haystack, needle)` | Check whether `needle` occurs inside `haystack`. |
 | [`count`](functions/count.md) | list | `count(xs)` | Count elements in a list. |
 | [`datastore_capabilities`](functions/datastore_capabilities.md) | Lifecycle | `datastore_capabilities(datastore)` | Report the capabilities of a live DataStore handle. |
+| [`datastore_get`](functions/datastore_get.md) | Lifecycle | `datastore_get(datastore, key)` | Look up one key on a live DataStore handle. |
 | [`datastore_peer`](functions/datastore_peer.md) | Lifecycle | `datastore_peer(name, provider_binding, config_provider, authority)` | Build a lifecycle peer from an explicit host binding, configuration and authority. |
+| [`datastore_read`](functions/datastore_read.md) | Lifecycle | `datastore_read(datastore, request)` | Read a request lazily as a Flow of Option items. |
+| [`datastore_request`](functions/datastore_request.md) | Lifecycle | `datastore_request(dialect, body, params)` | Build an opaque, provider-dialect request. |
 | [`debug_repr`](functions/debug_repr.md) | I/O | `debug_repr(value)` | Return the deterministic debug representation of a value. |
 | [`dec`](functions/dec.md) | math | `dec(x)` | Decrement a number by one. |
 | [`declassify`](functions/declassify.md) | Configuration | `declassify(authority, value)` | Declassify a protected value with matching explicit authority. |
@@ -388,7 +391,10 @@ Alphabetical index of the **309** out-of-the-box Genia functions available from 
 ### Lifecycle
 
 - [`datastore_capabilities`](functions/datastore_capabilities.md) - Report the capabilities of a live DataStore handle.
+- [`datastore_get`](functions/datastore_get.md) - Look up one key on a live DataStore handle.
 - [`datastore_peer`](functions/datastore_peer.md) - Build a lifecycle peer from an explicit host binding, configuration and authority.
+- [`datastore_read`](functions/datastore_read.md) - Read a request lazily as a Flow of Option items.
+- [`datastore_request`](functions/datastore_request.md) - Build an opaque, provider-dialect request.
 - [`lifecycle_child`](functions/lifecycle_child.md) - Run a child execution scope nested under an active parent scope handle.
 - [`lifecycle_config`](functions/lifecycle_config.md) - Bind an already-constructed configuration provider as a reserved, non-shadowable lifecycle peer.
 - [`lifecycle_context`](functions/lifecycle_context.md) - Read inward-only lifecycle context exposed by an entered peer or an ancestor scope.

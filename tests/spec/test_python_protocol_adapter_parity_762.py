@@ -29,8 +29,8 @@ def test_full_shared_spec_suite_matches_in_process_path_through_subprocess_proto
     out = capsys.readouterr().out
 
     # E16-2 leaves 18 Python-host-only fixture/debug cases unsupported over
-    # the generic protocol. E32-1 adds r32-datastore-acquisition, which stays
-    # unsupported while datastore_core is staged (issue #1393). Every other
+    # the generic protocol. E32-1 and E32-3 add 8 r32-datastore-* cases, which
+    # stay unsupported while datastore_core is staged (issue #1393). Every other
     # discovered case must pass.
     summary = re.search(
         r"Summary: total=(?P<total>\d+) passed=(?P<passed>\d+) "
@@ -41,7 +41,7 @@ def test_full_shared_spec_suite_matches_in_process_path_through_subprocess_proto
     )
     assert summary is not None
     counts = {name: int(value) for name, value in summary.groupdict().items()}
-    assert counts["unsupported"] == 19
+    assert counts["unsupported"] == 26
     assert counts["passed"] == counts["total"] - counts["unsupported"]
     assert counts["failed"] == 0
     assert counts["protocol_error"] == 0
