@@ -9,8 +9,8 @@ input:
     p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
     o = lifecycle_scope([p], (s) -> datastore_read(lifecycle_context(s, quote(db)) |> unwrap_or(nil), datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)) |> keep_some |> collect)
     f = o.primary_failure
-    [o.status, f.phase]
+    [o.status, f.phase, contains(f.reason, "keep_some expected items")]
 expected:
-  stdout: "[error, work]\n"
+  stdout: "[error, work, true]\n"
   stderr: ""
   exit_code: 0
