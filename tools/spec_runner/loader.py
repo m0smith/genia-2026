@@ -178,7 +178,8 @@ def _valid_collection(collection: Any) -> bool:
     if not isinstance(collection, dict) or not set(collection) <= {"columns", "items", "generate"}:
         return False
     columns = collection.get("columns")
-    if columns is not None and not (isinstance(columns, list) and all(isinstance(name, str) for name in columns)):
+    if columns is not None and not (isinstance(columns, list) and columns
+                                    and all(isinstance(name, str) for name in columns)):
         return False
     generate = collection.get("generate", 0)
     if type(generate) is not int or generate < 0:
@@ -202,7 +203,7 @@ def validate_datastore_seed(seed: Any) -> None:
     for name, value in seed.items():
         if name in ("fail_exit", "unavailable") and type(value) is bool:
             continue
-        if name == "fail_after" and type(value) is int and value >= 0:
+        if name in ("fail_after", "sheet_row_limit") and type(value) is int and value >= 0:
             continue
         if name == "values" and _valid_values(value):
             continue

@@ -83,6 +83,8 @@ def fixture_env(seed):
             raise RuntimeError("exit")
 
     store = _collections(seed)
+    declared_columns = {name: collection["columns"] for name, collection in seed.get("collections", {}).items()
+                        if "columns" in collection}
     fail_after = seed.get("fail_after")
 
     class Cursor:
@@ -131,6 +133,21 @@ def fixture_env(seed):
             raise _body_error()
         return Cursor([value for _key, value in store.get(body.get("collection"), [])])
 
+    def read_sheet(session, request):
+        """Open a scan with its declared columns; refuse writes and undeclared columns locally (s-1)."""
+        body = request.body
+        if _op(body, "put") or _op(body, "delete"):
+            raise ProviderFailure("datastore-request-invalid", record(cause=symbol("not_read_only")))
+        collection = body.get("collection") if isinstance(body, GeniaMap) else None
+        if _op(body, "scan") and isinstance(collection, str):
+            if collection not in declared_columns:
+                raise ProviderFailure("datastore-request-invalid", record(cause=symbol("no_columns")))
+            cursor = Cursor([value for _key, value in store[collection]])
+            cursor.columns, cursor.row_limit = declared_columns[collection], seed.get("sheet_row_limit")
+            return cursor
+        counters["provider_calls"] += 1
+        raise _body_error()
+
     def get(session, key):
         """Find one `{collection, key}` (r-1), by Genia equality."""
         counters["provider_calls"] += 1
@@ -142,10 +159,11 @@ def fixture_env(seed):
                 return value
         return ABSENT
 
-    declared = record(read=True, key_lookup=True, tabular_read=False, submit=False, atomic_submit=False,
+    declared = record(read=True, key_lookup=True, tabular_read=True, submit=False, atomic_submit=False,
                       transaction=False, change_feed=False, resume=False, dialects=[symbol("fixture")],
                       values=_admissions(seed.get("values")))
-    binding = Binding("fixture", ("user", "password"), acquire, release, capabilities=declared, read=read, get=get)
+    binding = Binding("fixture", ("user", "password"), acquire, release, capabilities=declared, read=read, get=get,
+                      read_sheet=read_sheet)
 
     def stats(candidate):
         """Expose a snapshot of the counters for this binding only."""

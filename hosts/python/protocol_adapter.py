@@ -44,7 +44,7 @@ _PARTIAL_CAPABILITIES = frozenset({"shared_spec_runner"})
 # ``default_open_functions`` at RED and issue #1250 (Slice E2.4) staged
 # ``closed_functions`` the same way; each was removed once every gated case
 # passed through this adapter.
-_VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset({"datastore_core"})
+_VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset({"datastore_core", "datastore_tabular"})
 
 
 def _python_claimed_capabilities() -> dict[str, str]:

@@ -68,6 +68,7 @@
   "optional_capabilities": [
     "lifecycle",
     "datastore_core",
+    "datastore_tabular",
     "cli_pipe_mode",
     "repl",
     "flow_phase_1",

@@ -376,7 +376,7 @@ opaque capabilities and deterministic offline fixtures.
 
 - **Release status.** R10 is release-complete. R11 E11-1 through E11-8 are complete. R12 is release-complete through E12-9. R13 is release-complete through E13-8.
   R14 is complete (section 9.8). Their APIs are Experimental, shared conformance Partial, and Python their only host.
-- **E32-1/E32-3** (Experimental, Python; `docs/design/r32-portable-data-store-contract.md`): `datastore_peer` (own `enter`/`exit`), `datastore_capabilities`, opaque `datastore_request`, lazy `datastore_read` (`some` items, final `err`; expires with scope), `datastore_get`; `datastore_core` unsupported.
+- **E32-1/3/6** (Experimental Python; `docs/design/r32-portable-data-store-contract.md`): `datastore_peer` (own `enter`/`exit`), `datastore_capabilities`, opaque `datastore_request`, lazy `datastore_read` (`some` items, final `err`, scoped), eager `datastore_read_sheet`, `datastore_get`; `datastore_core` unsupported.
 - **R10 configuration and protected values.**
   - `config_provider(sources)` builds an explicit opaque immutable snapshot and returns `some(provider)` or a normalized `err(...)`.
     Descriptors are `{kind: quote(values), values: map}` and capability-backed `{kind: quote(environment)}`; the first source containing a key

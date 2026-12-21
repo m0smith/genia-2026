@@ -55,7 +55,7 @@ def test_rows_come_in_declared_column_order_with_null_as_nil():
     """TS2, TS5, s-3: two rows; a null is `none("nil")`."""
     out = _sheet(TWO, tail="sh = unwrap_or(nil, unwrap_or(nil, o.result))\n[shape(sh), rows(sh)]")
     assert out == ('[[[rows, 2], [columns, 2]], [[["id", 1], ["email", "a@example.test"]], '
-                   '[["id", 2], ["email", nil]]]]')
+                   '[["id", 2], ["email", none("nil")]]]]')
 
 
 def test_the_sheet_outlives_its_scope():

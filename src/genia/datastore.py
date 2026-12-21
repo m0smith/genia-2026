@@ -6,6 +6,7 @@ from .configuration import (
     _valid_key, declassify, get_secret_configuration, reject_declassification_authority, reject_protected,
 )
 from .datastore_values import check_storable
+from .sheet import make_sheet
 from .lifecycle_runtime import GeniaLifecycleScope
 from .values import (
     GeniaConfigProvider, GeniaDeclassificationAuthority, GeniaFlow, GeniaMap, GeniaOptionErr,
@@ -41,10 +42,14 @@ class Binding:
     `capabilities` is the §4 record minus `provider` (None: nothing supported).
     `read(session, request)` returns a cursor with `next_page()`, giving a list
     of values or None at the end, and `close()`. `get(session, key)` returns the
-    value or ABSENT. Both raise ProviderFailure for provider-reported failures.
+    value or ABSENT. `read_sheet(session, request)` returns a cursor that also
+    has `columns` (names in the provider's order) and `row_limit` (an Integer
+    or None), after refusing a request that would write or that produces no
+    column description. All raise ProviderFailure for provider-reported failures.
     """
 
-    def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None):
+    def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None,
+                 read_sheet=None):
         """Capture trusted callbacks without contacting the provider."""
         self.provider = provider
         self.keys = tuple(keys)
@@ -53,6 +58,7 @@ class Binding:
         self.capabilities = capabilities
         self.read = read
         self.get = get
+        self.read_sheet = read_sheet
 
     def __repr__(self):
         """Keep keys, callbacks and credentials out of rendering."""
@@ -252,6 +258,82 @@ def datastore_read(handle, request):
         return _single(failure)
     read = _Read(handle, request)
     return GeniaFlow(read.items, label="datastore_read")
+
+
+def _first_repeat(columns):
+    """The zero-based position of the first repeated column name, or None (TS3)."""
+    seen = set()
+    for position, name in enumerate(columns):
+        if name in seen:
+            return position
+        seen.add(name)
+    return None
+
+
+def _cell_failure(failure, row, column):
+    """Prefix a cell's V3 failure path with its row and column, both from 1 (s-2)."""
+    context = failure.context
+    path = [record(row=row), record(column=column)] + list(context.get("path"))
+    return GeniaOptionErr(failure.reason, record(path=path, kind=context.get("kind")))
+
+
+def _sheet_rows(cursor):
+    """Read every page, stopping at the first page past the row limit (TS4, s-4, s-5)."""
+    rows = []
+    while True:
+        page = cursor.next_page()
+        if page is None:
+            return rows
+        rows.extend(page)
+        if cursor.row_limit is not None and len(rows) > cursor.row_limit:
+            return None
+
+
+def _build_sheet(columns, rows, values):
+    """Check each cell in row then column order, then build the Sheet (TS5, s-3)."""
+    cells = [[] for _ in columns]
+    for row_number, row in enumerate(rows, start=1):
+        for column_number, name in enumerate(columns, start=1):
+            cell = row.get(name)
+            failure = check_storable(cell, values, "read_sheet")
+            if failure is not None:
+                return _cell_failure(failure, row_number, column_number)
+            cells[column_number - 1].append(cell)
+    return GeniaOptionSome(make_sheet([[name, column] for name, column in zip(columns, cells)]))
+
+
+def datastore_read_sheet(handle, request):
+    """Read a whole result into a Sheet, eagerly; every failure is a returned err (§12 TS1–TS7)."""
+    _live(handle, "datastore_read_sheet")
+    if not isinstance(request, _Request):
+        raise TypeError("datastore-misuse: datastore_read_sheet")
+    _secure([request.body, request.params], "read_sheet")
+    if _capability(handle, "tabular_read") is not True:
+        return _unsupported("tabular_read")
+    if request.dialect not in (_capability(handle, "dialects") or []):
+        return GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects")))
+    values = _capability(handle, "values")
+    failure = check_storable(request.params, values, "read_sheet")
+    if failure is not None:
+        return failure
+    try:
+        cursor = handle.binding.read_sheet(handle.session, request)
+    except ProviderFailure as failure:
+        return GeniaOptionErr(failure.reason, failure.context)
+    try:
+        columns = list(cursor.columns)
+        repeat = _first_repeat(columns)
+        if repeat is not None:
+            return GeniaOptionErr("datastore-columns-ambiguous", record(position=repeat))
+        try:
+            rows = _sheet_rows(cursor)
+        except ProviderFailure as failure:
+            return GeniaOptionErr(failure.reason, failure.context)
+        if rows is None:
+            return GeniaOptionErr("datastore-limit", record(limit=symbol("sheet_rows")))
+        return _build_sheet(columns, rows, values)
+    finally:
+        cursor.close()
 
 
 def datastore_get(handle, key):
