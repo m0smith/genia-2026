@@ -285,10 +285,36 @@ def test_the_transactional_datastore_expires_at_exit():
     assert out == "true"
 
 
-def test_an_open_read_is_finalized_at_exit():
+@pytest.mark.parametrize("fail_close", [False, True])
+def test_an_open_read_is_finalized_at_exit(fail_close):
     """x-9, T7: a partly pulled read is closed once at exit, its next pull raises, and the transaction commits."""
     env = _env({"collections": {"users": {"generate": 5}}})
     held = {}
+    events = []
+    binding = env.get("datastore_fixture_binding")
+    read, commit = binding.read, binding.commit
+
+    def read_traced(session, request):
+        """Expose cursor close order even when closing raises."""
+        cursor = read(session, request)
+        close = cursor.close
+
+        def close_traced():
+            """Simulate a close fault after recording finalization."""
+            events.append("close")
+            close()
+            if fail_close:
+                raise RuntimeError("fixture close failure")
+
+        cursor.close = close_traced
+        return cursor
+
+    def commit_traced(session):
+        """Record when the provider receives commit."""
+        events.append("commit")
+        return commit(session)
+
+    binding.read, binding.commit = read_traced, commit_traced
 
     def keep(flow):
         """Pull one item and keep the rest of the iteration for later."""
@@ -300,6 +326,7 @@ def test_an_open_read_is_finalized_at_exit():
     out = _run(None, "o = lifecycle_scope([p, tx], (s) -> keep_one(datastore_read(handle(s, quote(tx)), scan_req(\"users\"))))\n"
                "c = st()\n[o.status, c.finalizations, c.commits]", env)
     assert out == "[ok, 1, 1]"
+    assert events == ["close", "commit"]
     with pytest.raises(TypeError, match="datastore-expired: datastore_read"):
         next(held["rest"])
 
@@ -340,3 +367,30 @@ def test_local_read_error_expires_with_transaction():
                'escaped = unwrap_or(nil, o.result)', env)
     with pytest.raises(TypeError, match="datastore-expired: datastore_read"):
         run_source("escaped |> collect", env)
+
+
+def test_ignored_sheet_error_commits():
+    """§16 tabular reads: verify the actual fail_after error as well as the normal return."""
+    seed = {"collections": {"users": {"columns": ["n"], "generate": 2}}, "fail_after": 1}
+    out = _run(seed, 'o = lifecycle_scope([p, tx], (s) -> {\n'
+               ' failure = datastore_read_sheet(handle(s, quote(tx)), scan_req("users"))\n'
+               ' [failure, "done"] })\nc = st()\n[o.status, o.result, c.commits, c.rollbacks]')
+    assert out == '[ok, some([err("datastore-unavailable", {stage: read}), "done"]), 1, 0]'
+
+
+@pytest.mark.parametrize("require", [False, True])
+def test_failed_child_only_rolls_back_when_propagated(require):
+    """T4: a returned failed child report is data until lifecycle_require raises."""
+    child = "lifecycle_child(s, [], (c) -> 1 / 0)"
+    work = f"lifecycle_require({child})" if require else child
+    out = _run(USERS, f"o = lifecycle_scope([p, tx], (s) -> {work})\n"
+               "c = st()\n[o.status, c.commits, c.rollbacks]")
+    assert out == ("[error, 0, 1]" if require else "[ok, 1, 0]")
+
+
+def test_second_transaction_in_same_scope_unwinds_first():
+    """x-3: the second enter fails and the first transaction rolls back."""
+    out = _run(USERS, 'tx2 = datastore_transaction_peer(quote(second), quote(db))\n'
+               'o = lifecycle_scope([p, tx, tx2], (s) -> 1)\n'
+               'c = st()\n[brief(o.primary_failure), c.commits, c.rollbacks]')
+    assert out == '[[enter, "datastore-misuse", {cause: nested_transaction}], 0, 1]'

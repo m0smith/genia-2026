@@ -8,18 +8,6 @@ input:
   source: |
     p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
     tx = datastore_transaction_peer(quote(tx), quote(db))
-    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
-    put(k) = datastore_request(quote(fixture), {op: quote(put), collection: "users", key: k, value: {name: "c"}, if_absent: false}, []) |> unwrap_or(nil)
-    scan_req() = datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)
-    test_peer(n, exited) = {
-      m = {name: n, enter: (s) -> some(n), exit: (s, r) -> exited}
-      m
-    }
-    after() = {
-      q = datastore_peer(quote(db2), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
-      a = lifecycle_scope([q], (s) -> datastore_read(handle(s, quote(db2)), scan_req()) |> collect)
-      a.result |> unwrap_or(nil)
-    }
     o = lifecycle_scope([p, tx], (s) -> 1 / 0)
     f = o.primary_failure
     st = datastore_fixture_stats(datastore_fixture_binding)
