@@ -1,0 +1,182 @@
+"""R32 `datastore_read_sheet` on the fixture (contract §12 TS1–TS7, §14, v3.11 s-1 to s-7; issue #1393 E32-6)."""
+
+import pytest
+
+from genia import run_source
+from genia.utf8 import format_debug
+
+PEER = ("p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, "
+        "some(datastore_fixture_authority))\n")
+STATS = "st = datastore_fixture_stats(datastore_fixture_binding)\n"
+COLS = ["id", "email"]
+TWO = {"collections": {"users": {"columns": COLS, "items": [
+    {"key": 1, "value": {"id": 1, "email": "a@example.test"}},
+    {"key": 2, "value": {"id": 2, "email": None}}]}}}
+
+
+def _env(seed):
+    """A fresh fixture environment for one case."""
+    from hosts.python.exec_datastore_fixture import fixture_env
+
+    return fixture_env(seed)
+
+
+def _body(op="scan", collection="users"):
+    """A fixture body map expression."""
+    extra = ', key: 3, value: {id: 3}, if_absent: false' if op == "put" else ""
+    return f'{{op: quote({op}), collection: "{collection}"{extra}}}'
+
+
+def _sheet(seed, body=None, params="[]", tail="o.result", defs=""):
+    """Read a Sheet in a scope and render `tail`."""
+    body = body or _body()
+    source = (PEER + defs + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+              f" q = unwrap_or(nil, datastore_request(quote(fixture), {body}, {params}))\n"
+              " datastore_read_sheet(d, q)\n})\n" + STATS + tail)
+    return format_debug(run_source(source, _env(seed)))
+
+
+def test_tabular_read_is_reported():
+    """The fixture now declares `tabular_read` (s-7)."""
+    out = format_debug(run_source(PEER + "o = lifecycle_scope([p], (s) -> datastore_capabilities("
+                                  "unwrap_or(nil, lifecycle_context(s, quote(db)))))\nc = unwrap_or(nil, o.result)\n"
+                                  "c.tabular_read", _env({})))
+    assert out == "true"
+
+
+def test_an_empty_declared_collection_keeps_its_columns():
+    """TS2: zero rows, declared columns."""
+    seed = {"collections": {"users": {"columns": COLS, "items": []}}}
+    out = _sheet(seed, tail="sh = unwrap_or(nil, unwrap_or(nil, o.result))\n[shape(sh), columns(sh)]")
+    assert out == '[[[rows, 0], [columns, 2]], ["id", "email"]]'
+
+
+def test_rows_come_in_declared_column_order_with_null_as_nil():
+    """TS2, TS5, s-3: two rows; a null is `none("nil")`."""
+    out = _sheet(TWO, tail="sh = unwrap_or(nil, unwrap_or(nil, o.result))\n[shape(sh), rows(sh)]")
+    assert out == ('[[[rows, 2], [columns, 2]], [[["id", 1], ["email", "a@example.test"]], '
+                   '[["id", 2], ["email", nil]]]]')
+
+
+def test_the_sheet_outlives_its_scope():
+    """TS4: the result is eager, so no expiry applies to it."""
+    out = _sheet(TWO, tail="sh = unwrap_or(nil, unwrap_or(nil, o.result))\nshape(sh)")
+    assert out == "[[rows, 2], [columns, 2]]"
+
+
+def test_a_repeated_column_is_ambiguous():
+    """TS3: the zero-based position of the first repeat."""
+    seed = {"collections": {"users": {"columns": ["id", "id"], "items": [{"key": 1, "value": {"id": 1}}]}}}
+    assert _sheet(seed) == 'some(err("datastore-columns-ambiguous", {position: 1}))'
+
+
+@pytest.mark.parametrize("collection", ["plain", "missing"])
+def test_no_declared_columns_is_no_columns(collection):
+    """TS1, s-1: detected locally, with no provider call, and `tabular_read` stays true."""
+    seed = {"collections": {"plain": {"items": [{"key": 1, "value": {"id": 1}}]}}}
+    out = _sheet(seed, _body(collection=collection), tail="[o.result, st.provider_calls]")
+    assert out == '[some(err("datastore-request-invalid", {cause: no_columns})), 1]'
+
+
+@pytest.mark.parametrize("op", ["put", "delete"])
+def test_a_write_body_is_not_read_only(op):
+    """TS1, s-1: refused locally, with no provider call beyond acquisition."""
+    body = _body(op) if op == "put" else '{op: quote(delete), collection: "users", key: 1}'
+    out = _sheet(TWO, body, tail="[o.result, st.provider_calls]")
+    assert out == '[some(err("datastore-request-invalid", {cause: not_read_only})), 1]'
+
+
+def test_an_unknown_body_follows_r5():
+    """s-1: one provider call, then `cause: body`, returned."""
+    out = _sheet(TWO, "{op: quote(nope)}", tail="[o.result, st.provider_calls]")
+    assert out == '[some(err("datastore-request-invalid", {cause: body})), 2]'
+
+
+def test_check_order_puts_dialect_before_body_checks():
+    """s-1: an unknown dialect wins over a write body."""
+    source = (PEER + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+              ' q = unwrap_or(nil, datastore_request(quote(sqlite_sql), {op: quote(put)}, []))\n'
+              " datastore_read_sheet(d, q)\n})\no.result")
+    assert format_debug(run_source(source, _env(TWO))) == \
+        'some(err("datastore-unsupported", {capability: dialects}))'
+
+
+def test_a_secret_param_raises_at_the_call():
+    """S1, s-1 step 1."""
+    out = _sheet(TWO, params='[secret_get(datastore_fixture_config, "user", quote(use))]',
+                 tail="f = o.primary_failure\n[o.status, f.phase, f.reason, st.pages_served]")
+    assert out.startswith("[error, work, ") and "protected-value: datastore.read_sheet" in out
+    assert out.endswith(", 0]") and "fixture-user" not in out
+
+
+def test_an_unadmitted_cell_fails_the_whole_call_with_its_path():
+    """TS5, s-2, s-3: row and column by position, then the m-1 steps."""
+    seed = {"values": {"integer": "unbounded", "string": True, "list": True, "map": True},
+            "collections": {"users": {"columns": ["id", "tags"], "items": [
+                {"key": 1, "value": {"id": 1, "tags": []}},
+                {"key": 2, "value": {"id": 2, "tags": ["x", True]}}]}}}
+    assert _sheet(seed) == \
+        'some(err("datastore-value-unrepresentable", {path: [{row: 2}, {column: 2}, {item: 2}], kind: boolean}))'
+
+
+@pytest.mark.parametrize("n, rows, result", [(4, 4, "rows"), (3, 4, "limit")])
+def test_the_row_limit(n, rows, result):
+    """TS4, s-5: exactly n rows succeed; past n is `datastore-limit`, never a partial Sheet."""
+    seed = {"collections": {"big": {"columns": ["n"], "generate": rows}}, "sheet_row_limit": n}
+    shape = "g(r) = some(some(sh)) -> shape(sh) | other -> other\n"
+    out = _sheet(seed, _body(collection="big"), tail="[g(o.result), st.items_served, st.finalizations]", defs=shape)
+    expected = "[[rows, 4], [columns, 1]]" if result == "rows" else 'some(err("datastore-limit", {limit: sheet_rows}))'
+    assert out == f"[{expected}, 4, 1]'
+
+
+def test_the_row_limit_stops_at_the_page_past_n():
+    """s-5: on 1000 rows with limit 3, only two pages are read."""
+    seed = {"collections": {"big": {"columns": ["n"], "generate": 1000}}, "sheet_row_limit": 3}
+    out = _sheet(seed, _body(collection="big"), tail="[o.result, st.pages_served, st.items_served]")
+    assert out == '[some(err("datastore-limit", {limit: sheet_rows})), 2, 4]'
+
+
+def test_paging_counts_like_a_scan():
+    """s-4: 5 rows in pages of 2 is 3 pages, 5 items, one finalization."""
+    seed = {"collections": {"big": {"columns": ["n"], "generate": 5}}}
+    out = _sheet(seed, _body(collection="big"),
+                 tail="sh = unwrap_or(nil, unwrap_or(nil, o.result))\n[shape(sh), st.pages_served, st.items_served, st.finalizations]")
+    assert out == "[[[rows, 5], [columns, 1]], 3, 5, 1]"
+
+
+def test_a_provider_failure_is_returned_never_a_partial_sheet():
+    """TS6, s-6."""
+    seed = {"collections": {"big": {"columns": ["n"], "generate": 5}}, "fail_after": 3}
+    out = _sheet(seed, _body(collection="big"), tail="[o.status, o.result]")
+    assert out == '[ok, some(err("datastore-unavailable", {stage: read}))]'
+
+
+def test_without_tabular_read_is_unsupported():
+    """TS1: the capability check comes before the dialect and body checks."""
+    from genia import datastore
+
+    handle = datastore._Handle("t", datastore.Binding("t", (), None, None, capabilities=datastore.record(
+        read=True, tabular_read=False, dialects=[])), object())
+    request = datastore._Request(datastore.symbol("other"), None, [])
+    assert format_debug(datastore.datastore_read_sheet(handle, request)) == \
+        'err("datastore-unsupported", {capability: tabular_read})'
+
+
+@pytest.mark.parametrize("call", ["datastore_read_sheet(5, 1)"])
+def test_a_non_datastore_is_misuse(call):
+    """§13."""
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        run_source(call, _env({}))
+
+
+def test_an_empty_column_list_is_a_setup_error():
+    """s-7."""
+    with pytest.raises(ValueError, match="datastore_seed"):
+        _env({"collections": {"users": {"columns": [], "items": []}}})
+
+
+@pytest.mark.parametrize("seed", [{"sheet_row_limit": -1}, {"sheet_row_limit": "3"}])
+def test_a_bad_row_limit_is_a_setup_error(seed):
+    """TS4."""
+    with pytest.raises(ValueError, match="datastore_seed"):
+        _env(seed)
