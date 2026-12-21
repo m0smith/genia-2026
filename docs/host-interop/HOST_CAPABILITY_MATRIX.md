@@ -189,4 +189,4 @@ The core-library lane tracks C++ delivery for R33 under #1018.
 
 ## R32 acquisition
 
-Python supports the R14 `lifecycle` gate. Both hosts leave `datastore_core` and `datastore_tabular` unsupported while R32 is staged; Python's `datastore_tabular` waits for the E32-9 SQLite proof. Python checks acquisition directly with isolated fixture tests. The external applicability gate skips the full core family. C++ configuration parity is in place (R32 E32-CP); C++ lifecycle parity remains a prerequisite for C++ DataStore work.
+Python supports R14 `lifecycle` and, from E32-7, `datastore_core`. The external adapter runs core cases with the isolated fixture on Python and skips them on C++. Both hosts report `datastore_tabular` as unsupported pending the E32-9 SQLite proof on Python. C++ configuration parity is in place (R32 E32-CP); C++ lifecycle parity remains a prerequisite for C++ DataStore work.
