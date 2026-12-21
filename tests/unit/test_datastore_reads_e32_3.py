@@ -1,0 +1,211 @@
+"""R32 reads, requests and key lookup on the fixture (contract §6, §7, §14; issue #1393 E32-3)."""
+
+import pytest
+
+from genia import run_source
+from genia.utf8 import format_debug
+
+PEER = ("p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, "
+        "some(datastore_fixture_authority))\n"
+        "calls() = { st = datastore_fixture_stats(datastore_fixture_binding)\n st.provider_calls }\n")
+USERS = {"collections": {"users": {"items": [
+    {"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}, {"key": 3, "value": {"name": "c"}}]}}}
+FAILED = "keep_some expected items to be some(...) or none(...), received err"
+
+
+def _env(seed):
+    """A fresh fixture environment for one case."""
+    from hosts.python.exec_datastore_fixture import fixture_env
+
+    return fixture_env(seed)
+
+
+def _run(seed, work, tail="o"):
+    """Run `work` (a body using `d`, the live DataStore) in a scope and render `tail`."""
+    source = (PEER + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+              + work + "\n})\n" + tail)
+    return format_debug(run_source(source, _env(seed)))
+
+
+def _scan(collection="users", params="[]"):
+    """A fixture scan request expression."""
+    return f'unwrap_or(nil, datastore_request(quote(fixture), {{op: quote(scan), collection: "{collection}"}}, {params}))'
+
+
+def test_capabilities_report_reads_truthfully():
+    """Reads and key lookup are on; writes, transactions and Sheets are not yet (§4)."""
+    assert _run({}, "datastore_capabilities(d)", "o.result") == (
+        "some({provider: fixture, read: true, key_lookup: true, tabular_read: false, submit: false, "
+        "atomic_submit: false, transaction: false, change_feed: false, resume: false, dialects: [fixture], "
+        "values: {nil: true, string: true, boolean: true, bytes: true, integer: none(\"unbounded\"), "
+        "decimal: none(\"unbounded\"), rational: true, float64: true, list: true, map: true, map_keys: any}})")
+
+
+def test_a_scan_yields_some_items_in_seed_order():
+    """Each item is `some(value)`, in seed order (r-3)."""
+    assert _run(USERS, f"datastore_read(d, {_scan()}) |> collect", "o.result") == \
+        'some([some({name: "a"}), some({name: "b"}), some({name: "c"})])'
+
+
+def test_a_missing_collection_is_empty():
+    """Scanning a collection that does not exist gives no items (r-3)."""
+    assert _run(USERS, f'datastore_read(d, {_scan("none_here")}) |> collect', "o.result") == "some([])"
+
+
+@pytest.mark.parametrize("n, pages, items", [(2, 1, 2), (3, 2, 3)])
+def test_reads_pull_only_the_pages_demand_needs(n, pages, items):
+    """On 1000 items with page size 2, `take` pulls one page per two items and finalizes once (R1, R3)."""
+    seed = {"collections": {"big": {"generate": 1000}}}
+    out = _run(seed, f'datastore_read(d, {_scan("big")}) |> take({n}) |> collect',
+               "st = datastore_fixture_stats(datastore_fixture_binding)\n[st.pages_served, st.items_served, st.finalizations]")
+    assert out == f"[{pages}, {items}, 1]"
+
+
+def _failing(route):
+    """Five items with `fail_after: 3`, read through `route`."""
+    seed = {"collections": {"users": {"generate": 5}}, "fail_after": 3}
+    return _run(seed, f"r = datastore_read(d, {_scan()})\n{route}", "[o.status, o.result]")
+
+
+def test_a_provider_failure_ends_the_flow_with_one_err():
+    """Three `some` items, then one final `err(reason, context)` (R2)."""
+    out = _failing("g(x) = some(v) -> v.n | err(r, c) -> \"failed\"\nr |> map(g) |> collect")
+    assert out == '[ok, some([1, 2, 3, "failed"])]'
+
+
+def test_the_tabular_route_fails_work_on_a_provider_failure():
+    """`keep_some` raises, so a partial read is never treated as complete (R6)."""
+    seed = {"collections": {"users": {"generate": 5}}, "fail_after": 3}
+    out = _run(seed, f"datastore_read(d, {_scan()}) |> keep_some |> collect",
+               "f = o.primary_failure\n[o.status, f.phase, f.reason]")
+    assert out.startswith("[error, work, ") and out.endswith(FAILED + '"]')
+
+
+def test_keep_some_else_routes_the_failure_to_dead():
+    """A stage that maps `err` to `none` sends the original item to `dead` once (R6)."""
+    out = _failing('dead = ref(0)\ng(x) = some(v) -> some(v.n) | err(r, c) -> none("read-failed")\n'
+                   "rows = r |> keep_some_else(g, (x) -> ref_update(dead, (k) -> k + 1)) |> collect\n[rows, ref_get(dead)]")
+    assert out == "[ok, some([[1, 2, 3], 1])]"
+
+
+@pytest.mark.parametrize("params, identifier", [
+    ('[secret_get(datastore_fixture_config, "user", quote(use))]', "protected-value: datastore.read"),
+    ("[datastore_fixture_authority]", "declassification authority cannot cross datastore.read"),
+    ('{k: cons(1, secret_get(datastore_fixture_config, "user", quote(use)))}', "protected-value: datastore.read"),
+])
+def test_a_secret_in_params_raises_at_the_call(params, identifier):
+    """The security check raises before any Flow exists or the provider is called (R1a, S1)."""
+    out = _run(USERS, f"before = calls()\nr = datastore_read(d, {_scan(params=params)})\n0",
+               "f = o.primary_failure\n[o.status, f.phase, f.reason, calls()]")
+    assert out.startswith("[error, work, ") and identifier in out and out.endswith(", 1]")
+    assert "fixture-user" not in out
+
+
+def test_an_unsupported_dialect_is_the_flows_only_item():
+    """A local check failure is one `err` item, with no provider call (R1a)."""
+    work = ('req = unwrap_or(nil, datastore_request(quote(sqlite_sql), "select 1", []))\nbefore = calls()\n'
+            'items = datastore_read(d, req) |> collect\ng(x) = err(r, c) -> r\n[map(g, items), calls() - before]')
+    assert _run(USERS, work, "o.result") == 'some([["datastore-unsupported"], 0])'
+
+
+def test_an_unadmitted_param_is_the_flows_only_item():
+    """A Rational param where the seed does not admit Rationals fails V3 at the call (§16 Mapping)."""
+    seed = dict(USERS, values={"integer": "unbounded", "list": True, "map": True, "string": True})
+    work = f"before = calls()\nitems = datastore_read(d, {_scan(params='[rational(1, 3)]')}) |> collect\n[items, calls() - before]"
+    assert _run(seed, work, "o.result") == \
+        'some([[err("datastore-value-unrepresentable", {path: [{item: 1}], kind: rational})], 0])'
+
+
+def test_a_body_the_fixture_cannot_run_fails_on_first_pull():
+    """r-5: one provider call, then one `err` with `cause: quote(body)`."""
+    work = ('req = unwrap_or(nil, datastore_request(quote(fixture), {op: quote(nope)}, []))\nbefore = calls()\n'
+            "items = datastore_read(d, req) |> collect\n[items, calls() - before]")
+    assert _run(USERS, work, "o.result") == \
+        'some([[err("datastore-request-invalid", {cause: body})], 1])'
+
+
+@pytest.mark.parametrize("call", [
+    'datastore_request("fixture", {op: quote(scan)}, [])',
+    "datastore_request(quote(fixture), {op: quote(scan)}, 5)",
+])
+def test_a_badly_shaped_request_is_an_err(call):
+    """r-4: only the dialect and params shapes are checked at construction."""
+    assert format_debug(run_source(call, _env({}))) == 'err("datastore-request-invalid", {cause: shape})'
+
+
+def test_a_request_never_renders_its_body():
+    """The opaque request hides body and params."""
+    out = format_debug(run_source('datastore_request(quote(fixture), {op: quote(scan), collection: "x-secret"}, ["p"])', _env({})))
+    assert out == "some(<datastore-request>)"
+
+
+def test_a_flow_returned_from_work_expires_with_the_scope():
+    """Pulling an escaped read Flow after the scope raises `datastore-expired` (R4)."""
+    env = _env(USERS)
+    run_source(PEER + f"o = lifecycle_scope([p], (s) -> {{\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+               f" datastore_read(d, {_scan()})\n}})\nescaped = unwrap_or(nil, o.result)", env)
+    with pytest.raises(TypeError, match="datastore-expired"):
+        run_source("escaped |> collect", env)
+
+
+def test_a_partly_pulled_read_cannot_continue_after_expiry():
+    """Pull one item inside the scope, then the next pull after exit raises although one row was buffered."""
+    env = _env(USERS)
+    held = {}
+
+    def keep(flow):
+        """Pull one item and keep the rest of the iteration for later."""
+        items = iter(flow.consume())
+        held["first"], held["rest"] = next(items), items
+        return 0
+
+    env.set_host("keep_one", keep, visibility="entry-only")
+    run_source(PEER + f"o = lifecycle_scope([p], (s) -> {{\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+               f" keep_one(datastore_read(d, {_scan()}))\n}})", env)
+    assert format_debug(held["first"]) == 'some({name: "a"})'
+    with pytest.raises(TypeError, match="datastore-expired"):
+        next(held["rest"])
+    stats = run_source("st = datastore_fixture_stats(datastore_fixture_binding)\n[st.pages_served, st.finalizations]", env)
+    assert format_debug(stats) == "[1, 1]"
+
+
+def test_key_lookup_finds_present_and_absent_keys():
+    """`some(value)` or `none("datastore-absent")` (R5, r-1)."""
+    work = 'a = datastore_get(d, {collection: "users", key: 2})\nb = datastore_get(d, {collection: "users", key: 9})\n[a, b]'
+    assert _run(USERS, work, "o.result") == 'some([some({name: "b"}), none("datastore-absent")])'
+
+
+def test_a_key_that_cannot_be_stored_fails_before_the_provider():
+    """The key passes V3 first (R5, r-1)."""
+    work = 'before = calls()\nr = datastore_get(d, {collection: "users", key: (x) -> x})\n[r, calls() - before]'
+    assert _run(USERS, work, "o.result") == \
+        'some([err("datastore-value-unrepresentable", {path: [{entry: 2}], kind: function}), 0])'
+
+
+def test_a_secret_key_raises():
+    """A protected key is a security raise at the call (S1)."""
+    out = _run(USERS, 'datastore_get(d, {collection: "users", key: secret_get(datastore_fixture_config, "user", quote(use))})',
+               "f = o.primary_failure\nf.reason")
+    assert "protected-value: datastore.get" in out and "fixture-user" not in out
+
+
+@pytest.mark.parametrize("call", ["datastore_read(5, 1)", 'datastore_get(5, {collection: "users", key: 1})'])
+def test_a_non_datastore_is_misuse(call):
+    """Argument errors raise `datastore-misuse` (§13)."""
+    with pytest.raises(TypeError, match="datastore-misuse"):
+        run_source(call, _env({}))
+
+
+@pytest.mark.parametrize("seed", [
+    {"collections": []},
+    {"collections": {"users": {"items": [{"key": 1}]}}},
+    {"collections": {"users": {"columns": ["id", "email"], "items": [{"key": 1, "value": {"id": 1}}]}}},
+    {"collections": {"users": {"generate": -1}}},
+    {"collections": {"users": {"items": [{"key": 1, "value": 1.5}]}}},
+    {"values": {"integer": "sometimes"}},
+    {"fail_after": "3"},
+])
+def test_a_bad_seed_fails_at_setup(seed):
+    """A seed that breaks a rule is rejected before any Genia runs (r-2)."""
+    with pytest.raises(ValueError, match="datastore_seed"):
+        _env(seed)
