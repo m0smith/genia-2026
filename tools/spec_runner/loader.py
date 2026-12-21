@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import json
 import re
 import subprocess
 from typing import Any
@@ -173,6 +174,15 @@ def _valid_values(values: Any) -> bool:
     return True
 
 
+def _seed_key(value: Any) -> str:
+    """A seed key's identity under R18 equality: JSON text with sorted object keys.
+
+    Booleans, integers and strings stay distinct (`true`, `1`, `"1"`), and two objects
+    with the same entries in a different order are the same key (e-2).
+    """
+    return json.dumps(value, sort_keys=True)
+
+
 def _valid_collection(collection: Any) -> bool:
     """Whether one seed collection follows r-2, including the declared-column rule (§14)."""
     if not isinstance(collection, dict) or not set(collection) <= {"columns", "items", "generate"}:
@@ -187,12 +197,17 @@ def _valid_collection(collection: Any) -> bool:
     items = collection.get("items", [])
     if not isinstance(items, list):
         return False
+    seen = {_seed_key(i) for i in range(1, generate + 1)}
     for item in items:
         if not (isinstance(item, dict) and set(item) == {"key", "value"} and _seed_json_value(item["key"])
                 and _seed_json_value(item["value"])):
             return False
         if columns is not None and not (isinstance(item["value"], dict) and set(item["value"]) == set(columns)):
             return False
+        key = _seed_key(item["key"])
+        if key in seen:  # e-2: keys are distinct within a collection
+            return False
+        seen.add(key)
     return columns is None or generate == 0 or set(columns) == {"n"}
 
 
@@ -201,7 +216,7 @@ def validate_datastore_seed(seed: Any) -> None:
     if not isinstance(seed, dict):
         raise ValueError("datastore_seed must be a mapping")
     for name, value in seed.items():
-        if name in ("fail_exit", "unavailable", "fail_commit", "fail_rollback") and type(value) is bool:
+        if name in ("fail_exit", "unavailable", "fail_commit", "fail_rollback", "fail_close") and type(value) is bool:
             continue
         if name in ("fail_after", "sheet_row_limit") and type(value) is int and value >= 0:
             continue

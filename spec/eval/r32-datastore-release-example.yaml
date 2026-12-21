@@ -1,0 +1,24 @@
+name: r32-datastore-release-example
+category: eval
+description: "The R32 release example: a committed write, a rolled-back write after a work raise, and a Sheet read with declared columns (docs/releases/R32.md)"
+requires: [datastore_core, datastore_tabular, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"columns": ["id", "email"], "items": [{"key": 1, "value": {"id": 1, "email": "a@example.test"}}, {"key": 2, "value": {"id": 2, "email": "b@example.test"}}]}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    tx = datastore_transaction_peer(quote(tx), quote(db))
+    req(body) = datastore_request(quote(fixture), body, []) |> unwrap_or(nil)
+    put(k, v) = req({op: quote(put), collection: "users", key: k, value: v, if_absent: false})
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    saved = lifecycle_scope([p, tx], (s) -> datastore_submit(handle(s, quote(tx)), put(3, {id: 3, email: "c@example.test"})))
+    failed = lifecycle_scope([p, tx], (s) -> {
+      datastore_submit(handle(s, quote(tx)), put(4, {id: 4, email: "d@example.test"}))
+      1 / 0
+    })
+    report = lifecycle_scope([p], (s) -> datastore_read_sheet(handle(s, quote(db)), req({op: quote(scan), collection: "users"})))
+    [saved.result, failed.status, report.result |> unwrap_or(nil) |> unwrap_or(nil) |> sheet_records]
+expected:
+  stdout: "[some(some({applied: 1})), error, [{id: 1, email: \"a@example.test\"}, {id: 2, email: \"b@example.test\"}, {id: 3, email: \"c@example.test\"}]]\n"
+  stderr: ""
+  exit_code: 0

@@ -287,7 +287,7 @@ def test_the_transactional_datastore_expires_at_exit():
 
 @pytest.mark.parametrize("fail_close", [False, True])
 def test_an_open_read_is_finalized_at_exit(fail_close):
-    """x-9, T7: a partly pulled read is closed once at exit, its next pull raises, and the transaction commits."""
+    """x-9, T7, e-1: a partly pulled read is closed once at exit, before the commit; a close failure is reported."""
     env = _env({"collections": {"users": {"generate": 5}}})
     held = {}
     events = []
@@ -325,7 +325,7 @@ def test_an_open_read_is_finalized_at_exit(fail_close):
     env.set_host("keep_one", keep, visibility="entry-only")
     out = _run(None, "o = lifecycle_scope([p, tx], (s) -> keep_one(datastore_read(handle(s, quote(tx)), scan_req(\"users\"))))\n"
                "c = st()\n[o.status, c.finalizations, c.commits]", env)
-    assert out == "[ok, 1, 1]"
+    assert out == ("[error, 1, 1]" if fail_close else "[ok, 1, 1]")  # e-1: a close failure is reported
     assert events == ["close", "commit"]
     with pytest.raises(TypeError, match="datastore-expired: datastore_read"):
         next(held["rest"])

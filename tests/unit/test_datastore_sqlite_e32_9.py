@@ -191,7 +191,7 @@ def test_restore_fault_retires_session(live, layer):
     items = iter(ds.datastore_read(live, request("SELECT id FROM users ORDER BY id")).consume())
     assert next(items).value.get("id") == 1
     live.session.connection = Fault()
-    with pytest.raises(RuntimeError, match="restore"):
+    with pytest.raises(RuntimeError, match="^datastore-expired: datastore_read_sheet$"):  # e-3
         sheet(live, "select 1")
     with pytest.raises(TypeError, match="datastore-expired: datastore_read"):
         next(items)
@@ -324,3 +324,34 @@ def test_transaction_loss_outside_submission(live):
     live.session.connection.rollback()
     with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
         sheet(live, "SELECT 1")
+
+
+def test_a_restore_fault_during_submit_names_submit(live):
+    """e-3: the guard also wraps writes, and the raise names the function that was called."""
+    db = live.session.connection
+
+    class Fault:
+        """Fail only the authorizer restore after the write guard."""
+
+        def __getattr__(self, name):
+            """Delegate ordinary connection operations."""
+            return getattr(db, name)
+
+        def set_authorizer(self, callback):
+            """Fail the second authorizer installation."""
+            if getattr(self, "installed", False):
+                raise sqlite3.DatabaseError("synthetic")
+            self.installed = True
+            db.set_authorizer(callback)
+
+    live.session.connection = Fault()
+    with pytest.raises(RuntimeError, match="^datastore-expired: datastore_submit$"):
+        ds.datastore_submit(live, request(UPDATE, ["x"]))
+
+
+def test_a_retired_session_names_the_operation(live):
+    """S3: the provider's own liveness check names the operation, not "sqlite session"."""
+    session = live.session
+    session.close()
+    with pytest.raises(RuntimeError, match="^datastore-expired: datastore_submit$"):
+        session.submit(request(UPDATE, ["x"]))

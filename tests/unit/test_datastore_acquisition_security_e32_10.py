@@ -46,6 +46,7 @@ def test_mismatched_authority_in_its_slot_stays_misuse():
     out = _acquire("quote(db), datastore_fixture_binding, datastore_fixture_config, "
                    "some(datastore_fixture_authority_mismatched)")
     assert '"datastore-misuse: datastore_peer"' in out and "declassification-authority" not in out
+    assert out.endswith(", 0, 0]")  # no audit and no provider call (A2)
 
 
 def test_a_valid_acquisition_is_unchanged():
@@ -56,3 +57,13 @@ def test_a_valid_acquisition_is_unchanged():
         f"p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, {AUTH})\n"
         "o = lifecycle_scope([p], (s) -> 1)\no.status", fixture_env({"collections": {}})))
     assert out == "ok"
+
+
+def test_the_raised_message_is_exactly_the_identifier_outside_a_scope():
+    """S3, z-1: outside any scope the raise reaches the caller, and its message is the identifier only."""
+    from hosts.python.exec_datastore_fixture import fixture_env
+
+    with pytest.raises(TypeError) as raised:
+        run_source("datastore_peer(quote(db), datastore_fixture_authority, datastore_fixture_config, "
+                   "some(datastore_fixture_authority))", fixture_env({"collections": {}}))
+    assert str(raised.value) == "declassification-authority: datastore.peer"

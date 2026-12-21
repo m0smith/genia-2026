@@ -1,6 +1,6 @@
-# R32 Portable Data Store Contract — E32-0 v3.16 (accepted v3.6, amended)
+# R32 Portable Data Store Contract — E32-0 v3.17 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3, E32-4, E32-6, E32-7 and E32-9, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21), amendment v3.14 (§9 transaction details x-1 to x-10, approved 2026-12-21), amendment v3.15 (q-1 through q-5, approved 2026-12-21), and amendment v3.16 (z-1, the authority-rejection identifier, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — IMPLEMENTED on the Python reference (every slice except E32-8, which D6 dropped; Experimental). R32 release acceptance is pending, a maintainer act ([release record](../releases/R32.md)).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21), amendment v3.14 (§9 transaction details x-1 to x-10, approved 2026-12-21), amendment v3.15 (q-1 through q-5, approved 2026-12-21), amendment v3.16 (z-1, the authority-rejection identifier, approved 2026-12-21), and amendment v3.17 (e-1 to e-3, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved, and each slice was authorized separately. On the Python host, E32-1 to E32-7 implement the DataStore, acquisition, capabilities, value mapping, reads, requests, key lookup, Sheet reads, submission and transactions on the fixture; E32-9 adds the SQLite proving provider, a host test provider with no manifest capability; E32-10 to E32-12 add the fixture proof, the adapter guide and the truth audit. Python supports `datastore_core` and `datastore_tabular`. Change feeds (§10, E32-8) do not exist. The C++ host implements none of the DataStore surface; its gaps are recorded in `spec/known_host_gaps.json`. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -265,6 +265,11 @@ datastore_get(datastore, key) -> some(value) | none("datastore-absent") | err(..
   - a finalization error is suppressed while a primary error propagates.
 - **R4, lifetime [D4, decided]** (finding 10). A read Flow is owned by its DataStore, or by its transactional DataStore (§9).
   - When the owning peer's `exit` begins, any unfinished read is finalized.
+  - **e-1, a close failure at exit is reported.** If finalizing a read fails at that moment, the owning peer's `exit` still does all of its own work: releasing the session, or committing or rolling back as T2 decides from the summary. The read's failure doesn't change that decision. Then:
+    - if `exit` has no failure of its own, it returns `err("datastore-other", {stage: quote(finalize)})`;
+    - if `exit` has its own failure (`datastore-other` at release, `datastore-commit-failed`, `datastore-rollback-failed`), it returns that `err`, which already makes the scope's status `error`.
+
+    The record goes to `primary_failure` or `cleanup_failures` as for any exit failure (E1), so the scope's status is `error`. After a successful commit, the commit stays durable, as in T4's sibling-exit case. The context carries no provider text (S3). Unchanged: a finalization error while another error is propagating is still suppressed (R3), and closing a read because its pull found the DataStore expired still reports only the expiry.
   - **Rows already fetched from the provider but not yet pulled are discarded at that moment** (D4 clarification). The very next pull after expiry always raises, however much was buffered. Follow-up #1385 records the option of returning buffered rows first.
   - A later pull raises `datastore-expired`.
   - A Flow returned out of `work` cannot extend the session. Results needed beyond the scope are materialized inside it.
@@ -411,7 +416,7 @@ This fixes §16's exact `primary_failure` for `fail_commit` as `{peer: some(<tra
 - A failed rollback also discards the changes, as T3a already says.
 - In both cases the transaction peer's `exit` still returns its `err`, and the transactional DataStore is already expired.
 
-**x-9, a read left open at exit.** An unfinished read on the transactional DataStore is finalized when `exit` begins (T7, R4), **before** the commit or rollback. A close failure there is ignored, as at a DataStore's exit. A pull after exit raises `datastore-expired`.
+**x-9, a read left open at exit.** An unfinished read on the transactional DataStore is finalized when `exit` begins (T7, R4), **before** the commit or rollback. A close failure there is reported (e-1). A pull after exit raises `datastore-expired`.
 
 **x-10, staging.**
 - The fixture reports `transaction: true`, and the loader accepts `fail_commit` and `fail_rollback`.
@@ -461,7 +466,7 @@ datastore_read_sheet(datastore, request) -> some(sheet) | err(...)
 
       The allow-list is the primary guard and `query_only` provides a second layer. Both are mandatory. On its own, `query_only` allows transaction control (E13). During `datastore_read_sheet`, extension loading is disabled and no host-registered function with side effects is available on the connection.
     - A refusal by either guard returns `err("datastore-request-invalid", {cause: quote(not_read_only)})`. If a bare `REINDEX` completes without changing state or producing columns because there are no indexes to rebuild, it returns `err("datastore-request-invalid", {cause: quote(no_columns)})`.
-    - **The host restores both layers on every exit path**, success, `err` or raise (findings nm-2 and p-1): first restore the previous authorizer, then restore the previous value of `query_only`. The read authorizer would refuse the restoration pragma. When restoring unrestricted access on Python 3.10, install an allow-all callback because `set_authorizer(None)` does not clear the authorizer (E13). If either restoration fails, raise an error and prevent further use of that DataStore.
+    - **The host restores both layers on every exit path**, success, `err` or raise (findings nm-2 and p-1): first restore the previous authorizer, then restore the previous value of `query_only`. The read authorizer would refuse the restoration pragma. When restoring unrestricted access on Python 3.10, install an allow-all callback because `set_authorizer(None)` does not clear the authorizer (E13). If either restoration fails, the host retires that DataStore, and the call raises `datastore-expired: <operation>`, naming the function called (on SQLite, `datastore_read`, `datastore_read_sheet` or `datastore_submit`, which all run under the guard). Every later use raises the same way, as after its peer's `exit` begins, and that peer's `exit` still releases the session (e-3).
     - A provider declares `tabular_read` only if it can guarantee read-only execution **both inside and outside a transaction** (finding nm-2). A provider that cannot does not declare it, and `tabular_read` therefore holds for the transactional DataStore too (§4, T1).
     - **Fixture.** A `put` or `delete` body is refused locally at the call (R1a) with `err("datastore-request-invalid", {cause: quote(not_read_only)})` and no provider call (finding nm-1). Any other body that is not a runnable `scan` follows s-1.
   - When `tabular_read` is true and the request is read-only but produces no column description, the result is `err("datastore-request-invalid", {cause: quote(no_columns)})`. On the fixture, a `scan` of a collection without declared columns is detected locally at the call (R1a), with `provider_calls = 0`. Capabilities stay truthful (§4) (finding M1).
@@ -548,7 +553,7 @@ Shared specs therefore assert, for raised identifiers inside a scope, the status
 The fixture's **page size is fixed at 2**.
 
 **Fixture seed and scans (v3.10).**
-- **r-2, seed.** `input.datastore_seed.collections` maps each collection name to `{columns: [name, ...] (optional), items: [{key, value}, ...]}`. `generate: n` adds items with keys `1..n` and values `{n: i}`. `values` replaces the admissions map (§5 V2); by default the fixture admits every kind, with `map_keys: any`. A seed that breaks a rule fails when the case is set up.
+- **r-2, seed.** `input.datastore_seed.collections` maps each collection name to `{columns: [name, ...] (optional), items: [{key, value}, ...]}`. `generate: n` adds items with keys `1..n` and values `{n: i}`. `values` replaces the admissions map (§5 V2); by default the fixture admits every kind, with `map_keys: any`. A seed that breaks a rule fails when the case is set up. Within one collection, every item's `key` is distinct under R18 equality, including keys added by `generate`; a repeated key is a setup error (e-2).
 - **r-3, scan order.** A `scan` yields `some(value)` for each item, in seed order and then insertion order. This is a fixture fact, in line with V6. Scanning a collection that doesn't exist gives an empty Flow.
 - **r-5, body errors.** A body the fixture cannot run is a provider-reported failure: an unknown `op`, a missing `collection`, or a write sent to `datastore_read`. It arrives on the first pull as `err("datastore-request-invalid", {cause: quote(body)})`, after one provider call.
 
@@ -565,6 +570,7 @@ The fixture's **page size is fixed at 2**.
 - `fail_exit: true`, which makes **the DataStore peer's own** `exit` fail. It never targets another peer (finding N4).
 - `sheet_row_limit: n` (TS4).
 - `unavailable: true`.
+- `fail_close: true`, which makes finalizing an unfinished read fail when its owner's `exit` begins (e-1).
 
 **Sibling-peer failures** (finding N4). Cases about peers attached before or after the transaction peer use an ordinary test peer written in the case's Genia source: a map `{name, enter, exit}` whose `exit` returns `err(...)` (E1). No fixture directive is needed.
 
@@ -951,7 +957,7 @@ Amendment by maintainer approval on 2026-12-21, for E32-7 (#1393).
 | Counting | x-6: begin, commit and rollback each one provider call; counters count attempts; exactly one commit or rollback; begin failure is `datastore-unavailable {stage: begin}` (§9, §14) |
 | Contexts | x-7: commit and rollback failures have context `{}` (§9, §13, §16) |
 | Fixture after failure | x-8: a failed commit applies nothing and does not roll back (§9) |
-| Open reads at exit | x-9: finalized before commit or rollback; close failure ignored (§9, R4) |
+| Open reads at exit | x-9: finalized before commit or rollback; close failure ignored (§9, R4); reported from v3.17 (e-1) |
 | Staging | x-10: fixture `transaction: true`; `fail_commit` and `fail_rollback` accepted; `datastore_core` supported on Python; D10 checkpoint due (§9, §14) |
 
 ## Change table: v3.14 to v3.15
@@ -973,3 +979,13 @@ Amendment by maintainer approval on 2026-12-21, from E32-10 (#1393). v3.15 is q-
 | Point | Change |
 |---|---|
 | z-1 | The authority-rejection error gets a portable identifier, `declassification-authority: datastore.<operation>`, parallel to `protected-value: datastore.<operation>`. The raised message is exactly the identifier (S3); a scope's `reason` contains it, possibly behind a host-specific prefix (§13) (§5 V3, §11 S1, §13, §16) |
+
+## Change table: v3.16 to v3.17
+
+Amendment by maintainer approval on 2026-12-21, from E32-12 (#1393): decisions b, c and d.
+
+| Point | Change |
+|---|---|
+| e-1 | A read that fails to close when its owner's `exit` begins is reported as `err("datastore-other", {stage: quote(finalize)})` from that `exit`, unless the exit has its own failure; it was ignored before. The fixture gains `fail_close: true` (R4, x-9, §14; decision b). |
+| e-2 | A fixture seed that repeats a key within a collection is rejected when the case is set up (r-2; decision c). |
+| e-3 | A failed guard restore retires the DataStore and raises `datastore-expired: <operation>`, naming the function called; this replaces an unnamed raise that had no §13 identifier. Corrected with maintainer approval the same day from a draft that used the dotted form and named only `datastore_read_sheet` (TS1, S3; decision d). |
