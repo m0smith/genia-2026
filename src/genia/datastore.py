@@ -66,7 +66,7 @@ class Binding:
 
     def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None,
                  read_sheet=None, change_data=None, check_change=None, apply_change=None,
-                 begin=None, commit=None, rollback=None):
+                 begin=None, commit=None, rollback=None, retired=None):
         """Capture trusted callbacks without contacting the provider."""
         self.provider = provider
         self.keys = tuple(keys)
@@ -78,6 +78,7 @@ class Binding:
         self.read_sheet = read_sheet
         self.change_data, self.check_change, self.apply_change = change_data, check_change, apply_change
         self.begin, self.commit, self.rollback = begin, commit, rollback
+        self.retired = retired  # Optional local session flag, never a provider call (q-2).
 
     def __repr__(self):
         """Keep keys, callbacks and credentials out of rendering."""
@@ -101,6 +102,11 @@ class _Handle:
         self.live = True
         self.reads = set()
         self.lock = Lock()
+
+    def is_live(self):
+        """A failed guard restore retires every handle sharing that session (q-2)."""
+        return self.live and not (self.binding is not None and self.binding.retired is not None
+                                   and self.session is not None and self.binding.retired(self.session))
 
     def expire(self):
         """End the handle, then finalize every unfinished read and drop its buffered rows (R4)."""
@@ -144,7 +150,7 @@ def _live(handle, operation):
     """Raise misuse for a non-handle and expiry for an ended one."""
     if not isinstance(handle, _Handle):
         raise TypeError(f"datastore-misuse: {operation}")
-    if not handle.live:
+    if not handle.is_live():
         raise TypeError(f"datastore-expired: {operation}")
     if handle.open_tx is not None:
         raise TypeError(f"datastore-misuse: {operation}")  # x-4: use the transactional DataStore
@@ -209,7 +215,7 @@ class _Read:
     def _register(self):
         """Check liveness and join the handle's reads in one step, so expiry cannot miss this read (R4)."""
         with self.handle.lock:
-            if not self.handle.live:
+            if not self.handle.is_live():
                 raise TypeError(f"datastore-expired: {self.operation}")
             if self.handle.open_tx is not None:
                 raise TypeError(f"datastore-misuse: {self.operation}")  # x-4
@@ -274,7 +280,7 @@ class _Read:
 
         A pull on an outer DataStore while a transaction is open raises misuse (x-4).
         """
-        if not self.handle.live:
+        if not self.handle.is_live():
             raise TypeError(f"datastore-expired: {self.operation}")
         if self.handle.open_tx is not None:
             raise TypeError(f"datastore-misuse: {self.operation}")
@@ -614,7 +620,7 @@ def datastore_transaction_peer(name, datastore_name):
             raise TypeError(misuse)
         found = lookup_lifecycle_context(scope, datastore_name)
         outer = found.value if isinstance(found, GeniaOptionSome) else None
-        if not (isinstance(outer, _Handle) and outer.live and outer.binding is not None):
+        if not (isinstance(outer, _Handle) and outer.is_live() and outer.binding is not None):
             return _tx_misuse("no_datastore")
         tx = _Handle(outer.provider, outer.binding, None, outer=outer)
         with outer.lock:

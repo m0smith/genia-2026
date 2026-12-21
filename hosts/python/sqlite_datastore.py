@@ -241,4 +241,4 @@ def sqlite_binding(path, *, sheet_row_limit=None):
                    capabilities=caps, read=lambda s, r: _Cursor(s, r, values, sheet=False),
                    read_sheet=lambda s, r: _Cursor(s, r, values, sheet=True, limit=sheet_row_limit),
                    change_data=lambda request: (), apply_change=_Session.submit,
-                   begin=_Session.begin, commit=lambda s: s.finish(True), rollback=lambda s: s.finish(False))
+                   retired=lambda s: s.closed, begin=_Session.begin, commit=lambda s: s.finish(True), rollback=lambda s: s.finish(False))

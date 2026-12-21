@@ -188,10 +188,14 @@ def test_restore_fault_retires_session(live, layer):
                 raise sqlite3.DatabaseError("synthetic")
             return db.execute(sql, *args)
 
+    items = iter(ds.datastore_read(live, request("SELECT id FROM users ORDER BY id")).consume())
+    assert next(items).value.get("id") == 1
     live.session.connection = Fault()
     with pytest.raises(RuntimeError, match="restore"):
         sheet(live, "select 1")
-    with pytest.raises(RuntimeError, match="expired"):
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read"):
+        next(items)
+    with pytest.raises(TypeError, match="datastore-expired: datastore_submit"):
         ds.datastore_submit(live, request(UPDATE, ["bad"]))
     with pytest.raises(TypeError, match="datastore-expired: datastore_capabilities"):
         ds.capabilities(live)
