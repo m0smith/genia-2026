@@ -1,0 +1,26 @@
+name: r32-datastore-read-failure-keep-some-else-route
+category: eval
+description: "keep_some_else returns three rows and sends the failure to dead once (R6, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"generate": 5}}, "fail_after": 3}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    req(body, params) = datastore_request(quote(fixture), body, params) |> unwrap_or(nil)
+    scan_req() = req({op: quote(scan), collection: "users"}, [])
+    put(k, v) = req({op: quote(put), collection: "users", key: k, value: v, if_absent: false}, [])
+    calls() = {
+      st = datastore_fixture_stats(datastore_fixture_binding)
+      st.provider_calls
+    }
+    secret = secret_get(datastore_fixture_config, "user", quote(use))
+    dead = ref(0)
+    g(x) = some(v) -> some(v.n) | err(r, c) -> none("read-failed")
+    o = lifecycle_scope([p], (s) -> datastore_read(handle(s, quote(db)), scan_req()) |> keep_some_else(g, (x) -> ref_update(dead, (k) -> k + 1)) |> collect)
+    [o.status, o.result, ref_get(dead)]
+expected:
+  stdout: "[ok, some([1, 2, 3]), 1]\n"
+  stderr: ""
+  exit_code: 0

@@ -1,0 +1,25 @@
+name: r32-datastore-read-take-two
+category: eval
+description: "take(2) over 1000 items pulls one page and finalizes once (R1, R3, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"generate": 1000}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    req(body, params) = datastore_request(quote(fixture), body, params) |> unwrap_or(nil)
+    scan_req() = req({op: quote(scan), collection: "users"}, [])
+    put(k, v) = req({op: quote(put), collection: "users", key: k, value: v, if_absent: false}, [])
+    calls() = {
+      st = datastore_fixture_stats(datastore_fixture_binding)
+      st.provider_calls
+    }
+    secret = secret_get(datastore_fixture_config, "user", quote(use))
+    o = lifecycle_scope([p], (s) -> datastore_read(handle(s, quote(db)), scan_req()) |> take(2) |> collect)
+    st = datastore_fixture_stats(datastore_fixture_binding)
+    [o.result, st.pages_served, st.items_served, st.finalizations]
+expected:
+  stdout: "[some([some({n: 1}), some({n: 2})]), 1, 2, 1]\n"
+  stderr: ""
+  exit_code: 0

@@ -496,6 +496,9 @@ def _unavailable(cause):
 def datastore_peer(name, binding, config, authority):
     """Validate identity and purpose before a scope can perform any lookup."""
     misuse = "datastore-misuse: datastore_peer"
+    for value in (name, binding, config):  # S1: the acquisition path is a protected sink, checked first
+        _secure(value, "peer")
+    reject_protected(authority, "datastore.peer")  # the authority slot may hold only the designated authority (A2)
     if not (isinstance(name, GeniaSymbol) and name.name and isinstance(binding, Binding)
             and isinstance(config, GeniaConfigProvider)
             and all(_valid_key(key) for key in binding.keys)):

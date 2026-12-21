@@ -1,0 +1,30 @@
+name: r32-datastore-map-round-trip
+category: eval
+description: "Every admitted kind written and read back is equal (V1, V6, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}]}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    req(body, params) = datastore_request(quote(fixture), body, params) |> unwrap_or(nil)
+    scan_req() = req({op: quote(scan), collection: "users"}, [])
+    put(k, v) = req({op: quote(put), collection: "users", key: k, value: v, if_absent: false}, [])
+    calls() = {
+      st = datastore_fixture_stats(datastore_fixture_binding)
+      st.provider_calls
+    }
+    secret = secret_get(datastore_fixture_config, "user", quote(use))
+    v = {s: "text", b: true, i: 123456789012345678901234567890, d: 1.25, r: rational(1, 3), f: float64(1.5), y: utf8_encode("hi"), l: [1, [2, 3]], m: {k: "v"}, n: nil}
+    o = lifecycle_scope([p], (s) -> {
+      d = handle(s, quote(db))
+      datastore_submit(d, put(3, v))
+      got = datastore_get(d, {collection: "users", key: 3})
+      got == some(v)
+    })
+    o.result
+expected:
+  stdout: "some(true)\n"
+  stderr: ""
+  exit_code: 0

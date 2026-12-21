@@ -90,7 +90,7 @@ def test_keep_some_else_routes_the_failure_to_dead():
 
 @pytest.mark.parametrize("params, identifier", [
     ('[secret_get(datastore_fixture_config, "user", quote(use))]', "protected-value: datastore.read"),
-    ("[datastore_fixture_authority]", "declassification authority cannot cross datastore.read"),
+    ("[datastore_fixture_authority]", "declassification-authority: datastore.read"),
     ('{k: cons(1, secret_get(datastore_fixture_config, "user", quote(use)))}', "protected-value: datastore.read"),
 ])
 def test_a_secret_in_params_raises_at_the_call(params, identifier):

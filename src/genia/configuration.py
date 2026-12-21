@@ -602,10 +602,12 @@ def contains_declassification_authority(
 def reject_declassification_authority(value: Any, operation: str) -> None:
     """Raise an operation-labelled TypeError when a recursively detected authority crosses.
 
+    The message is the portable identifier `declassification-authority: <operation>` and nothing
+    else (R32 contract z-1 and S3), parallel to `protected-value: <operation>`.
     Caller guards the boundary before effects; do not copy or reveal authority data.
     """
     if contains_declassification_authority(value):
-        raise TypeError(f"declassification authority cannot cross {operation}")
+        raise TypeError(f"declassification-authority: {operation}")
 
 
 def create_declassification_authority(

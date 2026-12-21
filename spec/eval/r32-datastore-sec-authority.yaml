@@ -1,0 +1,29 @@
+name: r32-datastore-sec-authority
+category: eval
+description: "A declassification authority in params, a key or change data raises declassification-authority, before any provider call (S1, z-1, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}]}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    req(body, params) = datastore_request(quote(fixture), body, params) |> unwrap_or(nil)
+    scan_req() = req({op: quote(scan), collection: "users"}, [])
+    put(k, v) = req({op: quote(put), collection: "users", key: k, value: v, if_absent: false}, [])
+    calls() = {
+      st = datastore_fixture_stats(datastore_fixture_binding)
+      st.provider_calls
+    }
+    secret = secret_get(datastore_fixture_config, "user", quote(use))
+    a = lifecycle_scope([p], (s) -> datastore_read(handle(s, quote(db)), req({op: quote(scan), collection: "users"}, [datastore_fixture_authority])))
+    b = lifecycle_scope([p], (s) -> datastore_get(handle(s, quote(db)), {collection: "users", key: datastore_fixture_authority}))
+    c = lifecycle_scope([p], (s) -> datastore_submit(handle(s, quote(db)), put(3, cons(1, datastore_fixture_authority))))
+    fa = a.primary_failure
+    fb = b.primary_failure
+    fc = c.primary_failure
+    [[a.status, fa.phase, contains(fa.reason, "declassification-authority: datastore.read")], [b.status, fb.phase, contains(fb.reason, "declassification-authority: datastore.get")], [c.status, fc.phase, contains(fc.reason, "declassification-authority: datastore.submit")], calls()]
+expected:
+  stdout: "[[error, work, true], [error, work, true], [error, work, true], 3]\n"
+  stderr: ""
+  exit_code: 0

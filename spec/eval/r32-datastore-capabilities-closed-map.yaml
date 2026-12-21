@@ -1,0 +1,29 @@
+name: r32-datastore-capabilities-closed-map
+category: eval
+description: "datastore_capabilities returns the closed \u00a74 map, exactly its eleven keys in any order, on a live DataStore (\u00a74, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    req(body, params) = datastore_request(quote(fixture), body, params) |> unwrap_or(nil)
+    scan_req() = req({op: quote(scan), collection: "users"}, [])
+    put(k, v) = req({op: quote(put), collection: "users", key: k, value: v, if_absent: false}, [])
+    calls() = {
+      st = datastore_fixture_stats(datastore_fixture_binding)
+      st.provider_calls
+    }
+    secret = secret_get(datastore_fixture_config, "user", quote(use))
+    has(x) = none(r, k) -> false | _ -> true
+    present(c, k) = has(map_get(c, k))
+    o = lifecycle_scope([p], (s) -> {
+      c = datastore_capabilities(handle(s, quote(db)))
+      [length(map_keys(c)), map((k) -> present(c, k), ["provider", "read", "key_lookup", "tabular_read", "submit", "atomic_submit", "transaction", "change_feed", "resume", "dialects", "values"]), c.read, c.key_lookup, c.tabular_read, c.submit, c.atomic_submit, c.transaction, c.change_feed, c.resume, c.dialects]
+    })
+    o.result
+expected:
+  stdout: "some([11, [true, true, true, true, true, true, true, true, true, true, true], true, true, true, true, true, true, false, false, [fixture]])\n"
+  stderr: ""
+  exit_code: 0
