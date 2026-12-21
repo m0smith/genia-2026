@@ -30,7 +30,7 @@ C++ support for the data store itself.
 
 ## Milestones
 
-In working order; C8 needs only C1 and C2. The old target is from
+In working order; C8 needs C1, C2 and one item of C4. The old target is from
 [`host-parity-inventory.md`](../host-parity-inventory.md). Case counts are from that
 inventory's baseline and need refreshing when a milestone starts.
 
@@ -39,11 +39,11 @@ inventory's baseline and need refreshing when a milestone starts.
 | **C1** | Protected values (`config_protected`, 38 cases) | R32 | **Done** (E32-CP, genia-cpp #72) |
 | **C2** | Lifecycle, including child and repeated scopes, recorded failures and `lifecycle_require`; correct cells and processes (genia-cpp #82 to #86) | R32 | In progress (genia-cpp #79, #81). `lifecycle_require` follows its Python version (#1411) |
 | **C3** | Configuration snapshots, `resource_io`, `read_file` and `write_file` | R32 | Snapshots were implemented in E32-CP (genia-cpp #71), but not yet declared; their gap entries remain. The rest is not started |
-| **C4** | Templates and validation (199 cases), the `json_strict` partial, `flow_ext` (10) | R32 | Not started |
+| **C4** | Templates and validation (199 cases), the `json_strict` partial, `flow_ext` (10), the `keep_some` raise on `err` (3 cases, genia-cpp #88; R32 D3) | R32 | Not started |
 | **C5** | Core library and patterns (137), including the prelude files they need; standalone `map2` (14); format strings (73); `doc_help`; file-mode arguments; `debugger_stdio` | R33 | Not started |
 | **C6** | Immutable bindings, default-open and closed functions | R43 | Not started |
 | **C7** | Multi-file programs, the rest of prelude autoload, remaining open functions | R44 | Not started |
-| **C8** | Data store (`datastore_core`, `datastore_tabular`) | R32 | Not started; needs C1 and C2 |
+| **C8** | Data store (`datastore_core`, `datastore_tabular`) | R32 | Not started; needs C1, C2 and the `keep_some` raise from C4 (genia-cpp #88) |
 | **Later** | AI and retrieval; host interop; ZIP; processes and shell; simulation; HTTP, web helpers, web annotations (`@route`, `@cors` and similar) and `serve`; actors; test runner and MCP server | R33 to R39 | Not scheduled |
 
 - **Annotations.** C5 includes general annotations such as `@doc`. Only the web ones wait.

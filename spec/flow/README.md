@@ -27,6 +27,7 @@ Current first-wave Flow shared coverage proves only:
 - selected rule result defaulting and context persistence (`rules-defaulting-and-context`)
 - structured `none(reason, context)` as a no-effect rule result (`rules-structured-none-skips`)
 - error propagation via invalid-reducer-on-flow diagnostic (`flow-error-propagation-sum-on-flow`)
+- `keep_some` raising on an `err` item, with and without a stage, and the two ways a program handles a failure itself (`flow-keep-some-err-raises`, `flow-keep-some-stage-err-raises`, `flow-keep-some-err-handled-by-map`, `flow-keep-some-else-err-to-dead`; R32 contract §6 R6, D3)
 - deterministic Option filtering in Flow pipelines via `keep_some(...)` (`flow-keep-some-parse-int`)
 - focused core stdlib Flow coverage: direct `map` over a Flow (`flow-map-basic`), direct `filter` over a Flow (`flow-filter-basic`), and a composed `map`/`filter` chain (`flow-map-filter-chain`)
 - focused `scan` coverage over Flow inputs (`seq-compatible-flow-scan-basic`) and bounded infinite progression (`seq-compatible-flow-scan-bounded-evolve`)

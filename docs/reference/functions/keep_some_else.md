@@ -21,6 +21,7 @@ Apply an Option-returning `stage` to each flow item, routing failures to `dead_h
 ## Notes
 - `some(value)` continues on the main Flow as `value`; `none(...)` drops the item and invokes `dead_handler`
 - explicit dead-letter routing; it does not change ordinary `|>` semantics outside this helper
+- a stage that returns `err(...)` or a non-Option value raises; to route a failure to `dead_handler`, have the stage turn `err(...)` into `none(...)`, and `dead_handler` receives the original item
 - lazy and pull-based
 
 ---
