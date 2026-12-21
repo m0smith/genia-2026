@@ -85,11 +85,12 @@ def fixture_env(seed):
     store = _collections(seed)
 
     class Transaction:
-        """A provider transaction: a staged copy of the store, kept until commit (x-5, x-8)."""
+        """A provider transaction: a staged copy for its own reads, and a log of its own change sets (x-5, x-8)."""
 
         def __init__(self):
-            """Stage every collection."""
+            """Stage every collection; nothing is logged yet."""
             self.data = {name: list(items) for name, items in store.items()}
+            self.log = []
 
     def _data(session):
         """The collections a session sees: its transaction's staged copy, or the store."""
@@ -106,8 +107,17 @@ def fixture_env(seed):
         counters["commits"] += 1
         if seed.get("fail_commit"):
             raise RuntimeError("commit")
+        # Replay only this transaction's change sets onto the current store, so
+        # another session's committed writes survive. A collision found now
+        # fails the whole commit and applies nothing.
+        staged = {name: list(items) for name, items in store.items()}
+        for ops in transaction.log:
+            try:
+                staged = _applied(staged, ops)
+            except ProviderFailure:
+                raise RuntimeError("commit") from None
         store.clear()
-        store.update(transaction.data)
+        store.update(staged)
 
     def rollback(transaction):
         """One provider call, counted as an attempt; the staged copy is dropped either way (T3a)."""
@@ -243,7 +253,16 @@ def fixture_env(seed):
         if ops is None or not all(_valid(op) for op in ops):
             raise _body_error()
         target = _data(session)
-        staged = {name: list(items) for name, items in target.items()}
+        staged = _applied(target, ops)
+        target.clear()
+        target.update(staged)
+        if isinstance(session, Transaction):
+            session.log.append(ops)
+        return len(ops)
+
+    def _applied(collections, ops):
+        """A copy of `collections` with every op applied in order; a conflict raises and changes nothing (w-1, w-5)."""
+        staged = {name: list(items) for name, items in collections.items()}
         for position, op in enumerate(ops, start=1):
             items = staged.setdefault(op.get("collection"), [])
             index = next((i for i, (key, _value) in enumerate(items) if genia_equal(key, op.get("key"))), None)
@@ -256,9 +275,7 @@ def fixture_env(seed):
                 raise ProviderFailure("datastore-conflict", record(position=position, cause=symbol("exists")))
             else:
                 items[index] = [op.get("key"), op.get("value")]
-        target.clear()
-        target.update(staged)
-        return len(ops)
+        return staged
 
     declared = record(read=True, key_lookup=True, tabular_read=True, submit=True, atomic_submit=True,
                       transaction=True, change_feed=False, resume=False, dialects=[symbol("fixture")],
