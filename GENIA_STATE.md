@@ -376,7 +376,7 @@ opaque capabilities and deterministic offline fixtures.
 
 - **Release status.** R10 is release-complete. R11 E11-1 through E11-8 are complete. R12 is release-complete through E12-9. R13 is release-complete through E13-8.
   R14 is complete (section 9.8). Their APIs are Experimental, shared conformance Partial, and Python their only host.
-- **E32-1/3/4/6/7** (Experimental, Python; `docs/design/r32-portable-data-store-contract.md`): `datastore_peer`, `datastore_capabilities`, `datastore_request`, lazy `datastore_read` (`some` items, final `err`, scoped), eager `datastore_read_sheet`, `datastore_get`, `datastore_submit`, `datastore_transaction_peer`; `datastore_core` supported.
+- [R32](https://github.com/m0smith/genia-2026/blob/main/docs/design/r32-portable-data-store-contract.md) (Experimental) `datastore_peer`, `datastore_capabilities`, `datastore_request`, lazy scoped `datastore_read` (`some` items, final `err`), eager `datastore_read_sheet`, `datastore_get`, `datastore_submit`, `datastore_transaction_peer`. Python supports `datastore_core`, `datastore_tabular`.
 - **R10 configuration and protected values.**
   - `config_provider(sources)` builds an explicit opaque immutable snapshot and returns `some(provider)` or a normalized `err(...)`.
     Descriptors are `{kind: quote(values), values: map}` and capability-backed `{kind: quote(environment)}`; the first source containing a key

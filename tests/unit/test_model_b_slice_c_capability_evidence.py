@@ -33,7 +33,7 @@ from tests.spec.test_model_b_slice_c_red import (
 
 # The historical 35-name pre-C0 map is kept in the C0 test file; Slice C GREEN added one
 # supported name. Slice E2.4 RED (issue #1250) adds `closed_functions`, staged `unsupported`.
-# R32 E32-6 (issue #1393) adds `datastore_tabular`, staged `unsupported` until E32-9.
+# R32 E32-6 (issue #1393) adds `datastore_tabular`, enabled by the E32-9 SQLite proof.
 GREEN_CAPABILITY_MAP_NAMES = 42
 
 
@@ -46,7 +46,7 @@ def test_green_capability_map_advertises_default_open_functions_supported():
     claimed = _python_claimed_capabilities()
     assert len(claimed) == GREEN_CAPABILITY_MAP_NAMES
     assert claimed["default_open_functions"] == "supported"
-    assert [k for k, v in claimed.items() if v == "unsupported"] == ["datastore_tabular"]
+    assert [k for k, v in claimed.items() if v == "unsupported"] == []
     assert claimed["closed_functions"] == "supported"
     assert claimed["open_functions"] == "supported" and claimed["multi_file_eval"] == "supported"
 
