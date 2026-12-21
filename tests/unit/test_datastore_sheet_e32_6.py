@@ -126,7 +126,7 @@ def test_the_row_limit(n, rows, result):
     shape = "g(r) = some(some(sh)) -> shape(sh) | other -> other\n"
     out = _sheet(seed, _body(collection="big"), tail="[g(o.result), st.items_served, st.finalizations]", defs=shape)
     expected = "[[rows, 4], [columns, 1]]" if result == "rows" else 'some(err("datastore-limit", {limit: sheet_rows}))'
-    assert out == f"[{expected}, 4, 1]'
+    assert out == f"[{expected}, 4, 1]"
 
 
 def test_the_row_limit_stops_at_the_page_past_n():
