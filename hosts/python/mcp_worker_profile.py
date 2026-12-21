@@ -26,7 +26,7 @@ DENIED_BINDINGS = frozenset(
     '_resource_read_bytes', '_resource_read_text', '_resource_write_bytes',
     '_resource_write_text', '_serve_http', '_write_file', '_zip_read', '_zip_write',
     'config_args', 'config_get', 'config_get_or', 'config_provider', 'config_standard',
-    'config_view', 'datastore_capabilities', 'datastore_get', 'datastore_peer', 'datastore_read', 'datastore_read_sheet', 'datastore_request', 'datastore_submit', 'declassify', 'embed', 'http_operation', 'input', 'lifecycle_config',
+    'config_view', 'datastore_capabilities', 'datastore_get', 'datastore_peer', 'datastore_read', 'datastore_read_sheet', 'datastore_request', 'datastore_submit', 'datastore_transaction_peer', 'declassify', 'embed', 'http_operation', 'input', 'lifecycle_config',
     'model', 'rerank', 'retrieve', 'secret_get', 'secret_get_or', 'secret_view', 'stdin_keys',
     )
 )

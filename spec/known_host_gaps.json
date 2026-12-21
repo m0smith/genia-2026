@@ -30,7 +30,20 @@
         "r32-datastore-submit-change-set",
         "r32-datastore-submit-columns-mismatch",
         "r32-datastore-submit-conflict-atomic",
-        "r32-datastore-submit-unrepresentable"
+        "r32-datastore-submit-unrepresentable",
+        "r32-datastore-tx-commit-on-returned-err",
+        "r32-datastore-tx-fail-commit",
+        "r32-datastore-tx-fail-exit-after-commit",
+        "r32-datastore-tx-fail-rollback",
+        "r32-datastore-tx-ignored-read-failure-commits",
+        "r32-datastore-tx-nested",
+        "r32-datastore-tx-nested-same-datastore",
+        "r32-datastore-tx-no-datastore",
+        "r32-datastore-tx-outer-misuse",
+        "r32-datastore-tx-read-your-writes",
+        "r32-datastore-tx-rollback-on-raise",
+        "r32-datastore-tx-sibling-after-rolls-back",
+        "r32-datastore-tx-sibling-before-keeps-commit"
       ],
       "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
     },

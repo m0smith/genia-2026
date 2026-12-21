@@ -1,0 +1,28 @@
+name: r32-datastore-tx-commit-on-returned-err
+category: eval
+description: "Work that returns err(...) as data commits (T4, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}]}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    tx = datastore_transaction_peer(quote(tx), quote(db))
+    handle(s, n) = lifecycle_context(s, n) |> unwrap_or(nil)
+    put(k) = datastore_request(quote(fixture), {op: quote(put), collection: "users", key: k, value: {name: "c"}, if_absent: false}, []) |> unwrap_or(nil)
+    scan_req() = datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)
+    after() = {
+      q = datastore_peer(quote(db2), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+      a = lifecycle_scope([q], (s) -> datastore_read(handle(s, quote(db2)), scan_req()) |> collect)
+      a.result |> unwrap_or(nil)
+    }
+    o = lifecycle_scope([p, tx], (s) -> {
+      datastore_submit(handle(s, quote(tx)), put(3))
+      err("mine", {})
+    })
+    st = datastore_fixture_stats(datastore_fixture_binding)
+    [o.status, o.result, st.commits, st.rollbacks, after()]
+expected:
+  stdout: "[ok, some(err(\"mine\", {})), 1, 0, [some({name: \"a\"}), some({name: \"b\"}), some({name: \"c\"})]]\n"
+  stderr: ""
+  exit_code: 0

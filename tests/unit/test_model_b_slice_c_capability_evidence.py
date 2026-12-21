@@ -46,7 +46,7 @@ def test_green_capability_map_advertises_default_open_functions_supported():
     claimed = _python_claimed_capabilities()
     assert len(claimed) == GREEN_CAPABILITY_MAP_NAMES
     assert claimed["default_open_functions"] == "supported"
-    assert [k for k, v in claimed.items() if v == "unsupported"] == ["datastore_core", "datastore_tabular"]
+    assert [k for k, v in claimed.items() if v == "unsupported"] == ["datastore_tabular"]
     assert claimed["closed_functions"] == "supported"
     assert claimed["open_functions"] == "supported" and claimed["multi_file_eval"] == "supported"
 

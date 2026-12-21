@@ -19,10 +19,11 @@ def _case(tmp_path, source, seed=None):
 
 
 def test_staged_capabilities():
-    """Keep incomplete core work out of external support claims."""
+    """E32-7 enables core while tabular awaits the SQLite proof."""
     claims = _python_claimed_capabilities()
     assert claims["lifecycle"] == "supported"
-    assert claims["datastore_core"] == "unsupported"
+    assert claims["datastore_core"] == "supported"
+    assert claims["datastore_tabular"] == "unsupported"
 
 
 @pytest.mark.parametrize("seed", [[], {"unavailable": 1}, {"fail_after": -1}])
@@ -133,10 +134,12 @@ report = lifecycle_scope([p], (s) -> 1)
 
 
 @pytest.mark.parametrize("directive", ["fail_commit", "fail_rollback"])
-def test_unimplemented_faults_are_rejected(tmp_path, directive):
-    """Never imply an unimplemented fault was injected."""
+def test_transaction_faults_require_booleans(tmp_path, directive):
+    """Allow transaction fault flags and reject integer lookalikes."""
+    for flag in (True, False):
+        _case(tmp_path, "1", {directive: flag})
     with pytest.raises(ValueError, match="datastore_seed"):
-        _case(tmp_path, "1", {directive: True})
+        _case(tmp_path, "1", {directive: 1})
 
 
 def test_seed_without_fixture_is_invalid():
@@ -400,6 +403,7 @@ def test_direct_exit_outside_exiting_is_misuse(lifetime):
     peer = _public_peer(released=released)
     scope = _entering_scope(peer)
     assert peer.get("enter")(scope).value is not None
+    scope.exiting_peer, scope.exiting_thread = peer, scope.entering_thread
     scope.lifetime = lifetime
     with pytest.raises(TypeError, match="datastore-misuse"):
         peer.get("exit")(scope, None)
@@ -409,6 +413,7 @@ def test_direct_exit_outside_exiting_is_misuse(lifetime):
     assert len(released) == 1
     stranger = GeniaLifecycleScope("root", None)
     stranger.lifetime = "exiting"
+    stranger.exiting_peer, stranger.exiting_thread = peer, scope.entering_thread
     with pytest.raises(TypeError, match="datastore-misuse"):
         peer.get("exit")(stranger, None)
     assert len(released) == 1

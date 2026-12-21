@@ -1,0 +1,22 @@
+name: r32-datastore-tx-nested
+category: eval
+description: "A transaction peer on a transactional DataStore is misuse at enter, with no provider call and work not run (T5, \u00a716)"
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}]}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    tx = datastore_transaction_peer(quote(tx), quote(db))
+    ran = ref(false)
+    o = lifecycle_scope([p, tx], (s) -> {
+      before = datastore_fixture_stats(datastore_fixture_binding)
+      i = lifecycle_child(s, [datastore_transaction_peer(quote(tx2), quote(tx))], (c) -> ref_set(ran, true))
+      now = datastore_fixture_stats(datastore_fixture_binding)
+      [i.primary_failure, now.provider_calls - before.provider_calls, ref_get(ran)]
+    })
+    o.result
+expected:
+  stdout: "some([{peer: some(tx2), phase: enter, reason: \"datastore-misuse\", context: {cause: nested_transaction}}, 0, false])\n"
+  stderr: ""
+  exit_code: 0

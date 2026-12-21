@@ -59,7 +59,8 @@ class GeniaLifecycleScope:
     single-valid-lifetime ``RuntimeError`` family as an already-consumed Flow.
     """
 
-    __slots__ = ("kind", "parent", "lifetime", "context", "entering_peer", "entering_thread")
+    __slots__ = ("kind", "parent", "lifetime", "context", "entering_peer", "entering_thread",
+                 "exiting_peer", "exiting_thread")
 
     def __init__(self, kind: str, parent: "GeniaLifecycleScope | None"):
         """Create a scope handle before its enter phase begins."""
@@ -73,6 +74,9 @@ class GeniaLifecycleScope:
         # ``exit`` and that the call comes from that entry, not another thread.
         self.entering_peer: GeniaMap | None = None
         self.entering_thread: int | None = None
+        # Only the paired peer may consume its session during reverse unwind.
+        self.exiting_peer: GeniaMap | None = None
+        self.exiting_thread: int | None = None
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid only
         """Return a compact representation of the scope kind and lifetime."""
@@ -300,6 +304,8 @@ def _run_scope(
             exit_fn = peer.get("exit")
             summary = _primary_summary(primary_failure)
             failure: GeniaMap | None = None
+            scope.exiting_peer = peer
+            scope.exiting_thread = get_ident()
             try:
                 outcome = invoke(exit_fn, [scope, summary])
             except Exception as error:  # noqa: BLE001
@@ -307,6 +313,9 @@ def _run_scope(
                 failure = _failure_value(name, "exit", reason, context)
             else:
                 failure = _classify_outcome(outcome, name, "exit")
+            finally:
+                scope.exiting_peer = None
+                scope.exiting_thread = None
             if failure is not None:
                 if primary_failure is None:
                     primary_failure = failure

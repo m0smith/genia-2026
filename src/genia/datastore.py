@@ -7,7 +7,7 @@ from .configuration import (
 )
 from .datastore_values import check_storable
 from .sheet import make_sheet
-from .lifecycle_runtime import GeniaLifecycleScope
+from .lifecycle_runtime import GeniaLifecycleScope, lookup_lifecycle_context
 from .values import (
     GeniaConfigProvider, GeniaDeclassificationAuthority, GeniaFlow, GeniaMap, GeniaOptionErr,
     GeniaOptionNone, GeniaOptionSome, GeniaSymbol, make_none, symbol,
@@ -57,10 +57,16 @@ class Binding:
     a provider-local refusal as an err, or None. `apply_change(session, request)` is
     the one provider call: it applies the whole change set or nothing, returns
     the number of ops applied, or raises ProviderFailure.
+
+    Transactions (§9, x-1 to x-10) use three more. `begin(session)` returns a
+    provider transaction, which the transactional DataStore passes wherever a
+    session would go; `commit(transaction)` and `rollback(transaction)` end it.
+    Each is one provider call and may raise.
     """
 
     def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None,
-                 read_sheet=None, change_data=None, check_change=None, apply_change=None):
+                 read_sheet=None, change_data=None, check_change=None, apply_change=None,
+                 begin=None, commit=None, rollback=None):
         """Capture trusted callbacks without contacting the provider."""
         self.provider = provider
         self.keys = tuple(keys)
@@ -71,6 +77,7 @@ class Binding:
         self.get = get
         self.read_sheet = read_sheet
         self.change_data, self.check_change, self.apply_change = change_data, check_change, apply_change
+        self.begin, self.commit, self.rollback = begin, commit, rollback
 
     def __repr__(self):
         """Keep keys, callbacks and credentials out of rendering."""
@@ -80,11 +87,17 @@ class Binding:
 class _Handle:
     """Opaque per-entry identity. The peer owns the underlying session."""
 
-    def __init__(self, provider, binding=None, session=None):
-        """Expose only the provider family and lifetime internally."""
+    def __init__(self, provider, binding=None, session=None, outer=None):
+        """Expose only the provider family and lifetime internally.
+
+        A transactional handle names its `outer` handle; an outer handle holds
+        its open transaction in `open_tx` (x-3, x-4).
+        """
         self.provider = provider
         self.binding = binding
         self.session = session
+        self.outer = outer
+        self.open_tx = None
         self.live = True
         self.reads = set()
         self.lock = Lock()
@@ -133,6 +146,8 @@ def _live(handle, operation):
         raise TypeError(f"datastore-misuse: {operation}")
     if not handle.live:
         raise TypeError(f"datastore-expired: {operation}")
+    if handle.open_tx is not None:
+        raise TypeError(f"datastore-misuse: {operation}")  # x-4: use the transactional DataStore
 
 
 class _Request:
@@ -196,6 +211,8 @@ class _Read:
         with self.handle.lock:
             if not self.handle.live:
                 raise TypeError(f"datastore-expired: {self.operation}")
+            if self.handle.open_tx is not None:
+                raise TypeError(f"datastore-misuse: {self.operation}")  # x-4
             self.handle.reads.add(self)
 
     def _open(self):
@@ -253,14 +270,25 @@ class _Read:
                 raise
 
     def _check(self):
-        """Any pull after the owner's exit raises, discarding buffered rows (R4)."""
+        """Any pull after the owner's exit raises, discarding buffered rows (R4).
+
+        A pull on an outer DataStore while a transaction is open raises misuse (x-4).
+        """
         if not self.handle.live:
             raise TypeError(f"datastore-expired: {self.operation}")
+        if self.handle.open_tx is not None:
+            raise TypeError(f"datastore-misuse: {self.operation}")
 
 
-def _single(item):
-    """A Flow whose only item is a local check failure (R1a)."""
-    return GeniaFlow(lambda: iter([item]), label="datastore_read")
+def _single(handle, item):
+    """Record the local failure at the call, but enforce ownership on pull (R1a, R4, x-4)."""
+    def items():
+        """Check both the error item and the pull that observes exhaustion."""
+        _live(handle, "datastore_read")
+        yield item
+        _live(handle, "datastore_read")
+
+    return GeniaFlow(items, label="datastore_read")
 
 
 def datastore_read(handle, request):
@@ -270,12 +298,12 @@ def datastore_read(handle, request):
         raise TypeError("datastore-misuse: datastore_read")
     _secure([request.body, request.params], "read")
     if _capability(handle, "read") is not True:
-        return _single(_unsupported("read"))
+        return _single(handle, _unsupported("read"))
     if request.dialect not in (_capability(handle, "dialects") or []):
-        return _single(GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects"))))
+        return _single(handle, GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects"))))
     failure = check_storable(request.params, _capability(handle, "values"), "read")
     if failure is not None:
-        return _single(failure)
+        return _single(handle, failure)
     read = _Read(handle, request)
     return GeniaFlow(read.items, label="datastore_read")
 
@@ -486,11 +514,7 @@ def datastore_peer(name, binding, config, authority):
         which R14 does not unwind. The call must also come from the thread R14
         is entering with, so a scope handed to another thread cannot acquire.
         """
-        if not (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "entering"
-                and isinstance(scope.entering_peer, GeniaMap)
-                and scope.entering_peer.get("enter") is enter
-                and scope.entering_peer.get("exit") is exit_
-                and scope.entering_thread == get_ident()):
+        if not _owns(scope, enter, exit_):
             raise TypeError(misuse)
         with lock:
             if scope in sessions:
@@ -537,7 +561,7 @@ def datastore_peer(name, binding, config, authority):
 
     def exit_(scope, summary):
         """Expire the handle before cleanup even when provider release fails."""
-        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "exiting":
+        if not _owns_exit(scope, enter, exit_):
             raise TypeError(misuse)
         with lock:
             if sessions.get(scope) is None:
@@ -548,6 +572,85 @@ def datastore_peer(name, binding, config, authority):
             binding.release(session)
         except Exception:
             return GeniaOptionErr("datastore-other", record(stage=symbol("exit")))
+        return GeniaOptionSome("nil")
+
+    return record(name=name, enter=enter, exit=exit_)
+
+
+def _owns(scope, enter, exit_):
+    """Whether R14 is entering this exact peer on this thread, so its exit is paired."""
+    return (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "entering"
+            and isinstance(scope.entering_peer, GeniaMap)
+            and scope.entering_peer.get("enter") is enter
+            and scope.entering_peer.get("exit") is exit_
+            and scope.entering_thread == get_ident())
+
+
+def _owns_exit(scope, enter, exit_):
+    """Reject sibling attempts to release a session or supply a forged transaction summary."""
+    return (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "exiting"
+            and isinstance(scope.exiting_peer, GeniaMap)
+            and scope.exiting_peer.get("enter") is enter
+            and scope.exiting_peer.get("exit") is exit_
+            and scope.exiting_thread == get_ident())
+
+
+def _tx_misuse(cause):
+    """A returned enter failure (T5, x-2, x-3)."""
+    return GeniaOptionErr("datastore-misuse", record(cause=symbol(cause)))
+
+
+def datastore_transaction_peer(name, datastore_name):
+    """A peer that wraps its scope's work in one provider transaction (§9, x-1 to x-10)."""
+    if not all(isinstance(value, GeniaSymbol) and value.name for value in (name, datastore_name)):
+        raise TypeError("datastore-misuse: datastore_transaction_peer")  # x-1
+    misuse = "datastore-misuse: datastore_transaction_peer"
+    open_by_scope = {}
+    lock = Lock()
+
+    def enter(scope):
+        """Look up, refuse nesting, check the capability, then begin (x-2, x-3, x-6)."""
+        if not _owns(scope, enter, exit_):
+            raise TypeError(misuse)
+        found = lookup_lifecycle_context(scope, datastore_name)
+        outer = found.value if isinstance(found, GeniaOptionSome) else None
+        if not (isinstance(outer, _Handle) and outer.live and outer.binding is not None):
+            return _tx_misuse("no_datastore")
+        tx = _Handle(outer.provider, outer.binding, None, outer=outer)
+        with outer.lock:
+            if outer.outer is not None or outer.open_tx is not None:
+                return _tx_misuse("nested_transaction")
+            if _capability(outer, "transaction") is not True or outer.binding.begin is None:
+                return _unsupported("transaction")
+            outer.open_tx = tx  # reserved before the provider call, so a second enter is nested (x-3)
+        try:
+            tx.session = outer.binding.begin(outer.session)
+        except Exception:  # noqa: BLE001 - a foreign failure carries no text (S3)
+            with outer.lock:
+                outer.open_tx = None
+            return GeniaOptionErr("datastore-unavailable", record(stage=symbol("begin")))
+        with lock:
+            open_by_scope[scope] = tx
+        return GeniaOptionSome(tx)
+
+    def exit_(scope, summary):
+        """Expire the transactional DataStore, then commit or roll back from the summary (T2, T7, x-9)."""
+        if not _owns_exit(scope, enter, exit_):
+            raise TypeError(misuse)
+        with lock:
+            tx = open_by_scope.pop(scope, None)
+        if tx is None:
+            raise TypeError(misuse)
+        tx.expire()
+        binding, outer = tx.binding, tx.outer
+        ok = isinstance(summary, GeniaMap) and summary.get("status") == symbol("ok")
+        try:
+            (binding.commit if ok else binding.rollback)(tx.session)
+        except Exception:  # noqa: BLE001 - closed context, no provider text (x-7)
+            return GeniaOptionErr("datastore-commit-failed" if ok else "datastore-rollback-failed", record())
+        finally:
+            with outer.lock:
+                outer.open_tx = None
         return GeniaOptionSome("nil")
 
     return record(name=name, enter=enter, exit=exit_)

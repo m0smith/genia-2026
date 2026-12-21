@@ -61,6 +61,7 @@ _PUBLIC_DOCS = (
     _public("datastore_read_sheet", "Read a whole read-only result into a Sheet, eagerly.", "Lifecycle", "datastore_read_sheet(datastore, request)", stability="Experimental"),
     _public("datastore_request", "Build an opaque, provider-dialect request.", "Lifecycle", "datastore_request(dialect, body, params)", stability="Experimental"),
     _public("datastore_submit", "Submit one provider-dialect change set; protected values are rejected, so store a reference or hash instead.", "Lifecycle", "datastore_submit(datastore, request)", stability="Experimental"),
+    _public("datastore_transaction_peer", "Wrap a scope's work in one transaction on a named DataStore: commit when the scope succeeds, roll back when it fails.", "Lifecycle", "datastore_transaction_peer(name, datastore_name)", stability="Experimental"),
     _public("debug_repr", "Return the deterministic debug representation of a value.", "I/O", "debug_repr(value)"),
     _public("declassify", "Declassify a protected value with matching explicit authority.", "Configuration", "declassify(authority, value)", stability="Experimental"),
     _public("default_field", "Wrap a field Template with an explicit missing-only default.", "Value templates", "default_field(default, template)", stability="Experimental"),
