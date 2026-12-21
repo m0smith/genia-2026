@@ -19,11 +19,11 @@ def _case(tmp_path, source, seed=None):
 
 
 def test_staged_capabilities():
-    """E32-7 enables core while tabular awaits the SQLite proof."""
+    """E32-9 completes the SQLite proof and enables the tabular cases."""
     claims = _python_claimed_capabilities()
     assert claims["lifecycle"] == "supported"
     assert claims["datastore_core"] == "supported"
-    assert claims["datastore_tabular"] == "unsupported"
+    assert claims["datastore_tabular"] == "supported"
 
 
 @pytest.mark.parametrize("seed", [[], {"unavailable": 1}, {"fail_after": -1}])
