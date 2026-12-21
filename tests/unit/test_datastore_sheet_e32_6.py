@@ -180,3 +180,105 @@ def test_a_bad_row_limit_is_a_setup_error(seed):
     """TS4."""
     with pytest.raises(ValueError, match="datastore_seed"):
         _env(seed)
+
+
+def _handle(cursor_factory, **capabilities):
+    """A live handle on a binding whose read_sheet returns `cursor_factory()`."""
+    from genia import datastore
+    from genia.datastore_values import admissions
+
+    caps = dict(read=True, tabular_read=True, dialects=[datastore.symbol("t")],
+                values=admissions(nil=True, string=True, boolean=True, bytes=True, integer="unbounded",
+                                  decimal="unbounded", rational=True, float64=True, list=True, map=True,
+                                  map_keys="any"))
+    caps.update(capabilities)
+    binding = datastore.Binding("t", (), None, None, capabilities=datastore.record(**caps),
+                                read_sheet=None if cursor_factory is None else (lambda s, r: cursor_factory()))
+    return datastore._Handle("t", binding, object()), datastore._Request(datastore.symbol("t"), None, [])
+
+
+def test_a_close_failure_does_not_hide_the_primary_error():
+    """R3: while a primary error propagates, a close failure is suppressed."""
+    from genia import datastore
+
+    class Cursor:
+        """next_page and close both fail."""
+
+        columns, row_limit = ["a"], None
+
+        def next_page(self):
+            """Fail with a primary error."""
+            raise ValueError("primary")
+
+        def close(self):
+            """Fail to close."""
+            raise RuntimeError("close failed")
+
+    handle, request = _handle(Cursor)
+    with pytest.raises(ValueError, match="primary"):
+        datastore.datastore_read_sheet(handle, request)
+
+
+def test_a_close_failure_after_success_surfaces():
+    """R3: with no primary error, a finalization failure surfaces."""
+    from genia import datastore
+
+    class Cursor:
+        """No rows; close fails."""
+
+        columns, row_limit = ["a"], None
+
+        def next_page(self):
+            """The end."""
+            return None
+
+        def close(self):
+            """Fail to close."""
+            raise RuntimeError("close failed")
+
+    handle, request = _handle(Cursor)
+    with pytest.raises(RuntimeError, match="close failed"):
+        datastore.datastore_read_sheet(handle, request)
+
+
+def test_a_binding_without_read_sheet_is_misuse():
+    """A binding that declares tabular_read must supply read_sheet."""
+    from genia import datastore
+
+    handle, request = _handle(None)
+    with pytest.raises(TypeError, match="datastore-misuse: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
+
+
+@pytest.mark.parametrize("body, cause", [
+    ('{op: quote(delete), collection: "users", key: 1}', "not_read_only"),
+    ('{op: quote(scan), collection: "missing"}', "no_columns"),
+])
+def test_local_refusals_make_no_provider_call(body, cause):
+    """s-1: the call itself adds no provider call."""
+    defs = "before = ref(0)\n"
+    source = (PEER + defs + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
+              " st = datastore_fixture_stats(datastore_fixture_binding)\n ref_set(before, st.provider_calls)\n"
+              f" q = unwrap_or(nil, datastore_request(quote(fixture), {body}, []))\n"
+              " datastore_read_sheet(d, q)\n})\n" + STATS + "[o.result, st.provider_calls - ref_get(before)]")
+    out = format_debug(run_source(source, _env(TWO)))
+    assert out == f'[some(err("datastore-request-invalid", {{cause: {cause}}})), 0]'
+
+
+@pytest.mark.parametrize("seed", [
+    {"collections": {"users": {"columns": ["id", "id"], "items": [{"key": 1, "value": {"id": 1}}]}}},
+    {"collections": {"users": {"columns": ["n"], "generate": 5}}, "fail_after": 3},
+])
+def test_failure_paths_finalize_once(seed):
+    """TS3 and TS6 paths still close the cursor exactly once."""
+    out = _sheet(seed, tail="st.finalizations")
+    assert out == "1"
+
+
+def test_a_read_failure_wins_over_an_earlier_bad_cell():
+    """An incomplete result reports the read failure, not a cell (s-3 applies to a complete result)."""
+    seed = {"values": {"integer": "unbounded", "map": True, "list": True},
+            "collections": {"users": {"columns": ["n", "tag"], "items": [{"key": 1, "value": {"n": 1, "tag": "x"}}],
+                                      "generate": 0}},
+            "fail_after": 0}
+    assert _sheet(seed) == 'some(err("datastore-unavailable", {stage: read}))'
