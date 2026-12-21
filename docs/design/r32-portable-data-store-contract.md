@@ -1,6 +1,6 @@
 # R32 Portable Data Store Contract — E32-0 v3.8 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), and amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), and amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -267,6 +267,7 @@ datastore_get(datastore, key) -> some(value) | none("datastore-absent") | err(..
   - A later pull raises `datastore-expired`.
   - A Flow returned out of `work` cannot extend the session. Results needed beyond the scope are materialized inside it.
 - **R5, key lookup.** Requires `key_lookup`. The key passes V3. Absence is `none("datastore-absent")`.
+  - **r-1 (v3.10).** The key is provider-native. For the fixture it is `{collection, key}`, where `key` is any storable value. The whole key passes V3 before the call does anything.
 
 **R6, the streaming tabular route** (finding 2). For every provider with `read`, the route to a Sheet is:
 
@@ -297,6 +298,7 @@ datastore_request(dialect, body, params) -> some(request) | err(...)
   - A provider accepts only its own dialects. Two providers never share a dialect symbol unless a later contract defines that dialect's portable semantics.
 - **Q1, parameters, never interpolation.** Every application value enters through `params`, a positional list or a named map, and is bound by the provider's native mechanism. A provider without native parameters for a dialect does not offer that dialect.
 - **Q2, validation timing.** Construction checks shape only. V3 and §11 run at use, before the provider receives anything. For reads, "use" is the `datastore_read` or `datastore_read_sheet` call (R1a); for submission and key lookup it is the call itself.
+- **r-4, request shape (v3.10).** `datastore_request(dialect, body, params)` checks only that `dialect` is a symbol and that `params` is a List or a Map. Any other shape returns `err("datastore-request-invalid", {cause: quote(shape)})`. Success gives `some(<datastore-request>)`, an opaque value that never renders its body or params.
 - **Q3, no universal query.** There is no query syntax, AST, optimizer or translation. Only the `fixture` dialect has contracted semantics in R32 (§14).
 - **Q4, effects of a streaming read request** (finding nm-4; maintainer choice (a), 2026-12-17). `datastore_read` makes **no** read-only promise. A request is provider-native (Q3), so its effects are the provider's: for example, a SQLite `UPDATE … RETURNING` passed to `datastore_read` may change data, and inside a transaction it takes part in that transaction like any submission. Only `datastore_read_sheet` guarantees read-only execution (TS1). Programs that need a guaranteed read use `datastore_read_sheet`, or use a provider and request they know to be read-only.
 
@@ -453,6 +455,11 @@ Shared specs therefore assert, for raised identifiers inside a scope, the status
 - `{op: quote(delete), collection, key}`
 
 The fixture's **page size is fixed at 2**.
+
+**Fixture seed and scans (v3.10).**
+- **r-2, seed.** `input.datastore_seed.collections` maps each collection name to `{columns: [name, ...] (optional), items: [{key, value}, ...]}`. `generate: n` adds items with keys `1..n` and values `{n: i}`. `values` replaces the admissions map (§5 V2); by default the fixture admits every kind, with `map_keys: any`. A seed that breaks a rule fails when the case is set up.
+- **r-3, scan order.** A `scan` yields `some(value)` for each item, in seed order and then insertion order. This is a fixture fact, in line with V6. Scanning a collection that doesn't exist gives an empty Flow.
+- **r-5, body errors.** A body the fixture cannot run is a provider-reported failure: an unknown `op`, a missing `collection`, or a write sent to `datastore_read`. It arrives on the first pull as `err("datastore-request-invalid", {cause: quote(body)})`, after one provider call.
 
 **Fixture tabular reads** (D9). A seed may declare `columns: [name, ...]` per collection. `datastore_read_sheet` with a `scan` body then returns those columns, including for an empty collection. Every document in such a collection must have exactly those keys: **a seed that violates this is rejected when the fixture is injected**, as a case-setup error checked by the host's own fixture tests, not by a §16 shared case (finding n2), so no Sheet ever holds an absent cell and D1's null/absent distinction is never blurred (finding m2). **Writes keep the rule** (finding n1): a fixture `put` into such a collection whose value is not a map with exactly the declared keys returns `err("datastore-value-unrepresentable", {kind: quote(columns_mismatch), missing, extra})` (findings nm-3 and p-3):
   - `missing` is the list of declared column names the value lacks, in declared order. Those names come from the case's seed, not from program data.
@@ -783,3 +790,15 @@ Amendment by maintainer approval on 2026-12-20, for E32-2 (#1393).
 |---|---|
 | `datastore-value-unrepresentable` context undefined | §5 defines `path` (m-1) and the `kind` names (m-2), so shared specs can assert the exact context |
 | Admission details | §5 defines Decimal `digits` (m-3), non-finite Float64 (m-4), `map_keys: string` (m-5) and the order of failures (m-6) |
+
+## Change table: v3.9 to v3.10
+
+Amendment by maintainer approval on 2026-12-21, for E32-3 (#1393).
+
+| Point | Change |
+|---|---|
+| `datastore_get` had no collection | r-1: the key is provider-native; the fixture's is `{collection, key}` (§6 R5) |
+| Fixture seed format undefined | r-2: `collections`, `columns`, `items`, `generate` and `values` (§14) |
+| Fixture scan order | r-3: seed then insertion order; a missing collection is empty (§14) |
+| Request shape errors | r-4: `datastore-request-invalid` with `cause: quote(shape)` (§7) |
+| Fixture body errors | r-5: `datastore-request-invalid` with `cause: quote(body)` on first pull (§14) |
