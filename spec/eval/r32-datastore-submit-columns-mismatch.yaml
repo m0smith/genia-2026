@@ -1,0 +1,25 @@
+name: r32-datastore-submit-columns-mismatch
+category: eval
+description: A put must match declared columns; missing names in order, extra keys only counted (§14)
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {collections: {users: {columns: [id, email], items: []}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    calls() = { st = datastore_fixture_stats(datastore_fixture_binding)
+      st.provider_calls }
+    items_of(d) = datastore_read(d, datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)) |> collect
+    o = lifecycle_scope([p], (s) -> {
+      d = lifecycle_context(s, quote(db)) |> unwrap_or(nil)
+      q = datastore_request(quote(fixture), {op: quote(put), collection: "users", key: 3, value: {id: 3}, if_absent: false}, []) |> unwrap_or(nil)
+      before = calls()
+      r = datastore_submit(d, q)
+      used = calls() - before
+      [r, used, items_of(d)]
+    })
+    o.result
+expected:
+  stdout: "some([err(\"datastore-value-unrepresentable\", {kind: columns_mismatch, missing: [\"email\"], extra: 0}), 0, []])\n"
+  stderr: ""
+  exit_code: 0

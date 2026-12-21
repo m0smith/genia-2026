@@ -8,7 +8,7 @@ from genia.utf8 import format_debug
 PEER = ("p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, "
         "some(datastore_fixture_authority))\n"
         "calls() = { st = datastore_fixture_stats(datastore_fixture_binding)\n st.provider_calls }\n"
-        "scan(d, c) = datastore_read(d, unwrap_or(nil, datastore_request(quote(fixture), {op: quote(scan), collection: c}, [])))"
+        "items_of(d, c) = datastore_read(d, unwrap_or(nil, datastore_request(quote(fixture), {op: quote(scan), collection: c}, [])))"
         " |> collect\n")
 USERS = {"collections": {"users": {"items": [
     {"key": 1, "value": {"name": "a"}}, {"key": 2, "value": {"name": "b"}}]}}}
@@ -22,7 +22,7 @@ def _env(seed):
     return fixture_env(seed)
 
 
-def _submit(seed, body, after='scan(d, "users")', params="[]"):
+def _submit(seed, body, after='items_of(d, "users")', params="[]"):
     """Submit `body`, then report the result, the call's provider calls and `after`, all inside one scope."""
     source = (PEER + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
               f" q = unwrap_or(nil, datastore_request(quote(fixture), {body}, {params}))\n"
@@ -93,7 +93,7 @@ def test_a_write_is_visible_to_key_lookup():
 
 def test_a_put_into_a_missing_collection_creates_it():
     """w-7."""
-    assert _submit({}, _put(1, "{n: 1}", collection="new"), 'scan(d, "new")') == \
+    assert _submit({}, _put(1, "{n: 1}", collection="new"), 'items_of(d, "new")') == \
         'some([some({applied: 1}), 1, [some({n: 1})]])'
 
 
@@ -161,7 +161,7 @@ def test_a_secret_in_change_data_raises_and_applies_nothing(value, params):
     source = (PEER + "o = lifecycle_scope([p], (s) -> {\n d = unwrap_or(nil, lifecycle_context(s, quote(db)))\n"
               f" q = unwrap_or(nil, datastore_request(quote(fixture), {_put(3, value)}, {params}))\n"
               " datastore_submit(d, q)\n})\nf = o.primary_failure\n"
-              'o2 = lifecycle_scope([p], (s) -> scan(unwrap_or(nil, lifecycle_context(s, quote(db))), "users"))\n'
+              'o2 = lifecycle_scope([p], (s) -> items_of(unwrap_or(nil, lifecycle_context(s, quote(db))), "users"))\n'
               "[o.status, f.phase, f.reason, o2.result]")
     out = format_debug(run_source(source, _env(USERS)))
     assert out.startswith("[error, work, ") and "datastore.submit" in out

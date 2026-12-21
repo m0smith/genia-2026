@@ -35,8 +35,8 @@ def _scan(collection="users", params="[]"):
 def test_capabilities_report_reads_truthfully():
     """Reads and key lookup are on; writes, transactions and Sheets are not yet (§4)."""
     assert _run({}, "datastore_capabilities(d)", "o.result") == (
-        "some({provider: fixture, read: true, key_lookup: true, tabular_read: true, submit: false, "
-        "atomic_submit: false, transaction: false, change_feed: false, resume: false, dialects: [fixture], "
+        "some({provider: fixture, read: true, key_lookup: true, tabular_read: true, submit: true, "
+        "atomic_submit: true, transaction: false, change_feed: false, resume: false, dialects: [fixture], "
         "values: {nil: true, string: true, boolean: true, bytes: true, integer: none(\"unbounded\"), "
         "decimal: none(\"unbounded\"), rational: true, float64: true, list: true, map: true, map_keys: any}})")
 
