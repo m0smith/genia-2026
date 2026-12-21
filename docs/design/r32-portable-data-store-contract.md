@@ -1,6 +1,6 @@
-# R32 Portable Data Store Contract — E32-0 v3.13 (accepted v3.6, amended)
+# R32 Portable Data Store Contract — E32-0 v3.14 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3, E32-4 and E32-6, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), and amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3, E32-4 and E32-6, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21), and amendment v3.14 (§9 transaction details x-1 to x-10, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -365,6 +365,57 @@ datastore_transaction_peer(name, datastore_name) -> peer
 - **T6, limits.** Provider limits (DynamoDB 100 actions / 4 MB, SQLite `BUSY`) surface as `err("datastore-limit")` or `err("datastore-conflict")`, never as silent splitting.
 - **T7, lifetime.** Reads through the transactional DataStore expire when the transaction peer's `exit` begins (R4).
 
+**Transaction details (v3.14).**
+
+**x-1, construction.** `name` and `datastore_name` must be non-empty symbols, or the call raises `datastore-misuse: datastore_transaction_peer`. Nothing is looked up until `enter`. Reusing the DataStore's name, as in `datastore_transaction_peer(quote(db), quote(db))`, needs no new rule: R14 already refuses a peer name that shadows a context name in the same scope or an ancestor, so `lifecycle_scope` rejects it before anything is entered.
+
+**x-2, finding the DataStore at `enter`.** `enter` looks up `datastore_name` as `lifecycle_context` does: this scope, then its ancestors.
+- If nothing is found, or what is found isn't a live DataStore, `enter` **returns** `err("datastore-misuse", {cause: quote(no_datastore)})`. This covers T1 "attached after": a transaction peer attached before its DataStore's peer finds nothing.
+- If the DataStore lacks the `transaction` capability, `enter` returns `err("datastore-unsupported", {capability: quote(transaction)})`.
+- Both checks come before any provider call, as T5's nested check does. Work does not run (E1).
+
+**x-3, nesting (T5), made exact.** A transaction is nested when the DataStore that `datastore_name` finds:
+- is itself transactional, or
+- already has an open transaction through another transaction peer, under any name.
+
+Either way `enter` returns `err("datastore-misuse", {cause: quote(nested_transaction)})`. The second case closes a gap: two transaction peers naming the same plain DataStore, in one scope or in a parent and child, would otherwise both open one.
+
+Check order at `enter`: x-2's lookup, then nesting, then the capability, then begin.
+
+**x-4, the outer DataStore while a transaction is open.** Isolation levels are out of scope (T5), so what the outer DataStore would see is not portable. While a transaction is open, every operation on the outer DataStore raises `datastore-misuse: <operation>`, and work uses the transactional DataStore. A read Flow opened on the outer DataStore before the transaction began raises `datastore-misuse` on its next pull. Peers attached after the transaction peer exit before it, so they can't use the outer DataStore in their exits either; peers attached before it exit after it, and can.
+
+**x-5, the transactional DataStore.**
+- It is the same type. `datastore_capabilities` reports the same map as the outer DataStore.
+- Its reads, `datastore_get`, `datastore_read_sheet` and `datastore_submit` all run inside the transaction and see its own uncommitted writes (read-your-writes).
+- Nothing is visible outside it until commit. With x-4 there is no outside to see from while it is open.
+- It expires when the transaction peer's `exit` begins (T7). The outer DataStore becomes usable again after that exit, and expires at its own peer's exit as now.
+
+**x-6, provider calls and counters.**
+- Beginning, committing and rolling back each add one provider call.
+- `commits` and `rollbacks` count attempts, successful or not.
+- Every transaction that began ends in exactly one commit or one rollback, even with no writes.
+- So `enter` adds 1 and `exit` adds 1, and a refused `enter` (x-2, x-3) adds 0.
+- If beginning itself fails, `enter` returns `err("datastore-unavailable", {stage: quote(begin)})`, and there is no commit or rollback.
+
+**x-7, commit and rollback contexts.**
+- `datastore-commit-failed` has the context `{}`.
+- `datastore-rollback-failed` has the context `{}`.
+- Both contexts are closed: no data and no provider text (S3). A real provider may add `provider_code` under `datastore-other` instead, but not here.
+
+This fixes §16's exact `primary_failure` for `fail_commit` as `{peer: some(<transaction peer>), phase: quote(exit), reason: "datastore-commit-failed", context: {}}`.
+
+**x-8, after a failed commit or rollback (fixture facts, not portable).**
+- A failed commit applies nothing, and the fixture does not then roll back: `rollbacks` stays 0.
+- A failed rollback also discards the changes, as T3a already says.
+- In both cases the transaction peer's `exit` still returns its `err`, and the transactional DataStore is already expired.
+
+**x-9, a read left open at exit.** An unfinished read on the transactional DataStore is finalized when `exit` begins (T7, R4), **before** the commit or rollback. A close failure there is ignored, as at a DataStore's exit. A pull after exit raises `datastore-expired`.
+
+**x-10, staging.**
+- The fixture reports `transaction: true`, and the loader accepts `fail_commit` and `fail_rollback`.
+- With E32-7, `datastore_core` becomes **supported on Python**. The §16 transaction cases, and the (E32-7) `fail_after` case, become shared cases with `requires: [datastore_core, lifecycle]`. They are added to the C++ `datastore_core` gap.
+- **The D10 checkpoint falls due** (§14): when E32-4 and E32-7 are complete, the maintainer reviews E32-CP's status and either keeps it in R32 or re-scopes it deliberately.
+
 ## 10. Change feeds: not in R32 (D6)
 
 The maintainer deferred all change feeds to R37 (D6, 2026-12-17).
@@ -454,8 +505,8 @@ Unchanged:
 | `datastore-conflict` | Condition, constraint or concurrency failure |
 | `datastore-limit` | Provider size or count limit, including a `datastore_read_sheet` row limit (TS4) |
 | `datastore-partial` | Non-atomic submission partly applied; context `{applied: n}` (w-9) |
-| `datastore-commit-failed` | Commit failed |
-| `datastore-rollback-failed` | Rollback failed (always a cleanup failure, T3a) |
+| `datastore-commit-failed` | Commit failed; context `{}` (x-7) |
+| `datastore-rollback-failed` | Rollback failed (always a cleanup failure, T3a); context `{}` (x-7) |
 | `datastore-columns-ambiguous` | `datastore_read_sheet` result has a repeated column name (TS3) |
 | `datastore-request-invalid` | Provider rejected the body; or, under `datastore_read_sheet`, the request would write (`not_read_only`) or produced no column description (`no_columns`) (TS1) |
 | `datastore-other` | Otherwise, with `provider_code` when known |
@@ -603,7 +654,7 @@ Every implementation slice synchronizes `AGENTS.md`, the four root documents, th
 - **Transactions.**
   - Work raising gives `rollbacks = 1`.
   - Work returning `err` gives `commits = 1`.
-  - With `fail_commit`, scope status is `error` and `primary_failure` is exactly `{peer: some(<transaction peer>), phase: quote(exit), reason: "datastore-commit-failed", context}`.
+  - With `fail_commit`, scope status is `error` and `primary_failure` is exactly `{peer: some(<transaction peer>), phase: quote(exit), reason: "datastore-commit-failed", context: {}}` (x-7).
   - Work raising with `fail_rollback`: the work failure is primary, and `cleanup_failures` holds a record whose reason is exactly `datastore-rollback-failed`.
   - A test peer attached **after** the transaction peer, whose `exit` returns `err`, gives a rollback (§14 sibling peers).
   - A test peer attached **before** the transaction peer, whose `exit` returns `err`, gives `commits = 1` and a durable change while the scope status is `error`.
@@ -880,3 +931,20 @@ Amendment by maintainer approval on 2026-12-21, for E32-4 (#1393).
 | Write visibility | w-7: immediate; scan order kept; a missing collection is created (§8, §14) |
 | Counting | w-8: one provider call per submit (§8) |
 | Staging and `datastore-partial` | w-9 (§8, §13) |
+
+## Change table: v3.13 to v3.14
+
+Amendment by maintainer approval on 2026-12-21, for E32-7 (#1393).
+
+| Point | Change |
+|---|---|
+| Construction | x-1: two non-empty symbols, else misuse; nothing looked up until `enter`; R14 already refuses a shadowing name (§9) |
+| Finding the DataStore | x-2: lookup as `lifecycle_context`; `no_datastore` misuse or `unsupported` capability, returned at `enter` with no provider call (§9) |
+| Nesting | x-3: also nested when the DataStore already has an open transaction under any name; check order lookup, nesting, capability, begin (§9, T5) |
+| Outer DataStore | x-4: raises `datastore-misuse: <operation>` while a transaction is open, including a Flow opened before it (§9) |
+| Transactional DataStore | x-5: same capabilities; read-your-writes; expires at the transaction peer's exit (§9, T7) |
+| Counting | x-6: begin, commit and rollback each one provider call; counters count attempts; exactly one commit or rollback; begin failure is `datastore-unavailable {stage: begin}` (§9, §14) |
+| Contexts | x-7: commit and rollback failures have context `{}` (§9, §13, §16) |
+| Fixture after failure | x-8: a failed commit applies nothing and does not roll back (§9) |
+| Open reads at exit | x-9: finalized before commit or rollback; close failure ignored (§9, R4) |
+| Staging | x-10: fixture `transaction: true`; `fail_commit` and `fail_rollback` accepted; `datastore_core` supported on Python; D10 checkpoint due (§9, §14) |
