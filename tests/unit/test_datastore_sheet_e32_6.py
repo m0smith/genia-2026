@@ -282,3 +282,44 @@ def test_a_read_failure_wins_over_an_earlier_bad_cell():
                                       "generate": 0}},
             "fail_after": 0}
     assert _sheet(seed) == 'some(err("datastore-unavailable", {stage: read}))'
+
+
+def test_a_sheet_read_cannot_continue_after_expiry():
+    """s-8: a page requested after the owner's exit raises, and the cursor is closed once."""
+    from genia import datastore
+
+    class Cursor:
+        """The first page arrives as the scope exits; a second page must not be requested."""
+
+        columns, row_limit, pages, closed = ["n"], None, 0, 0
+
+        def next_page(self):
+            """Expire the handle while serving the first page."""
+            Cursor.pages += 1
+            if Cursor.pages == 1:
+                holder["handle"].expire()
+                return [datastore.record(n=1)]
+            return None
+
+        def close(self):
+            """Count closes."""
+            Cursor.closed += 1
+
+    holder = {}
+    handle, request = _handle(Cursor)
+    holder["handle"] = handle
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
+    assert (Cursor.pages, Cursor.closed) == (1, 1)
+
+
+def test_a_sheet_read_on_an_expired_handle_never_opens_a_cursor():
+    """s-8: expiry before the read starts raises without asking the provider."""
+    from genia import datastore
+
+    opened = []
+    handle, request = _handle(lambda: opened.append(1))
+    handle.expire()
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
+    assert opened == []
