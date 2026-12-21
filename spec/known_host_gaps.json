@@ -25,7 +25,12 @@
         "r32-datastore-read-provider-failure",
         "r32-datastore-read-scan-order",
         "r32-datastore-read-secret-param",
-        "r32-datastore-request-invalid"
+        "r32-datastore-request-invalid",
+        "r32-datastore-submit-body-invalid",
+        "r32-datastore-submit-change-set",
+        "r32-datastore-submit-columns-mismatch",
+        "r32-datastore-submit-conflict-atomic",
+        "r32-datastore-submit-unrepresentable"
       ],
       "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
     },

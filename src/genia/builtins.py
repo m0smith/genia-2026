@@ -6042,7 +6042,7 @@ def make_global_env(
     env.set_host("secret_view", _host_function_group("secret_view", 3, secret_view_fn), visibility="runtime-public")
     from genia.datastore import (
         capabilities as datastore_capabilities, datastore_get, datastore_peer, datastore_read, datastore_read_sheet,
-        datastore_request,
+        datastore_request, datastore_submit,
     )
     env.set_host("datastore_peer", _host_function_group("datastore_peer", 4, datastore_peer), visibility="runtime-public")
     env.set_host("datastore_capabilities", _host_function_group("datastore_capabilities", 1, datastore_capabilities), visibility="runtime-public")
@@ -6050,6 +6050,7 @@ def make_global_env(
     env.set_host("datastore_read", _host_function_group("datastore_read", 2, datastore_read), visibility="runtime-public")
     env.set_host("datastore_get", _host_function_group("datastore_get", 2, datastore_get), visibility="runtime-public")
     env.set_host("datastore_read_sheet", _host_function_group("datastore_read_sheet", 2, datastore_read_sheet), visibility="runtime-public")
+    env.set_host("datastore_submit", _host_function_group("datastore_submit", 2, datastore_submit), visibility="runtime-public")
     env.set_host("lifecycle_scope", _host_function_group("lifecycle_scope", 2, lifecycle_scope_fn), visibility="runtime-public")
     env.set_host("lifecycle_child", _host_function_group("lifecycle_child", 3, lifecycle_child_fn), visibility="runtime-public")
     env.set_host(

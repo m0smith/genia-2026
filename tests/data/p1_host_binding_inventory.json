@@ -176,6 +176,7 @@
     "datastore_read": "runtime-public",
     "datastore_read_sheet": "runtime-public",
     "datastore_request": "runtime-public",
+    "datastore_submit": "runtime-public",
     "debug_repr": "runtime-public",
     "declassify": "runtime-public",
     "default_field": "runtime-public",

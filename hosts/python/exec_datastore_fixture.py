@@ -10,7 +10,7 @@ from genia.datastore import ABSENT, Binding, ProviderFailure, record
 from genia.datastore_values import admissions
 from genia.equality import genia_equal
 from genia.utf8 import format_debug
-from genia.values import GeniaConfigProvider, GeniaMap, GeniaSymbol, make_none, symbol
+from genia.values import GeniaConfigProvider, GeniaMap, GeniaOptionErr, GeniaSymbol, make_none, symbol
 from tools.spec_runner.loader import validate_datastore_seed
 
 PAGE_SIZE = 2  # The only contracted page size (§14).
@@ -159,11 +159,79 @@ def fixture_env(seed):
                 return value
         return ABSENT
 
-    declared = record(read=True, key_lookup=True, tabular_read=True, submit=False, atomic_submit=False,
+    def _ops(body):
+        """The body as a list of ops: one op map, or a List (w-1)."""
+        if isinstance(body, GeniaMap):
+            return [body]
+        return body if isinstance(body, list) else None
+
+    def _fields(op):
+        """An op map's field names, or None for anything else."""
+        return {name for name, _value in op.items()} if isinstance(op, GeniaMap) else None
+
+    def change_data(request):
+        """Each op's key and value, as far as they can be found locally (w-3 step 5)."""
+        found = []
+        for op in _ops(request.body) or []:
+            if isinstance(op, GeniaMap):
+                found.append((op.get("key") if "key" in _fields(op) else ABSENT,
+                              op.get("value") if "value" in _fields(op) else ABSENT))
+            else:
+                found.append((ABSENT, ABSENT))  # keeps later positions true (w-4)
+        return found
+
+    def _valid(op):
+        """Whether one op is a closed, runnable fixture put or delete (§14, w-6)."""
+        fields = _fields(op)
+        if fields is None or not isinstance(op.get("collection"), str):
+            return False
+        if _op(op, "put"):
+            return fields == {"op", "collection", "key", "value", "if_absent"} and type(op.get("if_absent")) is bool
+        return _op(op, "delete") and fields == {"op", "collection", "key"}
+
+    def check_change(request):
+        """The declared-column rule for each runnable put, after all of V3 (§14)."""
+        for op in _ops(request.body) or []:
+            if not (_valid(op) and _op(op, "put") and op.get("collection") in declared_columns):
+                continue
+            names = declared_columns[op.get("collection")]
+            value = op.get("value")
+            keys = [name for name, _item in value.items()] if isinstance(value, GeniaMap) else []
+            missing = [name for name in dict.fromkeys(names) if name not in keys]
+            extra = len([name for name in keys if name not in names])
+            if missing or extra or not isinstance(value, GeniaMap):
+                return GeniaOptionErr("datastore-value-unrepresentable", record(
+                    kind=symbol("columns_mismatch"), missing=missing, extra=extra))
+        return None
+
+    def apply_change(session, request):
+        """Apply every op in order on a copy, then commit it, so all apply or none do (w-1, w-5)."""
+        counters["provider_calls"] += 1
+        ops = _ops(request.body)
+        if ops is None or not all(_valid(op) for op in ops):
+            raise _body_error()
+        staged = {name: list(items) for name, items in store.items()}
+        for position, op in enumerate(ops, start=1):
+            items = staged.setdefault(op.get("collection"), [])
+            index = next((i for i, (key, _value) in enumerate(items) if genia_equal(key, op.get("key"))), None)
+            if _op(op, "delete"):
+                if index is not None:
+                    del items[index]
+            elif index is None:
+                items.append([op.get("key"), op.get("value")])
+            elif op.get("if_absent"):
+                raise ProviderFailure("datastore-conflict", record(position=position, cause=symbol("exists")))
+            else:
+                items[index] = [op.get("key"), op.get("value")]
+        store.clear()
+        store.update(staged)
+        return len(ops)
+
+    declared = record(read=True, key_lookup=True, tabular_read=True, submit=True, atomic_submit=True,
                       transaction=False, change_feed=False, resume=False, dialects=[symbol("fixture")],
                       values=_admissions(seed.get("values")))
     binding = Binding("fixture", ("user", "password"), acquire, release, capabilities=declared, read=read, get=get,
-                      read_sheet=read_sheet)
+                      read_sheet=read_sheet, change_data=change_data, check_change=check_change, apply_change=apply_change)
 
     def stats(candidate):
         """Expose a snapshot of the counters for this binding only."""

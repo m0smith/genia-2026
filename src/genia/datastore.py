@@ -48,10 +48,19 @@ class Binding:
     column description. All raise ProviderFailure for provider-reported failures.
     A cursor's `close()` may run on another thread while `next_page()` is running,
     when the owning scope exits during a pull.
+    Likewise `release(session)` may run on another thread while `apply_change` is
+    running, when the owning scope exits during a submit.
+
+    Writes (§8, w-1 to w-9) use three callbacks. `change_data(request)` lists,
+    without contacting the provider, each op's `(key, value)` it can find, with
+    ABSENT for a missing part, for the V3 check. `check_change(request)` returns
+    a provider-local refusal as an err, or None. `apply_change(session, request)` is
+    the one provider call: it applies the whole change set or nothing, returns
+    the number of ops applied, or raises ProviderFailure.
     """
 
     def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None,
-                 read_sheet=None):
+                 read_sheet=None, change_data=None, check_change=None, apply_change=None):
         """Capture trusted callbacks without contacting the provider."""
         self.provider = provider
         self.keys = tuple(keys)
@@ -61,6 +70,7 @@ class Binding:
         self.read = read
         self.get = get
         self.read_sheet = read_sheet
+        self.change_data, self.check_change, self.apply_change = change_data, check_change, apply_change
 
     def __repr__(self):
         """Keep keys, callbacks and credentials out of rendering."""
@@ -374,6 +384,58 @@ def datastore_read_sheet(handle, request):
         except Exception:
             if not primary:
                 raise  # R3: a close failure surfaces only when nothing else is propagating
+
+
+def _prefixed(failure, steps):
+    """Prefix a V3 failure's path with structural steps; the context stays closed."""
+    context = failure.context
+    path = list(steps) + list(context.get("path"))
+    return GeniaOptionErr(failure.reason, record(path=path, kind=context.get("kind")))
+
+
+def _check_change_data(handle, request, values):
+    """V3 on each op's key, then value, op by op (w-3 step 5, w-4)."""
+    for position, (key, value) in enumerate(handle.binding.change_data(request), start=1):
+        for field, part in (("key", key), ("value", value)):
+            if part is ABSENT:
+                continue
+            failure = check_storable(part, values, "submit")
+            if failure is not None:
+                return _prefixed(failure, [record(item=position), record(field=symbol(field))])
+    return None
+
+
+def datastore_submit(handle, request):
+    """Submit one provider-dialect change set: `some({applied: n})` or `err` (§8, w-1 to w-9).
+
+    Every local check runs before any effect and without a provider call
+    (w-3). One attempt, with no retries (W3).
+    """
+    _live(handle, "datastore_submit")
+    if not isinstance(request, _Request):
+        raise TypeError("datastore-misuse: datastore_submit")
+    _secure([request.body, request.params], "submit")
+    if _capability(handle, "submit") is not True:
+        return _unsupported("submit")
+    if request.dialect not in (_capability(handle, "dialects") or []):
+        return GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects")))
+    binding = handle.binding
+    if binding.apply_change is None or binding.change_data is None:
+        raise TypeError("datastore-misuse: datastore_submit")
+    values = _capability(handle, "values")
+    failure = check_storable(request.params, values, "submit")
+    if failure is None:
+        failure = _check_change_data(handle, request, values)
+    if failure is None and binding.check_change is not None:
+        failure = binding.check_change(request)
+    if failure is not None:
+        return failure
+    _live(handle, "datastore_submit")  # never write on a session released during the checks
+    try:
+        applied = binding.apply_change(handle.session, request)
+    except ProviderFailure as failure:
+        return GeniaOptionErr(failure.reason, failure.context)
+    return GeniaOptionSome(record(applied=applied))
 
 
 def datastore_get(handle, key):
