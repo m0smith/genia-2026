@@ -140,7 +140,7 @@ Each layer is a different claim and is tested separately. **static policy**: the
 rejected before anything runs (`policy_denied`). **unavailable binding**: the default-deny pruned
 environment lacks the name. **runtime stub**: process creation, sockets and module loading are
 stubbed in the worker. **host/OS**: rlimits and, where verified, a network namespace (defense in
-depth; cited, not re-proved here). 57 attempts in `AUTHORITY` plus every one of the 41 denied names
+depth; cited, not re-proved here). 57 attempts in `AUTHORITY` plus every one of the 44 denied names
 and autoloads.
 
 | ID | Authority | Class | Authority source | Layers asserted | Direct | MCP | Evidence | Host limitations | Status |
