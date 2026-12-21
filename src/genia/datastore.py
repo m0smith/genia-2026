@@ -508,11 +508,7 @@ def datastore_peer(name, binding, config, authority):
         which R14 does not unwind. The call must also come from the thread R14
         is entering with, so a scope handed to another thread cannot acquire.
         """
-        if not (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "entering"
-                and isinstance(scope.entering_peer, GeniaMap)
-                and scope.entering_peer.get("enter") is enter
-                and scope.entering_peer.get("exit") is exit_
-                and scope.entering_thread == get_ident()):
+        if not _owns(scope, enter, exit_):
             raise TypeError(misuse)
         with lock:
             if scope in sessions:
@@ -559,7 +555,7 @@ def datastore_peer(name, binding, config, authority):
 
     def exit_(scope, summary):
         """Expire the handle before cleanup even when provider release fails."""
-        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "exiting":
+        if not _owns_exit(scope, enter, exit_):
             raise TypeError(misuse)
         with lock:
             if sessions.get(scope) is None:
@@ -582,6 +578,15 @@ def _owns(scope, enter, exit_):
             and scope.entering_peer.get("enter") is enter
             and scope.entering_peer.get("exit") is exit_
             and scope.entering_thread == get_ident())
+
+
+def _owns_exit(scope, enter, exit_):
+    """Reject sibling attempts to release a session or supply a forged transaction summary."""
+    return (isinstance(scope, GeniaLifecycleScope) and scope.lifetime == "exiting"
+            and isinstance(scope.exiting_peer, GeniaMap)
+            and scope.exiting_peer.get("enter") is enter
+            and scope.exiting_peer.get("exit") is exit_
+            and scope.exiting_thread == get_ident())
 
 
 def _tx_misuse(cause):
@@ -624,7 +629,7 @@ def datastore_transaction_peer(name, datastore_name):
 
     def exit_(scope, summary):
         """Expire the transactional DataStore, then commit or roll back from the summary (T2, T7, x-9)."""
-        if not isinstance(scope, GeniaLifecycleScope) or scope.lifetime != "exiting":
+        if not _owns_exit(scope, enter, exit_):
             raise TypeError(misuse)
         with lock:
             tx = open_by_scope.pop(scope, None)

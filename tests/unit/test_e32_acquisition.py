@@ -403,6 +403,7 @@ def test_direct_exit_outside_exiting_is_misuse(lifetime):
     peer = _public_peer(released=released)
     scope = _entering_scope(peer)
     assert peer.get("enter")(scope).value is not None
+    scope.exiting_peer, scope.exiting_thread = peer, scope.entering_thread
     scope.lifetime = lifetime
     with pytest.raises(TypeError, match="datastore-misuse"):
         peer.get("exit")(scope, None)
@@ -412,6 +413,7 @@ def test_direct_exit_outside_exiting_is_misuse(lifetime):
     assert len(released) == 1
     stranger = GeniaLifecycleScope("root", None)
     stranger.lifetime = "exiting"
+    stranger.exiting_peer, stranger.exiting_thread = peer, scope.entering_thread
     with pytest.raises(TypeError, match="datastore-misuse"):
         peer.get("exit")(stranger, None)
     assert len(released) == 1
