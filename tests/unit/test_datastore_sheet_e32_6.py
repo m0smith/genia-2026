@@ -323,3 +323,63 @@ def test_a_sheet_read_on_an_expired_handle_never_opens_a_cursor():
     with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
         datastore.datastore_read_sheet(handle, request)
     assert opened == []
+
+
+@pytest.mark.parametrize("ending", ["end", "provider_failure"])
+def test_expiry_during_the_last_page_returns_no_sheet(ending):
+    """s-8: exit while the provider answers its last page raises instead of returning a Sheet or a provider err."""
+    from genia import datastore
+
+    class Cursor:
+        """The scope exits while the provider is answering."""
+
+        columns, row_limit = ["n"], None
+
+        def next_page(self):
+            """Expire, then end the result or fail."""
+            holder["handle"].expire()
+            if ending == "end":
+                return None
+            raise datastore.ProviderFailure("datastore-unavailable", datastore.record(stage=datastore.symbol("read")))
+
+        def close(self):
+            """Nothing to release."""
+
+    holder = {}
+    handle, request = _handle(Cursor)
+    holder["handle"] = handle
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
+
+
+@pytest.mark.parametrize("close_fails", [False, True])
+def test_a_cursor_opened_during_expiry_is_closed_and_the_call_raises(close_fails):
+    """s-8: expiry inside read_sheet; the late cursor is closed once and a close failure is swallowed."""
+    from genia import datastore
+
+    class Cursor:
+        """Counts closes."""
+
+        columns, row_limit, closed = ["n"], None, 0
+
+        def next_page(self):
+            """Never reached."""
+            raise AssertionError("no page after expiry")
+
+        def close(self):
+            """Count, then maybe fail."""
+            Cursor.closed += 1
+            if close_fails:
+                raise RuntimeError("close failed")
+
+    def opening():
+        """Expire while the provider opens the cursor."""
+        holder["handle"].expire()
+        return Cursor()
+
+    holder = {}
+    handle, request = _handle(opening)
+    holder["handle"] = handle
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
+    assert Cursor.closed == 1
