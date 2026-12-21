@@ -35,7 +35,7 @@ def _scan(collection="users", params="[]"):
 def test_capabilities_report_reads_truthfully():
     """Reads and key lookup are on; writes, transactions and Sheets are not yet (§4)."""
     assert _run({}, "datastore_capabilities(d)", "o.result") == (
-        "some({provider: fixture, read: true, key_lookup: true, tabular_read: false, submit: false, "
+        "some({provider: fixture, read: true, key_lookup: true, tabular_read: true, submit: false, "
         "atomic_submit: false, transaction: false, change_feed: false, resume: false, dialects: [fixture], "
         "values: {nil: true, string: true, boolean: true, bytes: true, integer: none(\"unbounded\"), "
         "decimal: none(\"unbounded\"), rational: true, float64: true, list: true, map: true, map_keys: any}})")
@@ -337,5 +337,30 @@ def test_the_end_of_a_read_after_expiry_raises():
             """Nothing to release."""
 
     handle = datastore._Handle("t", datastore.Binding("t", (), None, None, read=lambda s, r: Cursor()), object())
+    with pytest.raises(TypeError, match="datastore-expired"):
+        list(datastore._Read(handle, None).items())
+
+
+def test_a_late_cursor_that_fails_to_close_still_raises_expired():
+    """Expiry wins over a failure to close a cursor that opened too late (R4)."""
+    from genia import datastore
+
+    class Cursor:
+        """A cursor whose close fails."""
+
+        def next_page(self):
+            """No rows."""
+            return None
+
+        def close(self):
+            """Fail to close."""
+            raise RuntimeError("close failed")
+
+    def opening(session, request):
+        """Expire the handle while the provider opens the cursor."""
+        handle.expire()
+        return Cursor()
+
+    handle = datastore._Handle("t", datastore.Binding("t", (), None, None, read=opening), object())
     with pytest.raises(TypeError, match="datastore-expired"):
         list(datastore._Read(handle, None).items())

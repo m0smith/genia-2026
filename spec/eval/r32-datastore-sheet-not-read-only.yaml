@@ -1,0 +1,20 @@
+name: r32-datastore-sheet-not-read-only
+category: eval
+description: A write body is refused before any effect (TS1, s-1)
+requires: [datastore_tabular, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {collections: {users: {columns: [id], items: []}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    o = lifecycle_scope([p], (s) -> {
+      d = lifecycle_context(s, quote(db)) |> unwrap_or(nil)
+      q = datastore_request(quote(fixture), {op: quote(delete), collection: "users", key: 1}, []) |> unwrap_or(nil)
+      datastore_read_sheet(d, q)
+    })
+    st = datastore_fixture_stats(datastore_fixture_binding)
+    [o.result, st.provider_calls]
+expected:
+  stdout: "[some(err(\"datastore-request-invalid\", {cause: not_read_only})), 1]\n"
+  stderr: ""
+  exit_code: 0

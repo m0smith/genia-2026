@@ -58,6 +58,7 @@ _PUBLIC_DOCS = (
     _public("datastore_peer", "Build a lifecycle peer from an explicit host binding, configuration and authority.", "Lifecycle", "datastore_peer(name, provider_binding, config_provider, authority)", stability="Experimental"),
     _public("datastore_get", "Look up one key on a live DataStore handle.", "Lifecycle", "datastore_get(datastore, key)", stability="Experimental"),
     _public("datastore_read", "Read a request lazily as a Flow of Option items.", "Lifecycle", "datastore_read(datastore, request)", stability="Experimental"),
+    _public("datastore_read_sheet", "Read a whole read-only result into a Sheet, eagerly.", "Lifecycle", "datastore_read_sheet(datastore, request)", stability="Experimental"),
     _public("datastore_request", "Build an opaque, provider-dialect request.", "Lifecycle", "datastore_request(dialect, body, params)", stability="Experimental"),
     _public("debug_repr", "Return the deterministic debug representation of a value.", "I/O", "debug_repr(value)"),
     _public("declassify", "Declassify a protected value with matching explicit authority.", "Configuration", "declassify(authority, value)", stability="Experimental"),

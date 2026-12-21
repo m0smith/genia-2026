@@ -1,6 +1,6 @@
-# R32 Portable Data Store Contract — E32-0 v3.8 (accepted v3.6, amended)
+# R32 Portable Data Store Contract — E32-0 v3.12 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), and amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3 and E32-6, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), and amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -390,7 +390,7 @@ datastore_read_sheet(datastore, request) -> some(sheet) | err(...)
       Neither layer is sufficient alone: `query_only` lets `COMMIT` through, and the allow-list alone let a bare `REINDEX` through in one run (E13). The host knows a refusal is `not_read_only` because one of its own layers refused it.
     - **The host restores both layers on every exit path**, success, `err` or raise (findings nm-2 and p-1): it reinstalls its normal authorizer and returns `query_only` to its previous value. On Python hosts it must install an allow-all callback, because `set_authorizer(None)` does not clear it on Python 3.10 (E13).
     - A provider declares `tabular_read` only if it can guarantee read-only execution **both inside and outside a transaction** (finding nm-2). A provider that cannot does not declare it, and `tabular_read` therefore holds for the transactional DataStore too (§4, T1).
-    - **Fixture.** A request whose body is not a `scan` (`put` or `delete`) is refused locally at the call (R1a) with `err("datastore-request-invalid", {cause: quote(not_read_only)})` and `provider_calls = 0` (finding nm-1).
+    - **Fixture.** A `put` or `delete` body is refused locally at the call (R1a) with `err("datastore-request-invalid", {cause: quote(not_read_only)})` and no provider call (finding nm-1). Any other body that is not a runnable `scan` follows s-1.
   - When `tabular_read` is true and the request is read-only but produces no column description, the result is `err("datastore-request-invalid", {cause: quote(no_columns)})`. On the fixture, a `scan` of a collection without declared columns is detected locally at the call (R1a), with `provider_calls = 0`. Capabilities stay truthful (§4) (finding M1).
 - **TS2, columns from the provider, not the rows.** Column names and order come from the provider's result description. A zero-row result keeps its columns: SQLite reports them for an empty result (E12). The Sheet is built as with `sheet(columns)` (`GENIA_STATE.md` L1660).
 - **TS3, duplicate names fail.** If the description has a repeated name (SQLite reports `['id', 'id']` for `select u.id, v.id`, E12), the result is `err("datastore-columns-ambiguous", {position})`, where `position` is the zero-based index of the first repeat. No column is renamed; the program aliases in its request.
@@ -399,6 +399,24 @@ datastore_read_sheet(datastore, request) -> some(sheet) | err(...)
 - **TS5, values.** Every cell follows V1–V6 and D1: a provider null is `none("nil")`, and an unmappable value makes the whole call return `err("datastore-value-unrepresentable", {path, kind})`, with `path` naming row and column. Columns carry names only; Sheets have no column types.
 - **TS6, failure is returned.** Every failure is a returned `err`, never a raise, except the §13 raised identifiers (misuse, expiry of the DataStore itself, and the V3 step 1 security raise at the call, R1a). **Inside a transaction, a program that ignores the `err` and returns normally commits** (T4). The documentation states this next to the function, because it is the one way this route differs from the `keep_some` route, which raises.
 - **TS7, timing.** Local checks run at the call (R1a). The provider is contacted during the call, because the result is eager.
+
+**Sheet read details (v3.11).**
+- **s-1, check order at the call.** The order follows R1a:
+  1. the security raise on body and params (S1);
+  2. no `tabular_read`: `err("datastore-unsupported", {capability: quote(tabular_read)})`;
+  3. dialect absent: `err("datastore-unsupported", {capability: quote(dialects)})`;
+  4. V3 on params;
+  5. on the fixture, still local with `provider_calls = 0`: a `put` or `delete` body gives `not_read_only`; then a `scan` of a collection without declared columns, including one that does not exist, gives `no_columns` (TS1).
+
+  Any other body the fixture cannot run (unknown `op`, missing `collection`) follows r-5. Its `err("datastore-request-invalid", {cause: quote(body)})` is returned after one provider call.
+- **s-2, cell path.** The TS5 `path` starts with `{row: r}` then `{column: c}`, both counted from 1 like the m-1 steps, and continues with the m-1 steps inside the cell, for example `[{row: 2}, {column: 1}, {item: 3}]`. Columns are named by position, so no column name enters the context (S3). TS3's `position` stays zero-based.
+- **s-3, cells.** The cell for column `c` is the document's value under key `c`. A null is `none("nil")`. Each cell passes V3 against the DataStore's `values` admissions. The first failure in row order, then column order, decides the whole call (m-6 applied per cell).
+- **s-4, row order and paging.** Rows follow r-3. The fixture reads a Sheet in pages of 2, as a scan does: `provider_calls` and `pages_served` count each page, `items_served` counts rows read, and `finalizations` is exactly 1.
+- **s-5, row limit.** With `sheet_row_limit: n`, a result of exactly n rows succeeds. The fixture stops at the first page that takes it past n and returns `err("datastore-limit", {limit: quote(sheet_rows)})`. No partial Sheet is ever returned.
+- **s-6, provider failure.** With `fail_after: k` and more than k rows, the call returns the provider's `err` (on the fixture, `datastore-unavailable` with `{stage: quote(read)}`), never a partial Sheet (TS6).
+- **s-7, staging.** After E32-6 the fixture reports `tabular_read: true`. The manifest capability `datastore_tabular` stays `unsupported` on Python until the SQLite proof passes in E32-9 (D9), and shared tabular cases declare `requires: [datastore_tabular, lifecycle]`. A seed with `columns: []` is a setup error. A repeated name stays allowed, to reach TS3.
+- **s-8, expiry during a Sheet read (v3.12).** Like a `datastore_read` Flow (R4), a Sheet read checks that its DataStore is live before each provider page, and the owner's exit finalizes an unfinished Sheet read. A page requested after exit raises `datastore-expired`, and no Sheet is returned.
+- **Counting provider calls.** Where this contract says a check makes `provider_calls = 0`, it means the call itself adds no provider call. The fixture's counter also includes acquisition, so shared cases compare the counter before and after the call.
 
 Unchanged:
 - A zero-row Sheet converted with `sheet_records` still gives `[]`, a documented limitation outside R32.
@@ -802,3 +820,28 @@ Amendment by maintainer approval on 2026-12-21, for E32-3 (#1393).
 | Fixture scan order | r-3: seed then insertion order; a missing collection is empty (§14) |
 | Request shape errors | r-4: `datastore-request-invalid` with `cause: quote(shape)` (§7) |
 | Fixture body errors | r-5: `datastore-request-invalid` with `cause: quote(body)` on first pull (§14) |
+
+## Change table: v3.10 to v3.11
+
+Amendment by maintainer approval on 2026-12-21, for E32-6 (#1393).
+
+| Point | Change |
+|---|---|
+| Sheet check order | s-1: R1a order, then the fixture's `not_read_only` and `no_columns`; other bad bodies follow r-5 (§12) |
+| TS5 path undefined | s-2: `{row}`, `{column}` by position from 1, then m-1 steps (§12) |
+| Cell values | s-3: value under the column key; V3 per cell; first failure decides (§12) |
+| Sheet paging | s-4: pages of 2 with the scan counters; one finalization (§12) |
+| Row limit edge | s-5: n rows succeed; stop at the page past n (§12) |
+| Failure in a Sheet read | s-6: the provider `err`, never a partial Sheet (§12) |
+| Staging | s-7: `tabular_read` true; `datastore_tabular` unsupported until E32-9; `columns: []` rejected (§12, §14) |
+
+## Change table: v3.11 to v3.12
+
+Amendment by maintainer approval on 2026-12-21, from the E32-6 review (#1393).
+
+| Point | Change |
+|---|---|
+| Title and status were stale | Title says v3.12; status lists the implemented slices |
+| nm-1 fixture note said any non-`scan` body is `not_read_only` | Only `put` and `delete`; other bodies follow s-1 (§12) |
+| A Sheet read could finish after its scope exited | s-8: liveness checked before each page; exit finalizes the read (§12) |
+| `provider_calls = 0` was ambiguous with acquisition counted | The call itself adds no provider call (§12) |
