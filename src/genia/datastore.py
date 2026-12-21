@@ -195,8 +195,12 @@ class _Read:
             if not self.done:
                 self.cursor = cursor
                 return
-        # Only expiry finalizes a read before its cursor opens.
-        cursor.close()
+        # Only expiry finalizes a read before its cursor opens. As in expire(),
+        # a failure to close is ignored so the read still reports expiry.
+        try:
+            cursor.close()
+        except Exception:  # noqa: BLE001 - expiry is the error this pull reports
+            pass
         raise TypeError("datastore-expired: datastore_read")
 
     def items(self):
