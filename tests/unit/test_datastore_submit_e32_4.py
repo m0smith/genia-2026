@@ -201,3 +201,75 @@ def test_submit_after_expiry_raises():
                "escaped = unwrap_or(nil, unwrap_or(nil, o.result))", env)
     with pytest.raises(TypeError, match="datastore-expired: datastore_submit"):
         run_source(f"datastore_submit(escaped, unwrap_or(nil, datastore_request(quote(fixture), {_put(3, 1)}, [])))", env)
+
+
+def test_a_non_map_entry_keeps_later_positions():
+    """w-4: positions count every entry of the List, map or not (review B1)."""
+    body = "[5, " + _put(4, "{f: (x) -> x}") + "]"
+    assert _submit(USERS, body) == ('some([err("datastore-value-unrepresentable", '
+                                    '{path: [{item: 2}, {field: value}, {entry: 1}], kind: function}), 0, '
+                                    '[some({name: "a"}), some({name: "b"})]])')
+
+
+def test_v3_on_params_comes_first():
+    """w-3 step 4 before step 5."""
+    seed = dict(USERS, values={"integer": "unbounded", "string": True, "list": True, "map": True})
+    assert _submit(seed, _put(3, "rational(1, 3)"), params="[rational(1, 2)]") == \
+        ('some([err("datastore-value-unrepresentable", {path: [{item: 1}], kind: rational}), 0, '
+         '[some({name: "a"}), some({name: "b"})]])')
+
+
+def test_v3_wins_over_the_column_rule_and_the_column_rule_over_a_body_error():
+    """w-3 steps 5 and 6 come before the provider's body check."""
+    seed = {"collections": {"users": {"columns": ["id", "email"], "items": []}}}
+    v3_first = "[" + _put(3, "{id: 3}") + ", " + _put(4, "(x) -> x") + "]"
+    assert _submit(seed, v3_first).startswith(
+        'some([err("datastore-value-unrepresentable", {path: [{item: 2}, {field: value}], kind: function}), 0')
+    columns_first = "[" + _put(3, "{id: 3}") + ", {op: quote(nope)}]"
+    assert _submit(seed, columns_first).startswith(
+        'some([err("datastore-value-unrepresentable", {kind: columns_mismatch, missing: ["email"], extra: 0}), 0')
+
+
+def test_a_repeated_declared_column_is_one_name():
+    """§14 with TS3's repeated names: a put with that key once matches."""
+    seed = {"collections": {"users": {"columns": ["id", "id"], "items": []}}}
+    assert _submit(seed, _put(3, "{id: 3}")) == 'some([some({applied: 1}), 1, [some({id: 3})]])'
+
+
+def test_delete_then_put_reappends():
+    """w-7: the key returns at the end of scan order, and if_absent does not conflict."""
+    body = "[" + _delete(1) + ", " + _put(1, '{name: "A"}', if_absent="true") + "]"
+    assert _submit(USERS, body) == 'some([some({applied: 2}), 1, [some({name: "b"}), some({name: "A"})]])'
+
+
+def test_a_binding_without_callbacks_is_misuse():
+    """A binding that declares submit must supply its callbacks."""
+    from genia import datastore
+
+    handle = datastore._Handle("t", datastore.Binding("t", (), None, None, capabilities=datastore.record(
+        read=True, submit=True, dialects=[datastore.symbol("t")])), object())
+    request = datastore._Request(datastore.symbol("t"), None, [])
+    with pytest.raises(TypeError, match="datastore-misuse: datastore_submit"):
+        datastore.datastore_submit(handle, request)
+
+
+def test_expiry_during_local_checks_applies_nothing():
+    """A write never runs on a released session (review N4)."""
+    from genia import datastore
+    from genia.datastore_values import admissions
+
+    applied = []
+
+    def change_data(request):
+        """Expire the handle while the local checks run."""
+        handle.expire()
+        return []
+
+    caps = datastore.record(read=True, submit=True, dialects=[datastore.symbol("t")],
+                            values=admissions(list=True, map=True, string=True, integer="unbounded"))
+    binding = datastore.Binding("t", (), None, None, capabilities=caps, change_data=change_data,
+                                apply_change=lambda session, request: applied.append(1) or 1)
+    handle = datastore._Handle("t", binding, object())
+    with pytest.raises(TypeError, match="datastore-expired: datastore_submit"):
+        datastore.datastore_submit(handle, datastore._Request(datastore.symbol("t"), None, []))
+    assert applied == []
