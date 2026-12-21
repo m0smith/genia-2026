@@ -42,7 +42,7 @@ def program(path, work):
     env = make_global_env([])
     env.set_host("db_binding", binding(path), visibility="entry-only")
     env.set_host("db_config", GeniaConfigProvider(()), visibility="entry-only")
-    source = """p = datastore_peer(quote(db), db_binding, db_config, nil)
+    source = """p = apply_raw(datastore_peer, [quote(db), db_binding, db_config, nil])
 tx = datastore_transaction_peer(quote(tx), quote(db))
 q(sql, params) = unwrap_or(nil, datastore_request(quote(sqlite_sql), sql, params))
 d(s) = unwrap_or(nil, lifecycle_context(s, quote(tx)))
@@ -172,6 +172,7 @@ def test_restore_fault_retires_session(live, layer):
         """Inject a failure only during guard removal."""
 
         def __getattr__(self, name):
+            """Delegate ordinary connection operations."""
             return getattr(db, name)
 
         def set_authorizer(self, callback):
