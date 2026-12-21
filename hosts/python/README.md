@@ -10,7 +10,8 @@ Python host status:
 
 This directory status:
 
-- protocol adapters, fixtures and host-specific provider bindings
+- scaffolded documentation for the future monorepo layout
+- working protocol adapters, fixtures and host-specific provider bindings
 
 Current reality in this phase:
 
