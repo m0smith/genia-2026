@@ -4,7 +4,7 @@
   "gaps": [
     {
       "capability": "lifecycle",
-      "reason": "R14 lifecycle peer execution is pending in the C++ host. Target R32.",
+      "reason": "R14 lifecycle peer execution is pending in the C++ host. Scheduled on the C++ host roadmap; R32 ships on the Python reference (maintainer decision 2026-12-20: host releases are separate).",
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": [
@@ -14,7 +14,7 @@
     },
     {
       "capability": "datastore_core",
-      "reason": "Pending C++ lifecycle and E32-CP acceptance. Target R32.",
+      "reason": "The C++ DataStore is pending, after C++ lifecycle (R14); E32-CP, its protected-value prerequisite, is done. Scheduled on the C++ host roadmap; R32 ships on the Python reference (maintainer decision 2026-12-20: host releases are separate).",
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": [
@@ -62,13 +62,14 @@
         "r32-datastore-sec-change-data",
         "r32-datastore-sec-in-pair",
         "r32-datastore-sec-in-represented",
-        "r32-datastore-sec-key"
+        "r32-datastore-sec-key",
+        "r32-datastore-release-example"
       ],
       "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
     },
     {
       "capability": "datastore_tabular",
-      "reason": "R32 datastore_read_sheet is pending in the C++ host (milestone C8). Target R32.",
+      "reason": "R32 datastore_read_sheet is pending in the C++ host (milestone C8). Scheduled on the C++ host roadmap; R32 ships on the Python reference (maintainer decision 2026-12-20: host releases are separate).",
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": [
@@ -77,7 +78,8 @@
         "r32-datastore-sheet-no-columns",
         "r32-datastore-sheet-not-read-only",
         "r32-datastore-sheet-row-limit",
-        "r32-datastore-sheet-rows-in-column-order"
+        "r32-datastore-sheet-rows-in-column-order",
+        "r32-datastore-release-example"
       ],
       "removal_condition": "Remove when genia-cpp declares datastore_tabular supported and the parity gate reports PARITY_OK."
     },
