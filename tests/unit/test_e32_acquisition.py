@@ -132,7 +132,7 @@ report = lifecycle_scope([p], (s) -> 1)
     assert json.loads(handle(build_host_request(spec)))["result"]["stdout"] == expected
 
 
-@pytest.mark.parametrize("directive", ["fail_after", "sheet_row_limit", "fail_commit", "fail_rollback"])
+@pytest.mark.parametrize("directive", ["sheet_row_limit", "fail_commit", "fail_rollback"])
 def test_unimplemented_faults_are_rejected(tmp_path, directive):
     """Never imply an unimplemented fault was injected."""
     with pytest.raises(ValueError, match="datastore_seed"):

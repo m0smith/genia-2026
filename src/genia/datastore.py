@@ -1,11 +1,14 @@
-"""R32 acquisition only. Host bindings own all credentials and session effects."""
+"""R32 acquisition, reads and key lookup. Host bindings own all credentials and session effects."""
 
 from threading import Lock, get_ident
 
-from .configuration import _valid_key, declassify, get_secret_configuration
+from .configuration import (
+    _valid_key, declassify, get_secret_configuration, reject_declassification_authority, reject_protected,
+)
+from .datastore_values import check_storable
 from .lifecycle_runtime import GeniaLifecycleScope
 from .values import (
-    GeniaConfigProvider, GeniaDeclassificationAuthority, GeniaMap, GeniaOptionErr,
+    GeniaConfigProvider, GeniaDeclassificationAuthority, GeniaFlow, GeniaMap, GeniaOptionErr,
     GeniaOptionNone, GeniaOptionSome, GeniaSymbol, make_none, symbol,
 )
 
@@ -20,15 +23,38 @@ def record(**fields):
     return result
 
 
-class Binding:
-    """A host fixes credential names, endpoint behavior and diagnostic family."""
+class ProviderFailure(Exception):
+    """A failure the provider itself reports, carried as a §13 reason and closed context."""
 
-    def __init__(self, provider, keys, acquire, release):
+    def __init__(self, reason, context):
+        """Keep only the portable reason and its data-free context."""
+        super().__init__(reason)
+        self.reason, self.context = reason, context
+
+
+ABSENT = object()
+
+
+class Binding:
+    """A host fixes credential names, endpoint behavior and diagnostic family.
+
+    `capabilities` is the §4 record minus `provider` (None: nothing supported).
+    `read(session, request)` returns a cursor with `next_page()`, giving a list
+    of values or None at the end, and `close()`. `get(session, key)` returns the
+    value or ABSENT. Both raise ProviderFailure for provider-reported failures.
+    A cursor's `close()` may run on another thread while `next_page()` is running,
+    when the owning scope exits during a pull.
+    """
+
+    def __init__(self, provider, keys, acquire, release, *, capabilities=None, read=None, get=None):
         """Capture trusted callbacks without contacting the provider."""
         self.provider = provider
         self.keys = tuple(keys)
         self.acquire = acquire
         self.release = release
+        self.capabilities = capabilities
+        self.read = read
+        self.get = get
 
     def __repr__(self):
         """Keep keys, callbacks and credentials out of rendering."""
@@ -38,10 +64,25 @@ class Binding:
 class _Handle:
     """Opaque per-entry identity. The peer owns the underlying session."""
 
-    def __init__(self, provider):
+    def __init__(self, provider, binding=None, session=None):
         """Expose only the provider family and lifetime internally."""
         self.provider = provider
+        self.binding = binding
+        self.session = session
         self.live = True
+        self.reads = set()
+        self.lock = Lock()
+
+    def expire(self):
+        """End the handle, then finalize every unfinished read and drop its buffered rows (R4)."""
+        with self.lock:
+            self.live = False
+            reads, self.reads = list(self.reads), set()
+        for read in reads:
+            try:
+                read.finalize()
+            except Exception:  # noqa: BLE001 - a cursor that fails to close must not block release
+                pass
 
     def __repr__(self):
         """Do not render session details."""
@@ -50,16 +91,189 @@ class _Handle:
 
 def capabilities(handle):
     """Report only currently implemented operations on a live handle."""
-    if not isinstance(handle, _Handle):
-        raise TypeError("datastore-misuse: datastore_capabilities")
-    if not handle.live:
-        raise TypeError("datastore-expired: datastore_capabilities")
+    _live(handle, "datastore_capabilities")
+    declared = handle.binding.capabilities if handle.binding is not None else None
+    if declared is not None:
+        return _with_provider(handle.provider, declared)
     values = record(nil=False, string=False, boolean=False, bytes=False,
                     integer=make_none("unsupported"), decimal=make_none("unsupported"),
                     rational=False, float64=False, list=False, map=False, map_keys=symbol("string"))
     return record(provider=symbol(handle.provider), read=False, key_lookup=False, tabular_read=False,
                   submit=False, atomic_submit=False, transaction=False, change_feed=False,
                   resume=False, dialects=[], values=values)
+
+
+def _with_provider(provider, declared):
+    """Prefix the declared capability record with the provider family."""
+    result = record(provider=symbol(provider))
+    for key, value in declared.items():
+        result = result.put(key, value)
+    return result
+
+
+def _live(handle, operation):
+    """Raise misuse for a non-handle and expiry for an ended one."""
+    if not isinstance(handle, _Handle):
+        raise TypeError(f"datastore-misuse: {operation}")
+    if not handle.live:
+        raise TypeError(f"datastore-expired: {operation}")
+
+
+class _Request:
+    """An opaque request; it never renders its body or params."""
+
+    def __init__(self, dialect, body, params):
+        """Keep the shape-checked parts for use at the call."""
+        self.dialect, self.body, self.params = dialect, body, params
+
+    def __repr__(self):
+        """Hide the body and params."""
+        return "<datastore-request>"
+
+
+def datastore_request(dialect, body, params):
+    """Check only the dialect and params shapes (r-4); everything else runs at use (Q2)."""
+    if not isinstance(dialect, GeniaSymbol) or not isinstance(params, (list, GeniaMap)):
+        return GeniaOptionErr("datastore-request-invalid", record(cause=symbol("shape")))
+    return GeniaOptionSome(_Request(dialect, body, params))
+
+
+def _capability(handle, name):
+    """Read one declared capability, false when the binding declares none."""
+    declared = handle.binding.capabilities if handle.binding is not None else None
+    return declared.get(name) if declared is not None else None
+
+
+def _secure(value, operation):
+    """V3 step 1: an authority, then a protected value, raises before anything else."""
+    reject_declassification_authority(value, f"datastore.{operation}")
+    reject_protected(value, f"datastore.{operation}")
+
+
+def _unsupported(capability):
+    """The §4 err for an absent capability."""
+    return GeniaOptionErr("datastore-unsupported", record(capability=symbol(capability)))
+
+
+class _Read:
+    """One read's provider cursor, owned by its handle and finalized exactly once."""
+
+    def __init__(self, handle, request):
+        """Nothing contacts the provider until the first pull (R1)."""
+        self.handle, self.request = handle, request
+        self.cursor = None
+        self.done = False
+
+    def finalize(self):
+        """Close the cursor once, whoever calls first; later calls do nothing (R3)."""
+        with self.handle.lock:
+            if self.done:
+                return
+            self.done = True
+            self.handle.reads.discard(self)
+            cursor = self.cursor
+        if cursor is not None:
+            cursor.close()
+
+    def _register(self):
+        """Check liveness and join the handle's reads in one step, so expiry cannot miss this read (R4)."""
+        with self.handle.lock:
+            if not self.handle.live:
+                raise TypeError("datastore-expired: datastore_read")
+            self.handle.reads.add(self)
+
+    def _open(self):
+        """Open the provider cursor, unless expiry has already finalized this read."""
+        cursor = self.handle.binding.read(self.handle.session, self.request)
+        with self.handle.lock:
+            if not self.done:
+                self.cursor = cursor
+                return
+        # Only expiry finalizes a read before its cursor opens.
+        cursor.close()
+        raise TypeError("datastore-expired: datastore_read")
+
+    def items(self):
+        """Yield `some(value)` items, then one final `err` on a provider failure (R2).
+
+        Liveness is checked before every provider page and every item, so any
+        pull after the owner's exit raises, even at a page boundary (R4).
+        """
+        primary = False
+        try:
+            self._register()
+            try:
+                self._open()
+                while True:
+                    self._check()
+                    page = self.cursor.next_page()
+                    if page is None:
+                        self._check()
+                        return
+                    for value in page:
+                        self._check()
+                        yield GeniaOptionSome(value)
+            except ProviderFailure as failure:
+                self._check()
+                yield GeniaOptionErr(failure.reason, failure.context)
+        except GeneratorExit:
+            raise  # early termination (`take`) is not a primary error (R3)
+        except BaseException:
+            primary = True
+            raise
+        finally:
+            self._finish(primary)
+
+    def _finish(self, primary):
+        """Finalize; a close failure is suppressed only while a primary error propagates (R3)."""
+        try:
+            self.finalize()
+        except Exception:
+            if not primary:
+                raise
+
+    def _check(self):
+        """Any pull after the owner's exit raises, discarding buffered rows (R4)."""
+        if not self.handle.live:
+            raise TypeError("datastore-expired: datastore_read")
+
+
+def _single(item):
+    """A Flow whose only item is a local check failure (R1a)."""
+    return GeniaFlow(lambda: iter([item]), label="datastore_read")
+
+
+def datastore_read(handle, request):
+    """Run every local check at the call, then return a lazy, single-use read Flow (R1, R1a)."""
+    _live(handle, "datastore_read")
+    if not isinstance(request, _Request):
+        raise TypeError("datastore-misuse: datastore_read")
+    _secure([request.body, request.params], "read")
+    if _capability(handle, "read") is not True:
+        return _single(_unsupported("read"))
+    if request.dialect not in (_capability(handle, "dialects") or []):
+        return _single(GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects"))))
+    failure = check_storable(request.params, _capability(handle, "values"), "read")
+    if failure is not None:
+        return _single(failure)
+    read = _Read(handle, request)
+    return GeniaFlow(read.items, label="datastore_read")
+
+
+def datastore_get(handle, key):
+    """Look up one key: `some(value)`, `none("datastore-absent")` or `err` (R5)."""
+    _live(handle, "datastore_get")
+    _secure(key, "get")
+    if _capability(handle, "key_lookup") is not True:
+        return _unsupported("key_lookup")
+    failure = check_storable(key, _capability(handle, "values"), "get")
+    if failure is not None:
+        return failure
+    try:
+        value = handle.binding.get(handle.session, key)
+    except ProviderFailure as failure:
+        return GeniaOptionErr(failure.reason, failure.context)
+    return make_none("datastore-absent") if value is ABSENT else GeniaOptionSome(value)
 
 
 def _unavailable(cause):
@@ -138,7 +352,7 @@ def datastore_peer(name, binding, config, authority):
             session = binding.acquire(credentials)
         except Exception:
             return _unavailable("unavailable")
-        handle = _Handle(binding.provider)
+        handle = _Handle(binding.provider, binding, session)
         with lock:
             sessions[scope] = handle, session
         return GeniaOptionSome(handle)
@@ -151,7 +365,7 @@ def datastore_peer(name, binding, config, authority):
             if sessions.get(scope) is None:
                 raise TypeError(misuse)
             handle, session = sessions.pop(scope)
-            handle.live = False
+        handle.expire()
         try:
             binding.release(session)
         except Exception:

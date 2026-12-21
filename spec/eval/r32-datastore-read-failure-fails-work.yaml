@@ -1,0 +1,16 @@
+name: r32-datastore-read-failure-fails-work
+category: eval
+description: keep_some raises on the failed read, so work fails instead of looking complete (R6)
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {collections: {users: {generate: 5}}, fail_after: 3}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    o = lifecycle_scope([p], (s) -> datastore_read(lifecycle_context(s, quote(db)) |> unwrap_or(nil), datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)) |> keep_some |> collect)
+    f = o.primary_failure
+    [o.status, f.phase, contains(f.reason, "keep_some expected items")]
+expected:
+  stdout: "[error, work, true]\n"
+  stderr: ""
+  exit_code: 0

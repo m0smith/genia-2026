@@ -136,7 +136,10 @@ nav:
           - "stdin": reference/functions/stdin.md
       - Lifecycle:
           - "datastore_capabilities": reference/functions/datastore_capabilities.md
+          - "datastore_get": reference/functions/datastore_get.md
           - "datastore_peer": reference/functions/datastore_peer.md
+          - "datastore_read": reference/functions/datastore_read.md
+          - "datastore_request": reference/functions/datastore_request.md
           - "lifecycle_child": reference/functions/lifecycle_child.md
           - "lifecycle_config": reference/functions/lifecycle_config.md
           - "lifecycle_context": reference/functions/lifecycle_context.md

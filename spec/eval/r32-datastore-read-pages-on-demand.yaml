@@ -1,0 +1,16 @@
+name: r32-datastore-read-pages-on-demand
+category: eval
+description: take(3) over 1000 items pulls two pages of two and finalizes once (R1, R3)
+requires: [datastore_core, lifecycle]
+input:
+  fixtures: [r32_datastore]
+  datastore_seed: {collections: {users: {generate: 1000}}}
+  source: |
+    p = datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority))
+    o = lifecycle_scope([p], (s) -> datastore_read(lifecycle_context(s, quote(db)) |> unwrap_or(nil), datastore_request(quote(fixture), {op: quote(scan), collection: "users"}, []) |> unwrap_or(nil)) |> take(3) |> collect)
+    st = datastore_fixture_stats(datastore_fixture_binding)
+    [o.result, st.pages_served, st.items_served, st.finalizations]
+expected:
+  stdout: "[some([some({n: 1}), some({n: 2}), some({n: 3})]), 2, 3, 1]\n"
+  stderr: ""
+  exit_code: 0
