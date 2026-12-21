@@ -972,4 +972,4 @@ Amendment by maintainer approval on 2026-12-21, from E32-10 (#1393). v3.15 is q-
 
 | Point | Change |
 |---|---|
-| z-1 | The authority-rejection error gets a portable identifier, `declassification-authority: datastore.<operation>`, parallel to `protected-value: datastore.<operation>`. A raised `reason` contains it; the rest of the message is host-specific (§5 V3, §11 S1, §13, §16) |
+| z-1 | The authority-rejection error gets a portable identifier, `declassification-authority: datastore.<operation>`, parallel to `protected-value: datastore.<operation>`. The raised message is exactly the identifier (S3); a scope's `reason` contains it, possibly behind a host-specific prefix (§13) (§5 V3, §11 S1, §13, §16) |
