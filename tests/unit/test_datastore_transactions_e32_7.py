@@ -394,3 +394,69 @@ def test_second_transaction_in_same_scope_unwinds_first():
                'o = lifecycle_scope([p, tx, tx2], (s) -> 1)\n'
                'c = st()\n[brief(o.primary_failure), c.commits, c.rollbacks]')
     assert out == '[[enter, "datastore-misuse", {cause: nested_transaction}], 0, 1]'
+
+
+TWO = ("q = datastore_peer(quote(db2), datastore_fixture_binding, datastore_fixture_config, "
+       "some(datastore_fixture_authority))\n"
+       "tx2 = datastore_transaction_peer(quote(tx2), quote(db2))\n"
+       "get_of(d, k) = datastore_get(d, {collection: \"users\", key: k})\n"
+       "put_if_absent(k, v) = unwrap_or(nil, datastore_request(quote(fixture), "
+       "{op: quote(put), collection: \"users\", key: k, value: v, if_absent: true}, []))\n")
+EMPTY = {"collections": {"users": {"items": []}}}
+
+
+def _two(inner, tail="[a.status, b_status, get_of(handle(s, quote(db)), 3), get_of(handle(s, quote(db)), 4)]"):
+    """An outer transaction on db, with `inner` run through db2 while it is open."""
+    return _run(EMPTY, TWO + "o = lifecycle_scope([p, q], (s) -> {\n"
+                " a = lifecycle_child(s, [tx], (c) -> {\n"
+                '  datastore_submit(handle(c, quote(tx)), put(3, {name: "from-tx"}))\n'
+                f"  {inner}\n }})\n b_status = unwrap_or(nil, a.result)\n {tail}\n}})\no.result")
+
+
+def test_a_commit_keeps_another_sessions_committed_transaction():
+    """x-8 fixture: a commit applies only its own changes, never an older snapshot (PR #1425 review P2)."""
+    out = _two('b = lifecycle_child(c, [tx2], (d) -> datastore_submit(handle(d, quote(tx2)), put(4, {name: "from-tx2"})))\n'
+               "  b.status")
+    assert out == 'some([ok, ok, some({name: "from-tx"}), some({name: "from-tx2"})])'
+
+
+def test_a_commit_keeps_another_sessions_plain_submit():
+    """x-8 fixture: a submit through a second handle while a transaction is open survives the commit."""
+    out = _two('r = datastore_submit(handle(c, quote(db2)), put(4, {name: "plain"}))\n  r')
+    assert out == 'some([ok, some({applied: 1}), some({name: "from-tx"}), some({name: "plain"})])'
+
+
+def test_the_later_commit_wins_on_the_same_key():
+    """x-8 fixture: the outer commit replays its own put of key 3 over the inner one."""
+    out = _two('b = lifecycle_child(c, [tx2], (d) -> datastore_submit(handle(d, quote(tx2)), put(3, {name: "from-tx2"})))\n'
+               "  b.status", "[a.status, get_of(handle(s, quote(db)), 3)]")
+    assert out == 'some([ok, some({name: "from-tx"})])'
+
+
+def test_an_if_absent_collision_found_at_commit_fails_the_commit():
+    """x-8 fixture: a key another session created meanwhile makes the commit fail, applying nothing."""
+    out = _run(EMPTY, TWO + "o = lifecycle_scope([p, q], (s) -> {\n"
+               " a = lifecycle_child(s, [tx], (c) -> {\n"
+               '  datastore_submit(handle(c, quote(tx)), put_if_absent(4, {name: "from-tx"}))\n'
+               '  datastore_submit(handle(c, quote(tx)), put(5, {name: "also-tx"}))\n'
+               '  datastore_submit(handle(c, quote(db2)), put(4, {name: "plain"}))\n'
+               " })\n f = a.primary_failure\n"
+               " c = st()\n"
+               " [a.status, peer_name(f), brief(f), get_of(handle(s, quote(db)), 4), get_of(handle(s, quote(db)), 5), "
+               "c.commits, c.rollbacks]\n})\no.result")
+    assert out == ('some([error, tx, [exit, "datastore-commit-failed", {}], some({name: "plain"}), '
+                   'none("datastore-absent"), 1, 0])')
+
+
+def test_deleting_a_key_another_session_removed_still_commits():
+    """x-8 fixture: the replayed delete is a no-op, and the other session's writes survive."""
+    seed = {"collections": {"users": {"items": [{"key": 1, "value": {"name": "a"}}]}}}
+    out = _run(seed, TWO + "del(k) = unwrap_or(nil, datastore_request(quote(fixture), "
+               "{op: quote(delete), collection: \"users\", key: k}, []))\n"
+               "o = lifecycle_scope([p, q], (s) -> {\n"
+               " a = lifecycle_child(s, [tx], (c) -> {\n"
+               "  datastore_submit(handle(c, quote(tx)), del(1))\n"
+               "  datastore_submit(handle(c, quote(db2)), del(1))\n"
+               '  datastore_submit(handle(c, quote(db2)), put(4, {name: "plain"}))\n'
+               " })\n [a.status, get_of(handle(s, quote(db)), 1), get_of(handle(s, quote(db)), 4)]\n})\no.result")
+    assert out == 'some([ok, none("datastore-absent"), some({name: "plain"})])'
