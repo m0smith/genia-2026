@@ -1,6 +1,6 @@
 name: r32-datastore-capabilities-closed-map
 category: eval
-description: "datastore_capabilities returns the closed \u00a74 map on a live DataStore (\u00a74, \u00a716)"
+description: "datastore_capabilities returns the closed \u00a74 map, exactly its eleven keys in any order, on a live DataStore (\u00a74, \u00a716)"
 requires: [datastore_core, lifecycle]
 input:
   fixtures: [r32_datastore]
@@ -16,12 +16,14 @@ input:
       st.provider_calls
     }
     secret = secret_get(datastore_fixture_config, "user", quote(use))
+    has(x) = none(r, k) -> false | _ -> true
+    present(c, k) = has(map_get(c, k))
     o = lifecycle_scope([p], (s) -> {
       c = datastore_capabilities(handle(s, quote(db)))
-      [map_keys(c), c.read, c.key_lookup, c.tabular_read, c.submit, c.atomic_submit, c.transaction, c.change_feed, c.resume, c.dialects]
+      [length(map_keys(c)), map((k) -> present(c, k), ["provider", "read", "key_lookup", "tabular_read", "submit", "atomic_submit", "transaction", "change_feed", "resume", "dialects", "values"]), c.read, c.key_lookup, c.tabular_read, c.submit, c.atomic_submit, c.transaction, c.change_feed, c.resume, c.dialects]
     })
     o.result
 expected:
-  stdout: "some([[\"provider\", \"read\", \"key_lookup\", \"tabular_read\", \"submit\", \"atomic_submit\", \"transaction\", \"change_feed\", \"resume\", \"dialects\", \"values\"], true, true, true, true, true, true, false, false, [fixture]])\n"
+  stdout: "some([11, [true, true, true, true, true, true, true, true, true, true, true], true, true, true, true, true, true, false, false, [fixture]])\n"
   stderr: ""
   exit_code: 0

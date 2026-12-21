@@ -264,7 +264,7 @@ def test_output_sinks_reject_protected_inside_represented(source):
 def test_output_sinks_reject_authority_inside_pair_or_represented(source):
     stdout, stderr = io.StringIO(), io.StringIO()
     env, _, _ = _env(stdout=stdout, stderr=stderr)
-    with pytest.raises(TypeError, match="^declassification-authority: (print|log): a declassification authority cannot cross this sink$") as excinfo:
+    with pytest.raises(TypeError, match="^declassification-authority: (print|log)$") as excinfo:
         run_source(source, env)
     _assert_no_sentinel(excinfo.value)
     assert stdout.getvalue() == ""
@@ -365,7 +365,7 @@ def test_host_call_rejects_authority_inside_pair_without_calling():
     _, _, authority = _env()
     calls = []
     wrapped = _wrap_python_host_callable("fixture", "capture", lambda v: calls.append(v) or v)
-    with pytest.raises(TypeError, match="^declassification-authority: host-call: a declassification authority cannot cross this sink$") as excinfo:
+    with pytest.raises(TypeError, match="^declassification-authority: host-call$") as excinfo:
         wrapped([GeniaPair(authority, None)])
     _assert_no_sentinel(excinfo.value)
     assert calls == []

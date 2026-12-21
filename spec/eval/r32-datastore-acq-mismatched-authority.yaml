@@ -1,6 +1,6 @@
 name: r32-datastore-acq-mismatched-authority
 category: eval
-description: "A mismatched authority raises datastore-misuse at datastore_peer, with no audit and no provider call (A2, \u00a716)"
+description: "A mismatched authority raises datastore-misuse at datastore_peer, with no audit by either authority and no provider call (A2, \u00a716). The call runs inside work so the raise is observable as a reason; the raise outside any scope is covered by unit tests"
 requires: [datastore_core, lifecycle]
 input:
   fixtures: [r32_datastore]
@@ -18,8 +18,8 @@ input:
     secret = secret_get(datastore_fixture_config, "user", quote(use))
     o = lifecycle_scope([], (s) -> datastore_peer(quote(db), datastore_fixture_binding, datastore_fixture_config, some(datastore_fixture_authority_mismatched)))
     f = o.primary_failure
-    [o.status, f.phase, contains(f.reason, "datastore-misuse"), datastore_fixture_audit(datastore_fixture_authority), calls()]
+    [o.status, f.phase, contains(f.reason, "datastore-misuse"), datastore_fixture_audit(datastore_fixture_authority_mismatched), datastore_fixture_audit(datastore_fixture_authority), calls()]
 expected:
-  stdout: "[error, work, true, 0, 0]\n"
+  stdout: "[error, work, true, 0, 0, 0]\n"
   stderr: ""
   exit_code: 0
