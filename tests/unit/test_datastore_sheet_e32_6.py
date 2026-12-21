@@ -383,3 +383,43 @@ def test_a_cursor_opened_during_expiry_is_closed_and_the_call_raises(close_fails
     with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
         datastore.datastore_read_sheet(handle, request)
     assert Cursor.closed == 1
+
+
+def test_expiry_then_a_provider_failure_while_opening_raises_expired():
+    """s-8: a provider failure that follows expiry during the open reports expiry."""
+    from genia import datastore
+
+    def opening():
+        """Expire, then fail as the provider."""
+        holder["handle"].expire()
+        raise datastore.ProviderFailure("datastore-unavailable", datastore.record(stage=datastore.symbol("read")))
+
+    holder = {}
+    handle, request = _handle(opening)
+    holder["handle"] = handle
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
+
+
+def test_expiry_wins_over_the_row_limit():
+    """s-8 before TS4: a result past the limit, found after exit, raises expiry."""
+    from genia import datastore
+
+    class Cursor:
+        """One row past a limit of 0, served as the scope exits."""
+
+        columns, row_limit = ["n"], 0
+
+        def next_page(self):
+            """Expire, then return one row."""
+            holder["handle"].expire()
+            return [datastore.record(n=1)]
+
+        def close(self):
+            """Nothing to release."""
+
+    holder = {}
+    handle, request = _handle(Cursor)
+    holder["handle"] = handle
+    with pytest.raises(TypeError, match="datastore-expired: datastore_read_sheet"):
+        datastore.datastore_read_sheet(handle, request)
