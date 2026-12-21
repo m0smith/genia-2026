@@ -79,7 +79,6 @@ class _Session:
         """Use explicit transaction boundaries, one attempt and no extension or function hooks."""
         self.lock = RLock()
         self.closed = False
-        self.aborted = False
         self.transaction = False
         self.connection = sqlite3.connect(path, isolation_level=None, timeout=0, check_same_thread=False)
         try:
@@ -98,9 +97,14 @@ class _Session:
                 self.closed = True
                 self.connection.close()
 
+    def retired(self):
+        """Check SQLite's local transaction flag, including aborts outside submit."""
+        with self.lock:
+            return self.closed or (self.transaction and not self.connection.in_transaction)
+
     def check(self):
         """Reject use after a failed restore or an implicit transaction abort."""
-        if self.closed or (self.transaction and not self.connection.in_transaction):
+        if self.retired():
             raise RuntimeError("datastore-expired: sqlite session")
 
     @contextmanager
@@ -151,6 +155,9 @@ class _Session:
         """End the transaction once. Discard pending work if SQLite refuses commit."""
         with self.lock:
             try:
+                if not commit and not self.closed and self.transaction and not self.connection.in_transaction:
+                    # SQLite already rolled back. A commit in this state still fails below.
+                    return
                 self.check()
                 self.connection.execute("COMMIT" if commit else "ROLLBACK")
             except sqlite3.Error:
@@ -158,7 +165,6 @@ class _Session:
                 raise
             finally:
                 self.transaction = False
-                self.aborted = False
 
     def submit(self, request):
         """One native statement per submission. A savepoint also undoes OR FAIL partial effects."""
@@ -174,8 +180,6 @@ class _Session:
                         cursor.close()
                     db.execute("RELEASE genia_submit")
                 except BaseException:
-                    if not self.closed and self.transaction and not db.in_transaction:
-                        self.aborted = True
                     if not self.closed and db.in_transaction:
                         try:
                             db.execute("ROLLBACK TO genia_submit")
@@ -254,5 +258,5 @@ def sqlite_binding(path, *, sheet_row_limit=None):
                    capabilities=caps, read=lambda s, r: _Cursor(s, r, values, sheet=False),
                    read_sheet=lambda s, r: _Cursor(s, r, values, sheet=True, limit=sheet_row_limit),
                    change_data=lambda request: (), apply_change=_Session.submit,
-                   retired=lambda s: s.closed or s.aborted, begin=_Session.begin,
+                   retired=_Session.retired, begin=_Session.begin,
                    commit=lambda s: s.finish(True), rollback=lambda s: s.finish(False))
