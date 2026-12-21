@@ -102,14 +102,18 @@ class _Session:
         with self.lock:
             return self.closed or (self.transaction and not self.connection.in_transaction)
 
-    def check(self):
-        """Reject use after a failed restore or an implicit transaction abort."""
+    def check(self, operation):
+        """Reject use after a failed restore or an implicit transaction abort, naming the operation (S3)."""
         if self.retired():
-            raise RuntimeError("datastore-expired: sqlite session")
+            raise RuntimeError(f"datastore-expired: {operation}")
 
     @contextmanager
-    def guard(self, *, reading):
-        """Install both TS1 layers on reads. Only host code can control transactions."""
+    def guard(self, *, reading, operation):
+        """Install both TS1 layers on reads. Only host code can control transactions.
+
+        If restoring either layer fails, the session is retired and the call raises
+        `datastore-expired: <operation>` (TS1, e-3).
+        """
         db = self.connection
         refused = False
 
@@ -141,12 +145,12 @@ class _Session:
                     db.execute("PRAGMA query_only = ON" if previous else "PRAGMA query_only = OFF")
             except sqlite3.Error:
                 self.close()
-                raise RuntimeError("datastore-other: SQLite guard restore failed") from None
+                raise RuntimeError(f"datastore-expired: {operation}") from None
 
     def begin(self):
         """Open one transaction on the same connection used by the parent session."""
         with self.lock:
-            self.check()
+            self.check("datastore_transaction_peer")
             self.connection.execute("BEGIN")
             self.transaction = True
             return self
@@ -158,7 +162,7 @@ class _Session:
                 if not commit and not self.closed and self.transaction and not self.connection.in_transaction:
                     # SQLite already rolled back. A commit in this state still fails below.
                     return
-                self.check()
+                self.check("datastore_transaction_peer")
                 self.connection.execute("COMMIT" if commit else "ROLLBACK")
             except sqlite3.Error:
                 self.close()
@@ -169,13 +173,13 @@ class _Session:
     def submit(self, request):
         """One native statement per submission. A savepoint also undoes OR FAIL partial effects."""
         with self.lock:
-            self.check()
+            self.check("datastore_submit")
             sql, params = _statement(request)
             db = self.connection
             try:
                 db.execute("SAVEPOINT genia_submit")
                 try:
-                    with self.guard(reading=False):
+                    with self.guard(reading=False, operation="datastore_submit"):
                         cursor = db.execute(sql, params)
                         cursor.close()
                     db.execute("RELEASE genia_submit")
@@ -203,9 +207,10 @@ class _Cursor:
         self.values = values
         self.sheet = sheet
         self.closed = False
+        self.operation = "datastore_read_sheet" if sheet else "datastore_read"
         with session.lock:
-            session.check()
-            with session.guard(reading=True):
+            session.check(self.operation)
+            with session.guard(reading=True, operation=self.operation):
                 self.cursor = session.connection.execute(*_statement(request))
                 if self.cursor.description is None:
                     self.cursor.close()
@@ -218,10 +223,10 @@ class _Cursor:
     def next_page(self):
         """Protect each fetch, including a possible SQLite reprepare, without holding locks over yields."""
         with self.session.lock:
-            self.session.check()
+            self.session.check(self.operation)
             if self.closed:
                 return None
-            with self.session.guard(reading=True):
+            with self.session.guard(reading=True, operation=self.operation):
                 rows = self.cursor.fetchmany(64)
         page = []
         for row in rows:
