@@ -164,9 +164,9 @@ def _unsupported(capability):
 class _Read:
     """One read's provider cursor, owned by its handle and finalized exactly once."""
 
-    def __init__(self, handle, request):
+    def __init__(self, handle, request, operation="datastore_read"):
         """Nothing contacts the provider until the first pull (R1)."""
-        self.handle, self.request = handle, request
+        self.handle, self.request, self.operation = handle, request, operation
         self.cursor = None
         self.done = False
 
@@ -185,7 +185,7 @@ class _Read:
         """Check liveness and join the handle's reads in one step, so expiry cannot miss this read (R4)."""
         with self.handle.lock:
             if not self.handle.live:
-                raise TypeError("datastore-expired: datastore_read")
+                raise TypeError(f"datastore-expired: {self.operation}")
             self.handle.reads.add(self)
 
     def _open(self):
@@ -201,7 +201,7 @@ class _Read:
             cursor.close()
         except Exception:  # noqa: BLE001 - expiry is the error this pull reports
             pass
-        raise TypeError("datastore-expired: datastore_read")
+        raise TypeError(f"datastore-expired: {self.operation}")
 
     def items(self):
         """Yield `some(value)` items, then one final `err` on a provider failure (R2).
@@ -245,7 +245,7 @@ class _Read:
     def _check(self):
         """Any pull after the owner's exit raises, discarding buffered rows (R4)."""
         if not self.handle.live:
-            raise TypeError("datastore-expired: datastore_read")
+            raise TypeError(f"datastore-expired: {self.operation}")
 
 
 def _single(item):
@@ -287,10 +287,15 @@ def _cell_failure(failure, row, column):
     return GeniaOptionErr(failure.reason, record(path=path, kind=context.get("kind")))
 
 
-def _sheet_rows(cursor):
-    """Read every page, stopping at the first page past the row limit (TS4, s-4, s-5)."""
+def _sheet_rows(cursor, read):
+    """Read every page, stopping at the first page past the row limit (TS4, s-4, s-5).
+
+    Liveness is checked before each page, so a page is never requested after
+    the owner's exit (s-8).
+    """
     rows = []
     while True:
+        read._check()
         page = cursor.next_page()
         if page is None:
             return rows
@@ -328,18 +333,30 @@ def datastore_read_sheet(handle, request):
         return failure
     if handle.binding.read_sheet is None:
         raise TypeError("datastore-misuse: datastore_read_sheet")
-    try:
-        cursor = handle.binding.read_sheet(handle.session, request)
-    except ProviderFailure as failure:
-        return GeniaOptionErr(failure.reason, failure.context)
+    read = _Read(handle, request, "datastore_read_sheet")
+    read._register()
     primary = False
     try:
+        try:
+            cursor = handle.binding.read_sheet(handle.session, request)
+        except ProviderFailure as failure:
+            return GeniaOptionErr(failure.reason, failure.context)
+        with handle.lock:
+            late = read.done
+            if not late:
+                read.cursor = cursor
+        if late:
+            try:
+                cursor.close()
+            except Exception:  # noqa: BLE001 - expiry is the error this call reports
+                pass
+            read._check()
         columns = list(cursor.columns)
         repeat = _first_repeat(columns)
         if repeat is not None:
             return GeniaOptionErr("datastore-columns-ambiguous", record(position=repeat))
         try:
-            rows = _sheet_rows(cursor)
+            rows = _sheet_rows(cursor, read)
         except ProviderFailure as failure:
             return GeniaOptionErr(failure.reason, failure.context)
         if rows is None:
@@ -350,7 +367,7 @@ def datastore_read_sheet(handle, request):
         raise
     finally:
         try:
-            cursor.close()
+            read.finalize()
         except Exception:
             if not primary:
                 raise  # R3: a close failure surfaces only when nothing else is propagating
