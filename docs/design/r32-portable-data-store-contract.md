@@ -1,6 +1,6 @@
-# R32 Portable Data Store Contract — E32-0 v3.12 (accepted v3.6, amended)
+# R32 Portable Data Store Contract — E32-0 v3.13 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3 and E32-6, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), and amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3 and E32-6, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), and amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -314,6 +314,25 @@ datastore_submit(datastore, request) -> some(receipt) | err(...)
 - **W1.** There is no universal insert, update, upsert or delete. The reason: Datomic has no update or delete, and DynamoDB requires conditions.
 - **W2.** Conditions are expressed in the provider dialect. A failed condition returns `err("datastore-conflict", {...})`.
 - **W3.** One attempt. There are no automatic retries.
+
+**Write details (v3.13).**
+- **w-1, the fixture change set.** A fixture submit body is either one op map (`put` or `delete`) or a List of op maps, applied in order. With `atomic_submit`, which the fixture declares, either every op applies or none does. An empty List is a successful no-op.
+- **w-2, the receipt.** Success is `some({applied: n})`, where `n` is the number of ops applied. A receipt holds no keys, values or provider data (S2, S3).
+- **w-3, check order at the call.** All of these are local, before any effect, and make no provider call:
+  1. the security raise on body and params (S1; this covers the change data);
+  2. no `submit` capability: `err("datastore-unsupported", {capability: quote(submit)})`;
+  3. dialect absent: `{capability: quote(dialects)}`;
+  4. V3 on params;
+  5. V3 on each op's `key` then `value`, op by op (w-4);
+  6. on the fixture, the declared-column rule for each `put`, after all of V3 (§14).
+
+  The first failure decides the call. Nothing is applied, even without `atomic_submit`, because nothing has reached the provider.
+- **w-4, the change-data path.** A V3 failure in change data has `path` starting `{item: i}`, the op's position from 1 (a single op map is position 1), then `{field: quote(key)}` or `{field: quote(value)}`, then the m-1 steps inside, for example `[{item: 2}, {field: value}, {entry: 1}]`. `field` is an m-1 step kind whose names come from the contract, not program data (S3).
+- **w-5, conflicts.** A `put` with `if_absent: true` on an existing key fails the whole submission with `err("datastore-conflict", {position: i, cause: quote(exists)})`, with `position` counted from 1, and nothing is applied. Deleting an absent key is not a conflict and counts as applied.
+- **w-6, fixture body errors.** A body the fixture cannot run (an unknown `op`, a `scan` sent to submit, a missing `collection` or `key`, a `put` without `value`, or a non-Boolean `if_absent`) returns `err("datastore-request-invalid", {cause: quote(body)})` after one provider call, as r-5 does for reads. Nothing is applied.
+- **w-7, visibility and order.** A successful submit is visible at once to later reads and `datastore_get` on the same DataStore. A `put` of a new key appends it to the collection's scan order (r-3); a `put` of an existing key replaces the value in place; a `delete` removes the item. A `put` into a missing collection creates it, without declared columns.
+- **w-8, counting.** A submit that reaches the provider adds exactly one provider call, whatever the number of ops. Shared cases observe writes by reading back.
+- **w-9, staging.** After E32-4 the fixture reports `submit: true` and `atomic_submit: true`; `datastore_core` stays unsupported until E32-7. The documentation carries the D8 note next to `datastore_submit`. `datastore-partial` has the context `{applied: n}`; the fixture, being atomic, never returns it.
 
 *Deferred (D5):* (b) a capability-gated `put(key, value)`, for a later release once two proving providers agree. *Rejected:* (c) no portable write in R32.
 
@@ -845,3 +864,19 @@ Amendment by maintainer approval on 2026-12-21, from the E32-6 review (#1393).
 | nm-1 fixture note said any non-`scan` body is `not_read_only` | Only `put` and `delete`; other bodies follow s-1 (§12) |
 | A Sheet read could finish after its scope exited | s-8: liveness checked before each page; exit finalizes the read (§12) |
 | `provider_calls = 0` was ambiguous with acquisition counted | The call itself adds no provider call (§12) |
+
+## Change table: v3.12 to v3.13
+
+Amendment by maintainer approval on 2026-12-21, for E32-4 (#1393).
+
+| Point | Change |
+|---|---|
+| Change set shape | w-1: one op map or a List, in order; atomic on the fixture (§8) |
+| Receipt shape | w-2: `{applied: n}` (§8) |
+| Submit check order | w-3: S1, `submit`, dialect, V3 on params, V3 on change data, declared columns (§8) |
+| Change-data path | w-4: `{item}`, `{field}`, then m-1 steps; `field` is a new step kind (§8, §5) |
+| Conflict context | w-5: `{position, cause: exists}`; deleting an absent key is not a conflict (§8) |
+| Bad fixture bodies | w-6: `cause: body` after one provider call (§8) |
+| Write visibility | w-7: immediate; scan order kept; a missing collection is created (§8, §14) |
+| Counting | w-8: one provider call per submit (§8) |
+| Staging and `datastore-partial` | w-9 (§8, §13) |
