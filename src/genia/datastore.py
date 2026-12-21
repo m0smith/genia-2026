@@ -47,7 +47,9 @@ class Binding:
     or None), after refusing a request that would write or that produces no
     column description. All raise ProviderFailure for provider-reported failures.
     A cursor's `close()` may run on another thread while `next_page()` is running,
-    when the owning scope exits during a pull.
+    when the owning scope exits during a pull. Before closing a read because its
+    owner's exit began, the shared code sets `cursor.closing_at_exit = True`; a
+    provider may ignore it (the fixture's `fail_close` uses it, e-1).
     Likewise `release(session)` may run on another thread while `apply_change` is
     running, when the owning scope exits during a submit.
 
@@ -109,15 +111,21 @@ class _Handle:
                                    and self.session is not None and self.binding.retired(self.session))
 
     def expire(self):
-        """End the handle, then finalize every unfinished read and drop its buffered rows (R4)."""
+        """End the handle, then finalize every unfinished read and drop its buffered rows (R4).
+
+        Returns whether any read failed to close, so the owning exit reports it (e-1).
+        Every read is still finalized, and the failure never blocks release or commit.
+        """
         with self.lock:
             self.live = False
             reads, self.reads = list(self.reads), set()
+        failed = False
         for read in reads:
             try:
-                read.finalize()
-            except Exception:  # noqa: BLE001 - a cursor that fails to close must not block release
-                pass
+                read.finalize(at_exit=True)
+            except Exception:  # noqa: BLE001 - reported by the owning exit, without provider text (e-1, S3)
+                failed = True
+        return failed
 
     def __repr__(self):
         """Do not render session details."""
@@ -201,8 +209,11 @@ class _Read:
         self.cursor = None
         self.done = False
 
-    def finalize(self):
-        """Close the cursor once, whoever calls first; later calls do nothing (R3)."""
+    def finalize(self, at_exit=False):
+        """Close the cursor once, whoever calls first; later calls do nothing (R3).
+
+        `at_exit` marks a close caused by the owner's exit beginning (R4, e-1).
+        """
         with self.handle.lock:
             if self.done:
                 return
@@ -210,6 +221,11 @@ class _Read:
             self.handle.reads.discard(self)
             cursor = self.cursor
         if cursor is not None:
+            if at_exit:
+                try:
+                    cursor.closing_at_exit = True
+                except AttributeError:
+                    pass  # a provider cursor that takes no attributes cannot use the hint
             cursor.close()
 
     def _register(self):
@@ -576,11 +592,13 @@ def datastore_peer(name, binding, config, authority):
             if sessions.get(scope) is None:
                 raise TypeError(misuse)
             handle, session = sessions.pop(scope)
-        handle.expire()
+        close_failed = handle.expire()
         try:
             binding.release(session)
         except Exception:
             return GeniaOptionErr("datastore-other", record(stage=symbol("exit")))
+        if close_failed:  # e-1: reported once release, the exit's own work, is done
+            return GeniaOptionErr("datastore-other", record(stage=symbol("finalize")))
         return GeniaOptionSome("nil")
 
     return record(name=name, enter=enter, exit=exit_)
@@ -650,7 +668,7 @@ def datastore_transaction_peer(name, datastore_name):
             tx = open_by_scope.pop(scope, None)
         if tx is None:
             raise TypeError(misuse)
-        tx.expire()
+        close_failed = tx.expire()
         binding, outer = tx.binding, tx.outer
         ok = isinstance(summary, GeniaMap) and summary.get("status") == symbol("ok")
         try:
@@ -660,6 +678,8 @@ def datastore_transaction_peer(name, datastore_name):
         finally:
             with outer.lock:
                 outer.open_tx = None
+        if close_failed:  # e-1: the commit or rollback T2 decided has already happened
+            return GeniaOptionErr("datastore-other", record(stage=symbol("finalize")))
         return GeniaOptionSome("nil")
 
     return record(name=name, enter=enter, exit=exit_)

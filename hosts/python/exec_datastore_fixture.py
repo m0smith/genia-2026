@@ -149,8 +149,10 @@ def fixture_env(seed):
             return Page(self, page)
 
         def close(self):
-            """Count one finalization."""
+            """Count one finalization; with `fail_close`, a close at the owner's exit then fails (e-1)."""
             counters["finalizations"] += 1
+            if seed.get("fail_close") and getattr(self, "closing_at_exit", False):
+                raise RuntimeError("close")
 
     class Page(list):
         """A page whose items count as served only when pulled."""
