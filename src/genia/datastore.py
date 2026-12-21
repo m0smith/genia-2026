@@ -48,6 +48,8 @@ class Binding:
     column description. All raise ProviderFailure for provider-reported failures.
     A cursor's `close()` may run on another thread while `next_page()` is running,
     when the owning scope exits during a pull.
+    Likewise `release(session)` may run on another thread while `apply_change` is
+    running, when the owning scope exits during a submit.
 
     Writes (§8, w-1 to w-9) use three callbacks. `change_data(request)` lists,
     without contacting the provider, each op's `(key, value)` it can find, with

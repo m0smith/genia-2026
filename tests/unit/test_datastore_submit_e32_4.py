@@ -223,11 +223,11 @@ def test_v3_wins_over_the_column_rule_and_the_column_rule_over_a_body_error():
     """w-3 steps 5 and 6 come before the provider's body check."""
     seed = {"collections": {"users": {"columns": ["id", "email"], "items": []}}}
     v3_first = "[" + _put(3, "{id: 3}") + ", " + _put(4, "(x) -> x") + "]"
-    assert _submit(seed, v3_first).startswith(
-        'some([err("datastore-value-unrepresentable", {path: [{item: 2}, {field: value}], kind: function}), 0')
+    assert _submit(seed, v3_first, 'items_of(d, "users")') == (
+        'some([err("datastore-value-unrepresentable", {path: [{item: 2}, {field: value}], kind: function}), 0, []])')
     columns_first = "[" + _put(3, "{id: 3}") + ", {op: quote(nope)}]"
-    assert _submit(seed, columns_first).startswith(
-        'some([err("datastore-value-unrepresentable", {kind: columns_mismatch, missing: ["email"], extra: 0}), 0')
+    assert _submit(seed, columns_first, 'items_of(d, "users")') == (
+        'some([err("datastore-value-unrepresentable", {kind: columns_mismatch, missing: ["email"], extra: 0}), 0, []])')
 
 
 def test_a_repeated_declared_column_is_one_name():
