@@ -3022,9 +3022,9 @@ def make_global_env(
         `name` is the public function reported when a stage returns anything
         else: `keep_some(stage, flow)` passes its own name.
         """
-        stage = _ensure_callable(stage_value, "keep_some_else")
-        dead_handler = _ensure_callable(dead_value, "keep_some_else")
-        upstream = _ensure_flow(source, "keep_some_else")
+        stage = _ensure_callable(stage_value, name)
+        dead_handler = _ensure_callable(dead_value, name)
+        upstream = _ensure_flow(source, name)
 
         def iterator() -> Iterable[Any]:
             """Yield each `some` value, routing `none` items and raising on anything else."""
