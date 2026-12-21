@@ -2,7 +2,7 @@
 
 §1 promises that a provider never changes the meaning of a contract-defined operation two providers
 both support. The fixture (a document store) and the SQLite proving provider share no dialect, so
-each gets a two-line prelude: how to put one item and how to scan. The program body that follows is
+each gets a three-line prelude: its peer, how to put one item, and how to scan. The program body that follows is
 identical, and so must be everything it observes.
 """
 
@@ -42,10 +42,10 @@ after = lifecycle_scope([p], (s) -> items(h(s, quote(db))))
 caps = lifecycle_scope([p], (s) -> { c = datastore_capabilities(h(s, quote(db)))
  [length(map_keys(c)), c.transaction, c.change_feed, c.resume] })
 [committed.status, [rolled_back.status, rolled_back.phase], has(reason_of(outer), "datastore-misuse: datastore_capabilities"),
- brief(nested), has(reason_of(late), "datastore-expired: datastore_capabilities"), length(unwrap_or([], after.result)), caps.result]
+ brief(nested), has(reason_of(late), "datastore-expired: datastore_capabilities"), after.result, caps.result]
 """
 EXPECTED = ('[ok, [error, work], true, [error, enter, "datastore-misuse", {cause: nested_transaction}], '
-            'true, 1, some([11, true, false, false])]')
+            'true, some([some({x: 1})]), some([11, true, false, false])]')
 
 
 def _fixture():

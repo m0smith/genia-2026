@@ -224,8 +224,8 @@ class _Read:
             if at_exit:
                 try:
                     cursor.closing_at_exit = True
-                except AttributeError:
-                    pass  # a provider cursor that takes no attributes cannot use the hint
+                except Exception:  # noqa: BLE001 - a cursor that refuses the hint is still closed below
+                    pass
             cursor.close()
 
     def _register(self):
