@@ -1,6 +1,6 @@
-# R32 Portable Data Store Contract — E32-0 v3.14 (accepted v3.6, amended)
+# R32 Portable Data Store Contract — E32-0 v3.16 (accepted v3.6, amended)
 
-Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3, E32-4 and E32-6, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21), and amendment v3.14 (§9 transaction details x-1 to x-10, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
+Status: **ACCEPTED — PARTIALLY IMPLEMENTED (E32-1, E32-2, E32-3, E32-4, E32-6 and E32-7, Experimental, Python).** Accepted by the maintainer on 2026-12-17 ([#1371 comment 7816753878](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816753878)) at commit `d9294b5d873f5e19d62216198e3e8a6db7da6b7d`, where this file was `docs/design/r32-portable-data-store-contract-DRAFT.md`. The accepted text is v3.6; since that commit only this title, this status paragraph, the approved E32-1 staging clarification in §14 (#1393), amendment v3.7 (the §3 audit-failure cause, maintainer decision [7854147701](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7854147701)), amendment v3.8 (§9 T4, rolling back after a nested failure, approved 2026-12-20), amendment v3.9 (§5 error context and admission details m-1 to m-6, approved 2026-12-20), amendment v3.10 (§6, §7 and §14 read details r-1 to r-5, approved 2026-12-21), amendment v3.11 (§12 and §14 Sheet read details s-1 to s-7, approved 2026-12-21), amendment v3.12 (§12 Sheet read expiry and wording, approved 2026-12-21), amendment v3.13 (§8 write details w-1 to w-9, approved 2026-12-21), amendment v3.14 (§9 transaction details x-1 to x-10, approved 2026-12-21), amendment v3.15 (q-1 to q-5, approved 2026-12-21; E32-9, PR #1427), and amendment v3.16 (z-1, the authority-rejection identifier, approved 2026-12-21) have changed. The eighth independent challenge passed v3.6 ([7816747649](https://github.com/m0smith/genia-2026/issues/1371#issuecomment-7816747649)). Its minor items q-1 to q-5 are listed in the acceptance record; any change to the accepted text is an amendment needing maintainer approval. The E32-S plan (§15 item 1) is approved; each implementation slice still needs its own authorization. E32-1 implements, on the Python host only, `datastore_peer` acquisition and `datastore_capabilities` (§§3–4) under the §14 staging; no other syntax, builtin, capability or provider described here exists. `GENIA_STATE.md` remains final authority for implemented behavior. Operation names are **provisional**: they make the semantics concrete and are not an API freeze. Error identifiers are portable names; how a host raises them is host-specific.
 
 **Baselines:**
 - genia-2026 `cdc53dedc2c274e5bf03a93c96f48d6ce9d13b86`
@@ -212,7 +212,7 @@ R35 *may* adopt these rules when its contract is written; R32 does not depend on
 **Never storable:** functions, closures, Flows, Seqs, promises, refs, opaque runtime values, Pairs, Represented values and `none(reason)` other than `none("nil")`. Protected carriers and declassification authorities are not storable either, but they are **security** failures, not kind failures (V3).
 
 **V3, validation order before any effect** (findings 12 and N1). For every value reaching a sink, in this order:
-1. **Security check** (§11 S1). The E32-S detectors traverse Option/Outcome, List, tuple, Map, Pair, Represented and Sheet. A protected carrier or declassification authority anywhere they reach **raises** `protected-value: datastore.<operation>` or the authority-rejection error.
+1. **Security check** (§11 S1). The E32-S detectors traverse Option/Outcome, List, tuple, Map, Pair, Represented and Sheet. A protected carrier or declassification authority anywhere they reach **raises** `protected-value: datastore.<operation>` or `declassification-authority: datastore.<operation>` (z-1).
 2. **Kind check.** A never-storable or undeclared kind returns `err("datastore-value-unrepresentable", {path, kind})`.
 3. **Provider range and precision checks**, with the same `err`.
 
@@ -433,7 +433,7 @@ The maintainer deferred all change feeds to R37 (D6, 2026-12-17).
   - submitted change data;
   - the `config_provider`/binding path at acquisition.
 
-  As V3 step 1, before the kind check and before any provider effect, each sink rejects any value containing a protected carrier or declassification authority. It uses the E32-S detectors, which cover Option/Outcome, List, tuple, Map, Pair, Represented and Sheet. The errors are **raised**: `protected-value: datastore.<operation>` and the parallel authority error. A protected value hidden inside a closure or opaque value is stopped by the V3 kind check instead (§5).
+  As V3 step 1, before the kind check and before any provider effect, each sink rejects any value containing a protected carrier or declassification authority. It uses the E32-S detectors, which cover Option/Outcome, List, tuple, Map, Pair, Represented and Sheet. The errors are **raised**: `protected-value: datastore.<operation>` and `declassification-authority: datastore.<operation>` (z-1). A protected value hidden inside a closure or opaque value is stopped by the V3 kind check instead (§5).
 - **S2, credentials** (findings 3 and N3). Credentials flow only by A2: binding-fixed keys looked up with `secret_get(config_provider, key, quote(datastore_connect))`, then declassified inside the host with `authority`, one audit event per secret. The endpoint is fixed by the host binding. Genia never supplies a connection string, so there is no string to scan. No credential appears in renderings, capabilities, receipts, Sheets or `err` contexts.
 - **S3, errors.** `err` contexts **and raised messages** never include bound parameters, stored values, request bodies, keys or credentials (finding M-A: R14 copies a raised message into `reason`, E11). A raised message is the portable identifier plus the operation name only. Provider messages are reduced to a closed `provider_code` symbol where known, and otherwise dropped.
 - **S4, storing secret material [D8, decided].** R32 offers **no** path to persist secret material. A program that must store one declassifies it itself with its own authority under its own purpose before passing an ordinary value. R32 adds no purpose and no special path. The rejected alternative, a `quote(datastore_store)` purpose with an in-host declassify, can be added by a later release without breaking programs.
@@ -514,14 +514,14 @@ Unchanged:
 **Raised (misuse), as portable identifiers** (finding 11):
 - `datastore-expired`;
 - `protected-value: datastore.<operation>`;
-- the authority-rejection error;
+- `declassification-authority: datastore.<operation>` (z-1);
 - `datastore-misuse` for argument and peer-shape errors, and for a mismatched authority at `datastore_peer(...)`.
 
 How a host represents a raised error is host-specific. The Python reference host uses its existing exception families.
 
 **How errors surface inside a scope** (finding M-A, E11). Most DataStore operations run inside an R14 scope, and R14 never lets a raise escape `lifecycle_scope`:
 - **Peer-owned failures are returned, not raised.** The DataStore and transaction peers' `enter` and `exit` return `err(reason, context)` with a §13 reason, including `datastore-misuse` for a nested transaction (T5), `datastore-unavailable` at acquisition (A2), and commit and rollback failures (T3, T3a). The scope's failure record carries that **exact** reason and context.
-- **A raise from an operation called in `work`** (`datastore-expired`, `protected-value: datastore.<operation>`, the authority-rejection error, `datastore-misuse`) becomes `primary_failure` with `phase: quote(work)` and `peer: none("lifecycle-no-peer")`. Its `reason` **contains** the portable identifier, possibly behind a host-specific prefix, and its `context` is host-defined (empty on Python).
+- **A raise from an operation called in `work`** (`datastore-expired`, `protected-value: datastore.<operation>`, `declassification-authority: datastore.<operation>`, `datastore-misuse`) becomes `primary_failure` with `phase: quote(work)` and `peer: none("lifecycle-no-peer")`. Its `reason` **contains** the portable identifier, possibly behind a host-specific prefix, and its `context` is host-defined (empty on Python).
 - A raise from inside another peer's `enter` or `exit` is recorded the same way, with that peer and phase.
 - **Outside any scope** (calling `datastore_peer(...)` with a bad authority, or pulling an escaped Flow after the scope ended) the identifier reaches the caller as a real raise.
 
@@ -662,7 +662,7 @@ Every implementation slice synchronizes `AGENTS.md`, the four root documents, th
   - A nested transaction peer gives `primary_failure` exactly `{peer: some(<inner transaction peer>), phase: quote(enter), reason: "datastore-misuse", context: {cause: quote(nested_transaction)}}`, with `provider_calls` unchanged and work not run.
 - **Security** (V3 step 1), each from `work` and each with `provider_calls = 0`:
   - A sentinel secret in params, a body, a key, change data, **inside a Pair** or **inside a Represented wrapper** gives status `error`, `phase: quote(work)` and a `reason` containing `protected-value: datastore.<operation>`.
-  - A declassification authority in any of those positions gives the same, with a `reason` containing the authority-rejection identifier.
+  - A declassification authority in any of those positions gives the same, with a `reason` containing `declassification-authority: datastore.<operation>` (z-1).
   - A sentinel captured inside a closure fails the kind check with `err("datastore-value-unrepresentable", {path, kind})`; the context holds no value.
   - In every case the sentinel appears in no output, storage, `err` context, or failure-record `reason` or `context` (S3).
 
@@ -948,3 +948,11 @@ Amendment by maintainer approval on 2026-12-21, for E32-7 (#1393).
 | Fixture after failure | x-8: a failed commit applies nothing and does not roll back (§9) |
 | Open reads at exit | x-9: finalized before commit or rollback; close failure ignored (§9, R4) |
 | Staging | x-10: fixture `transaction: true`; `fail_commit` and `fail_rollback` accepted; `datastore_core` supported on Python; D10 checkpoint due (§9, §14) |
+
+## Change table: v3.15 to v3.16
+
+Amendment by maintainer approval on 2026-12-21, from E32-10 (#1393). v3.15 is q-1 to q-5 (E32-9, PR #1427).
+
+| Point | Change |
+|---|---|
+| z-1 | The authority-rejection error gets a portable identifier, `declassification-authority: datastore.<operation>`, parallel to `protected-value: datastore.<operation>`. A raised `reason` contains it; the rest of the message is host-specific (§5 V3, §11 S1, §13, §16) |
