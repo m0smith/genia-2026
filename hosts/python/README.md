@@ -42,7 +42,8 @@ Known commands:
 
 ## SQLite DataStore
 
-The embedding host selects a trusted database and provisions its schema. Each
+Use this proving provider from a source checkout. The Python wheel packages
+`src/genia` only. The embedding host selects a trusted database and provisions its schema. Each
 peer entry opens its own connection. The binding has no secret keys and installs
 no application functions. Neither the CLI nor the MCP worker grants database
 access by default.

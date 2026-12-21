@@ -5,13 +5,13 @@ import sqlite3
 from threading import RLock
 
 from genia.datastore import Binding, ProviderFailure, record
-from genia.datastore_values import admissions, check_storable
+from genia.datastore_values import INVALID_TEXT, admissions, check_storable
 from genia.values import GeniaBytes, GeniaMap, GeniaOptionNone, make_none, symbol
 
 _READ = frozenset({sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION,
                    sqlite3.SQLITE_RECURSIVE})
 _WRITE = _READ | {sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE, sqlite3.SQLITE_INSERT}
-_ERRORS = (sqlite3.Error, UnicodeError, OverflowError, ValueError)
+_ERRORS = (sqlite3.Error, sqlite3.Warning, UnicodeError, OverflowError, ValueError)
 
 
 def _invalid(cause):
@@ -50,6 +50,14 @@ def _statement(request):
     return request.body, tuple(_param(value) for value in request.params)
 
 
+def _text(raw):
+    """Decode TEXT only. Keep malformed cells in order for the common TS5 path check."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return INVALID_TEXT
+
+
 def _cell(value):
     """Decode SQL NULL and BLOB distinctly from text and numbers."""
     if value is None:
@@ -71,11 +79,13 @@ class _Session:
         """Use explicit transaction boundaries, one attempt and no extension or function hooks."""
         self.lock = RLock()
         self.closed = False
+        self.aborted = False
         self.transaction = False
         self.connection = sqlite3.connect(path, isolation_level=None, timeout=0, check_same_thread=False)
         try:
             if hasattr(self.connection, "enable_load_extension"):
                 self.connection.enable_load_extension(False)
+            self.connection.text_factory = _text
             self.connection.set_authorizer(_normal)
         except BaseException:
             self.close()
@@ -148,6 +158,7 @@ class _Session:
                 raise
             finally:
                 self.transaction = False
+                self.aborted = False
 
     def submit(self, request):
         """One native statement per submission. A savepoint also undoes OR FAIL partial effects."""
@@ -163,6 +174,8 @@ class _Session:
                         cursor.close()
                     db.execute("RELEASE genia_submit")
                 except BaseException:
+                    if not self.closed and self.transaction and not db.in_transaction:
+                        self.aborted = True
                     if not self.closed and db.in_transaction:
                         try:
                             db.execute("ROLLBACK TO genia_submit")
@@ -241,4 +254,5 @@ def sqlite_binding(path, *, sheet_row_limit=None):
                    capabilities=caps, read=lambda s, r: _Cursor(s, r, values, sheet=False),
                    read_sheet=lambda s, r: _Cursor(s, r, values, sheet=True, limit=sheet_row_limit),
                    change_data=lambda request: (), apply_change=_Session.submit,
-                   retired=lambda s: s.closed, begin=_Session.begin, commit=lambda s: s.finish(True), rollback=lambda s: s.finish(False))
+                   retired=lambda s: s.closed or s.aborted, begin=_Session.begin,
+                   commit=lambda s: s.finish(True), rollback=lambda s: s.finish(False))
