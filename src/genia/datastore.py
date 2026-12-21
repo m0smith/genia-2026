@@ -280,9 +280,15 @@ class _Read:
             raise TypeError(f"datastore-misuse: {self.operation}")
 
 
-def _single(item):
-    """A Flow whose only item is a local check failure (R1a)."""
-    return GeniaFlow(lambda: iter([item]), label="datastore_read")
+def _single(handle, item):
+    """Record the local failure at the call, but enforce ownership on pull (R1a, R4, x-4)."""
+    def items():
+        """Check both the error item and the pull that observes exhaustion."""
+        _live(handle, "datastore_read")
+        yield item
+        _live(handle, "datastore_read")
+
+    return GeniaFlow(items, label="datastore_read")
 
 
 def datastore_read(handle, request):
@@ -292,12 +298,12 @@ def datastore_read(handle, request):
         raise TypeError("datastore-misuse: datastore_read")
     _secure([request.body, request.params], "read")
     if _capability(handle, "read") is not True:
-        return _single(_unsupported("read"))
+        return _single(handle, _unsupported("read"))
     if request.dialect not in (_capability(handle, "dialects") or []):
-        return _single(GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects"))))
+        return _single(handle, GeniaOptionErr("datastore-unsupported", record(capability=symbol("dialects"))))
     failure = check_storable(request.params, _capability(handle, "values"), "read")
     if failure is not None:
-        return _single(failure)
+        return _single(handle, failure)
     read = _Read(handle, request)
     return GeniaFlow(read.items, label="datastore_read")
 
