@@ -193,6 +193,8 @@ def test_restore_fault_retires_session(live, layer):
         sheet(live, "select 1")
     with pytest.raises(RuntimeError, match="expired"):
         ds.datastore_submit(live, request(UPDATE, ["bad"]))
+    with pytest.raises(TypeError, match="datastore-expired: datastore_capabilities"):
+        ds.capabilities(live)
 
 
 def test_atomic_submission_conflict(live):
