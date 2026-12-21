@@ -39,3 +39,18 @@ def test_a_failed_flow_fails_lifecycle_work():
     status, phase, reason = result
     assert (format_debug(status), format_debug(phase)) == ("error", "work")
     assert reason.endswith("keep_some expected items to be some(...) or none(...), received err")
+
+
+def test_a_stage_that_is_not_a_function_names_keep_some():
+    """Argument errors from the stage form report the public name."""
+    assert "keep_some" in _error('lines(["a"]) |> keep_some(7) |> collect')
+    assert "keep_some_else" not in _error('lines(["a"]) |> keep_some(7) |> collect')
+
+
+def test_a_failing_stage_fails_lifecycle_work():
+    """The stage form's raise also fails `work`."""
+    result = run_source(F + 'o = lifecycle_scope([], (s) -> lines(["a", "b"]) |> keep_some(f) |> collect)\n'
+                        'p = o.primary_failure\n[o.status, p.phase, p.reason]', make_global_env([]))
+    status, phase, reason = result
+    assert (format_debug(status), format_debug(phase)) == ("error", "work")
+    assert reason.endswith("keep_some expected stage(item) to return some(...) or none(...), received err")
