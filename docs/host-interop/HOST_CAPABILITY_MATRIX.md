@@ -189,4 +189,4 @@ The core-library lane tracks C++ delivery for R33 under #1018.
 
 ## R32 acquisition
 
-Python supports R14 `lifecycle` and, from E32-7, `datastore_core`. E32-9 adds Python `datastore_tabular` support. The Python protocol adapter runs the core and tabular cases with the isolated fixture. The [SQLite proof](../../tests/unit/test_datastore_sqlite_e32_9.py) exercises real connections separately. C++ reports both DataStore capabilities as unsupported. C++ configuration parity is in place (R32 E32-CP); C++ lifecycle parity remains a prerequisite for C++ DataStore work.
+Python supports R14 `lifecycle` and, from E32-7, `datastore_core`. E32-9 adds Python `datastore_tabular` support. The Python protocol adapter runs the core and tabular cases with the isolated fixture. The [SQLite proof](https://github.com/m0smith/genia-2026/blob/main/tests/unit/test_datastore_sqlite_e32_9.py) exercises real connections separately. C++ reports both DataStore capabilities as unsupported. C++ configuration parity is in place (R32 E32-CP); C++ lifecycle parity remains a prerequisite for C++ DataStore work.
