@@ -232,8 +232,8 @@ def test_a_pull_after_expiry_raises_at_a_page_boundary(generate, pages):
     assert format_debug(stats) == f"[{pages}, 1]"
 
 
-def test_a_read_registers_and_checks_expiry_in_one_step():
-    """An expiry between the check and registration cannot leave an unfinalized cursor (R3, R4)."""
+def test_expiry_while_a_cursor_opens_closes_it_and_raises():
+    """Expiry between registration and the cursor opening leaves no open cursor (R3, R4)."""
     from genia import datastore
 
     class Cursor:
@@ -249,20 +249,27 @@ def test_a_read_registers_and_checks_expiry_in_one_step():
             """Count one close."""
             Cursor.closed += 1
 
-    binding = datastore.Binding("t", (), None, None, read=lambda session, request: Cursor())
-    handle = datastore._Handle("t", binding, object())
-    read = datastore._Read(handle, None)
-    original = read._check
-
-    def expire_after_check():
-        """Expire the handle just after the liveness check passes."""
-        original()
+    def opening(session, request):
+        """Expire the handle while the provider opens the cursor."""
         handle.expire()
+        return Cursor()
 
-    read._check = expire_after_check
+    binding = datastore.Binding("t", (), None, None, read=opening)
+    handle = datastore._Handle("t", binding, object())
     with pytest.raises(TypeError, match="datastore-expired"):
-        list(read.items())
-    assert Cursor.closed <= 1
+        list(datastore._Read(handle, None).items())
+    assert Cursor.closed == 1
+
+
+def test_a_read_after_expiry_never_registers():
+    """The liveness check and registration are one step (R4)."""
+    from genia import datastore
+
+    handle = datastore._Handle("t", None, None)
+    handle.expire()
+    with pytest.raises(TypeError, match="datastore-expired"):
+        list(datastore._Read(handle, None).items())
+    assert handle.reads == set()
 
 
 def test_finalize_closes_once_under_concurrent_calls():

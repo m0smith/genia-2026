@@ -163,24 +163,46 @@ class _Read:
         self.done = False
 
     def finalize(self):
-        """Close the cursor once; later calls do nothing (R3)."""
-        if self.done:
-            return
-        self.done = True
+        """Close the cursor once, whoever calls first; later calls do nothing (R3)."""
         with self.handle.lock:
+            if self.done:
+                return
+            self.done = True
             self.handle.reads.discard(self)
-        if self.cursor is not None:
-            self.cursor.close()
+            cursor = self.cursor
+        if cursor is not None:
+            cursor.close()
+
+    def _register(self):
+        """Check liveness and join the handle's reads in one step, so expiry cannot miss this read (R4)."""
+        with self.handle.lock:
+            if not self.handle.live:
+                raise TypeError("datastore-expired: datastore_read")
+            self.handle.reads.add(self)
+
+    def _open(self):
+        """Open the provider cursor, unless expiry has already finalized this read."""
+        cursor = self.handle.binding.read(self.handle.session, self.request)
+        with self.handle.lock:
+            if not self.done:
+                self.cursor = cursor
+                return
+        cursor.close()
+        self._check()
 
     def items(self):
-        """Yield `some(value)` items, then one final `err` on a provider failure (R2)."""
+        """Yield `some(value)` items, then one final `err` on a provider failure (R2).
+
+        Liveness is checked before every provider page and every item, so any
+        pull after the owner's exit raises, even at a page boundary (R4).
+        """
+        primary = False
         try:
-            self._check()
-            with self.handle.lock:
-                self.handle.reads.add(self)
+            self._register()
             try:
-                self.cursor = self.handle.binding.read(self.handle.session, self.request)
+                self._open()
                 while True:
+                    self._check()
                     page = self.cursor.next_page()
                     if page is None:
                         return
@@ -190,8 +212,19 @@ class _Read:
             except ProviderFailure as failure:
                 self._check()
                 yield GeniaOptionErr(failure.reason, failure.context)
+        except BaseException:
+            primary = True
+            raise
         finally:
+            self._finish(primary)
+
+    def _finish(self, primary):
+        """Finalize; a close failure is suppressed only while a primary error propagates (R3)."""
+        try:
             self.finalize()
+        except Exception:
+            if not primary:
+                raise
 
     def _check(self):
         """Any pull after the owner's exit raises, discarding buffered rows (R4)."""
