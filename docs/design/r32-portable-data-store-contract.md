@@ -414,8 +414,8 @@ datastore_read_sheet(datastore, request) -> some(sheet) | err(...)
 - **s-4, row order and paging.** Rows follow r-3. The fixture reads a Sheet in pages of 2, as a scan does: `provider_calls` and `pages_served` count each page, `items_served` counts rows read, and `finalizations` is exactly 1.
 - **s-5, row limit.** With `sheet_row_limit: n`, a result of exactly n rows succeeds. The fixture stops at the first page that takes it past n and returns `err("datastore-limit", {limit: quote(sheet_rows)})`. No partial Sheet is ever returned.
 - **s-6, provider failure.** With `fail_after: k` and more than k rows, the call returns the provider's `err` (on the fixture, `datastore-unavailable` with `{stage: quote(read)}`), never a partial Sheet (TS6).
-- **s-8, expiry during a Sheet read (v3.12).** Like a `datastore_read` Flow (R4), a Sheet read checks that its DataStore is live before each provider page, and the owner's exit finalizes an unfinished Sheet read. A page requested after exit raises `datastore-expired`, and no Sheet is returned.
 - **s-7, staging.** After E32-6 the fixture reports `tabular_read: true`. The manifest capability `datastore_tabular` stays `unsupported` on Python until the SQLite proof passes in E32-9 (D9), and shared tabular cases declare `requires: [datastore_tabular, lifecycle]`. A seed with `columns: []` is a setup error. A repeated name stays allowed, to reach TS3.
+- **s-8, expiry during a Sheet read (v3.12).** Like a `datastore_read` Flow (R4), a Sheet read checks that its DataStore is live before each provider page, and the owner's exit finalizes an unfinished Sheet read. A page requested after exit raises `datastore-expired`, and no Sheet is returned.
 - **Counting provider calls.** Where this contract says a check makes `provider_calls = 0`, it means the call itself adds no provider call. The fixture's counter also includes acquisition, so shared cases compare the counter before and after the call.
 
 Unchanged:
