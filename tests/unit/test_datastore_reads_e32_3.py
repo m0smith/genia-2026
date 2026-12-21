@@ -204,6 +204,10 @@ def test_a_non_datastore_is_misuse(call):
     {"collections": {"users": {"items": [{"key": 1, "value": 1.5}]}}},
     {"values": {"integer": "sometimes"}},
     {"fail_after": "3"},
+    {"collections": {"users": {"items": [{"key": 1, "value": 1}, {"key": 1, "value": 2}]}}},
+    {"collections": {"users": {"generate": 2, "items": [{"key": 2, "value": 1}]}}},
+    {"collections": {"users": {"items": [{"key": {"a": 1, "b": 2}, "value": 1},
+                                         {"key": {"b": 2, "a": 1}, "value": 2}]}}},
 ])
 def test_a_bad_seed_fails_at_setup(seed):
     """A seed that breaks a rule is rejected before any Genia runs (r-2)."""
@@ -364,3 +368,10 @@ def test_a_late_cursor_that_fails_to_close_still_raises_expired():
     handle = datastore._Handle("t", datastore.Binding("t", (), None, None, read=opening), object())
     with pytest.raises(TypeError, match="datastore-expired"):
         list(datastore._Read(handle, None).items())
+
+
+def test_seed_keys_are_distinct_under_r18_equality_not_python_equality():
+    """e-2 compares keys as Genia values: 1, true, "1" and 1 in another collection are all distinct (guard)."""
+    _env({"collections": {"users": {"items": [{"key": 1, "value": 1}, {"key": True, "value": 2},
+                                              {"key": "1", "value": 3}]},
+                          "other": {"items": [{"key": 1, "value": 4}]}}})
