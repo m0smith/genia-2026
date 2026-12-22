@@ -1040,7 +1040,7 @@ class Evaluator:
         if isinstance(node, IrMap):
             entry_texts = [
                 f"{key}: {self._render_pipeline_stage(value)}"
-                for key, value in node.entries
+                for key, value in node.items
             ]
             return f"{{{', '.join(entry_texts)}}}"
         if isinstance(node, IrUnary):
