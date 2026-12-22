@@ -1013,6 +1013,7 @@ class Evaluator:
         return None
 
     def _render_pipeline_stage(self, node: IrNode) -> str:
+        """Render a pipeline stage's expression as source-like text for a stage error message."""
         if isinstance(node, IrVar):
             return node.name
         if isinstance(node, IrLiteral):
