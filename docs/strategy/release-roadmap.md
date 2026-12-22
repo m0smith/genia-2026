@@ -199,9 +199,9 @@ durable release summary lives in [`docs/releases/R4.md`](../releases/R4.md).
 | R27 | C++ Flow and Pipe Mode | Complete | `docs/releases/R27.md` |
 | R28 | Genia MCP Server | Complete (E28-0 – E28-6; authentic VS Code + GitHub Copilot run 3 passed on macOS; ledger R28-H39 and R28-H47 closed) | `docs/releases/R28.md` |
 | R29 | Sheet Record Pipelines | Implementation merged. Experimental on the Python reference host. | [Release record](../releases/R29.md) |
-| R30 | Sheet Shaped Computation | Implementation merged, release acceptance pending | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
+| R30 | Sheet Shaped Computation | Accepted 2026-11-25 ([record](https://github.com/m0smith/genia-2026/issues/1340#issuecomment-7175549252)) | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R31 | Relational Sheet Operations | R31-A accepted on both hosts (Experimental) under the revised scope. Former B1/B2 are tracked in R43/R44. | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
-| R32 | Portable Data Store Boundary | Planned | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
+| R32 | Portable Data Store Boundary | Accepted 2026-12-21 on the Python reference (Experimental); every slice except E32-8 ([record](https://github.com/m0smith/genia-2026/issues/1393#issuecomment-7929984914)) | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R33 | Developer Experience and Language Tooling | Planned | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R34 | Cross-Host Performance and Optimization Evidence | Planned | [`roadmap/r30-r32.md`](roadmap/r30-r32.md) |
 | R35 | Portable Storage and Resource Semantics | Planned | [`roadmap/r35-r37.md`](roadmap/r35-r37.md) |

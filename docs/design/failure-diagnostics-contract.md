@@ -3,7 +3,7 @@
 Status: **ACCEPTED 2026-12-19 — implemented on the Python reference**. The maintainer approved decisions
 F1, F2, F3, F5 and F6, confirmed that F6 replaces R14's rule for raised failures
 (section 6, "What F6 replaces"), and accepted this contract after an independent review
-returned PASS. F4 and the questions in section 7 remain open.
+returned PASS. F4 was later decided in [its own proposal](interrupted-cleanup-DRAFT.md) (I1 to I11 approved 2026-12-19 and 2026-12-20, not yet implemented). The questions in section 7 remain open.
 
 Tracking: [#1399](https://github.com/m0smith/genia-2026/issues/1399).
 Related: [#1274](https://github.com/m0smith/genia-2026/issues/1274) (structured
@@ -30,7 +30,7 @@ record several failures in one result and lose them in only a few places.
 | **F1** | Does a malformed `enter` or `exit` outcome still raise? | **Approved: no.** Record it as an ordinary failure in the `LifecycleResult`. This replaces the "raises" rule approved for #1396; the cleanup rules stay. |
 | **F2** | Do diagnostics need a new Flow? | **Approved: no.** The result holds the record. Existing Lists and Flows are enough to stream it (section 5). |
 | **F3** | What if a failure's own message cannot be read? | **Approved:** record the failure with the fixed reason `"lifecycle-failure"`, and finish the unwind. |
-| **F4** | Should an interrupt run the remaining `exit` calls? | **Open**, to be decided separately. It depends on the host, and needs its own rule for an `exit` that blocks. |
+| **F4** | Should an interrupt run the remaining `exit` calls? | **Decided separately** in [the stop-request proposal](interrupted-cleanup-DRAFT.md): decisions I1 to I11 approved on 2026-12-19 and 2026-12-20, **not yet implemented**. |
 | **F5** | How does a nested scope's failure reach the enclosing scope? | **Approved:** through an explicit helper, `lifecycle_require` ([rules](nested-failure-helper-DRAFT.md)), implemented on the Python reference. Nothing is propagated automatically. |
 | **F6** | What is the `reason` of a raised failure? | **Approved:** the raise's message as it reaches the scope's callback (section 6). Unless a pipeline stage outside the scope adds text, that is what the uncaught raise prints, without `Error: `. This is today's behavior on the reference, and it replaces a different rule in R14 (section 6). |
 
