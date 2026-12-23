@@ -84,7 +84,7 @@ Follow docs/process/extensions/portability-analysis.md.
 
 Complete this before proceeding to Contract.
 
-Supported-host parity (#1341): name each supported host's delivery release for this feature, or cite an authorized exception from `docs/strategy/roadmap/host-parity-inventory.md`.
+Supported-host parity (#1341, #1387): the language release ships on the Python reference host; name each other supported host's delivery milestone (`docs/strategy/roadmap/hosts/cpp.md`) or "Later" entry for this feature, or cite an authorized exception from `docs/strategy/roadmap/host-parity-inventory.md`.
 
 ---
 

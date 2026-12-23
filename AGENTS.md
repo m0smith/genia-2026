@@ -165,7 +165,7 @@ Once #1226 has **five distinct prospective task observations total**, stop this 
 
 ## Supported-Host Parity (#1341)
 
-Every portable roadmap feature must have a delivery plan for every supported host (Python and `m0smith/genia-cpp`), even when the second host delivers in a later release. Temporary gaps need owner, issue, target release, evidence and removal condition; permanent host-specific features need explicit maintainer authorization. See [policy](docs/strategy/roadmap/multi-host-conformance-policy.md#mandatory-supported-host-parity-issue-1341) and [inventory](docs/strategy/roadmap/host-parity-inventory.md). Planning only; `GENIA_STATE.md` stays authoritative.
+Every portable roadmap feature must have a delivery plan for every supported host (Python and `m0smith/genia-cpp`). Language releases ship on the Python reference host; C++ delivers in its own milestones ([C++ host roadmap](docs/strategy/roadmap/hosts/cpp.md), #1387). Temporary gaps need owner, issue, target host milestone (or a "Later" entry), evidence and removal condition; permanent host-specific features need explicit maintainer authorization. See [policy](docs/strategy/roadmap/multi-host-conformance-policy.md#mandatory-supported-host-parity-issue-1341) and [inventory](docs/strategy/roadmap/host-parity-inventory.md). Planning only; `GENIA_STATE.md` stays authoritative.
 
 ## Product Priority
 

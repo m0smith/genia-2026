@@ -1,5 +1,5 @@
 {
-  "$comment": "Explicit, checked-in record of optional capabilities (spec/manifest.json's optional_capabilities) that the bounded C++ host does not yet declare `supported`. Read by tools/spec_runner/host_parity_gate.py. Each entry's `capability` must be a name from spec/manifest.json's optional_capabilities list and must include reason, tracking_issue, affected_host, affected_tests, and removal_condition. An optional capability the C++ host declares `unsupported` (or does not declare at all) that is NOT listed here fails the host-parity CI gate as an undocumented gap. An entry here whose capability the C++ host now declares `supported` also fails the gate (a stale entry) until this file is updated. This file makes no portable-semantics claim of its own -- see docs/releases/R24.md and docs/releases/R25.md for the authoritative evidence it summarizes.",
+  "$comment": "Explicit, checked-in record of optional capabilities (spec/manifest.json's optional_capabilities) that the bounded C++ host does not yet declare `supported`. Read by tools/spec_runner/host_parity_gate.py. Each entry's `capability` must be a name from spec/manifest.json's optional_capabilities list and must include reason, tracking_issue, affected_host, affected_tests, and removal_condition. An optional capability the C++ host declares `unsupported` (or does not declare at all) that is NOT listed here fails the host-parity CI gate as an undocumented gap. An entry here whose capability the C++ host now declares `supported` also fails the gate (a stale entry) until this file is updated. Each entry also names its `host_milestone` on the C++ host roadmap (docs/strategy/roadmap/hosts/cpp.md): a C-milestone, `Later` (decision H4), or `Exception` for a permanent exception in the parity inventory. Language releases no longer carry C++ targets (#1387, 2026-12-20). This file makes no portable-semantics claim of its own -- see docs/releases/R24.md and docs/releases/R25.md for the authoritative evidence it summarizes.",
   "host": "cpp",
   "gaps": [
     {
@@ -10,7 +10,8 @@
       "affected_tests": [
         "r14-repeated-record-lifecycle-proving-case"
       ],
-      "removal_condition": "Remove when genia-cpp declares lifecycle supported and the parity gate reports PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares lifecycle supported and the parity gate reports PARITY_OK.",
+      "host_milestone": "C2"
     },
     {
       "capability": "datastore_core",
@@ -65,7 +66,8 @@
         "r32-datastore-sec-key",
         "r32-datastore-release-example"
       ],
-      "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares datastore_core supported and the parity gate reports PARITY_OK.",
+      "host_milestone": "C8"
     },
     {
       "capability": "datastore_tabular",
@@ -81,7 +83,8 @@
         "r32-datastore-sheet-rows-in-column-order",
         "r32-datastore-release-example"
       ],
-      "removal_condition": "Remove when genia-cpp declares datastore_tabular supported and the parity gate reports PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares datastore_tabular supported and the parity gate reports PARITY_OK.",
+      "host_milestone": "C8"
     },
     {
       "capability": "http_server",
@@ -89,7 +92,8 @@
       "tracking_issue": "m0smith/genia-2026#1041",
       "affected_host": "cpp",
       "affected_tests": ["HTTP server requires-gated shared specs (none exist yet)"],
-      "removal_condition": "Remove only after a separate contract-first HTTP-server release defines portable shared evidence, genia-cpp declares http_server supported, and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove only after a separate contract-first HTTP-server release defines portable shared evidence, genia-cpp declares http_server supported, and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "http_outbound_transport",
@@ -97,7 +101,8 @@
       "tracking_issue": "m0smith/genia-2026#1043",
       "affected_host": "cpp",
       "affected_tests": ["HTTP outbound transport requires-gated shared specs (none exist yet)"],
-      "removal_condition": "Remove only after a separate contract-first outbound-HTTP release defines portable authority and fixture evidence, genia-cpp declares http_outbound_transport supported, and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove only after a separate contract-first outbound-HTTP release defines portable authority and fixture evidence, genia-cpp declares http_outbound_transport supported, and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "allowlisted_host_interop",
@@ -105,7 +110,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["allowlisted host-interop requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares allowlisted_host_interop supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares allowlisted_host_interop supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "json_compat",
@@ -122,7 +128,8 @@
         "spec/eval/parse-jsonl-record-valid-object.yaml",
         "spec/error/parse-jsonl-record-non-string-error.yaml"
       ],
-      "removal_condition": "Not expected to be removed by C++ implementation, since this capability is decided Python-host-only by contract. Remove only if a future contract revision makes compatibility JSON portable, genia-cpp then declares json_compat supported, and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Not expected to be removed by C++ implementation, since this capability is decided Python-host-only by contract. Remove only if a future contract revision makes compatibility JSON portable, genia-cpp then declares json_compat supported, and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Exception"
     },
     {
       "capability": "debugger_stdio",
@@ -130,7 +137,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["debugger stdio requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares debugger_stdio supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares debugger_stdio supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C5"
     },
     {
       "capability": "shell_stage",
@@ -138,7 +146,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["shell-stage requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares shell_stage supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares shell_stage supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "resource_io",
@@ -146,7 +155,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["resource I/O requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares resource_io supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares resource_io supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C3"
     },
     {
       "capability": "configuration_environment_snapshot",
@@ -154,7 +164,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["configuration environment snapshot requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares configuration_environment_snapshot supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares configuration_environment_snapshot supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C3"
     },
     {
       "capability": "configuration_dotenv_snapshot",
@@ -162,7 +173,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["configuration dotenv snapshot requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares configuration_dotenv_snapshot supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares configuration_dotenv_snapshot supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C3"
     },
     {
       "capability": "model_deterministic_fixture",
@@ -170,7 +182,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["model deterministic fixture requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares model_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares model_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "model_gemini_rest",
@@ -178,7 +191,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["model Gemini REST requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares model_gemini_rest supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares model_gemini_rest supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "embedding_deterministic_fixture",
@@ -186,7 +200,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["embedding deterministic fixture requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares embedding_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares embedding_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "indexing_deterministic_fixture",
@@ -194,7 +209,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["indexing deterministic fixture requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares indexing_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares indexing_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "retrieval_deterministic_fixture",
@@ -202,7 +218,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["retrieval deterministic fixture requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares retrieval_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares retrieval_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "reranking_deterministic_fixture",
@@ -210,7 +227,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["reranking deterministic fixture requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares reranking_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares reranking_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "multi_file_eval",
@@ -218,7 +236,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["shared specs using eval.input.modules", "multi_file_eval requires-gated shared specs", "error-r20-use-dotted-from-not-rename"],
-      "removal_condition": "Remove when genia-cpp declares multi_file_eval supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares multi_file_eval supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C7"
     },
     {
       "capability": "execution_process",
@@ -226,7 +245,8 @@
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": ["execution.process requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares execution_process supported and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares execution_process supported and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "Later"
     },
     {
       "capability": "immutable_bindings",
@@ -261,7 +281,8 @@
         "model-b-b-reserved-unloaded-prelude-name",
         "model-b-b-reserved-unregistered-prelude-helper"
       ],
-      "removal_condition": "Remove when C++ enforces the shared immutable-binding policy, declares immutable_bindings supported, and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when C++ enforces the shared immutable-binding policy, declares immutable_bindings supported, and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C6"
     },
     {
       "capability": "default_open_functions",
@@ -401,7 +422,8 @@
         "r33-proving-validated-pipeline-clean",
         "r33-proving-validated-pipeline-failure"
       ],
-      "removal_condition": "Remove only after genia-cpp declares default_open_functions supported, passes every listed case whose other required capabilities genia-cpp supports, with zero failure classes on the exact final conformance YAML and pin, accounts every remaining co-tagged case under its outstanding capability in docs/strategy/roadmap/host-parity-cotagged-cases.json, and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove only after genia-cpp declares default_open_functions supported, passes every listed case whose other required capabilities genia-cpp supports, with zero failure classes on the exact final conformance YAML and pin, accounts every remaining co-tagged case under its outstanding capability in docs/strategy/roadmap/host-parity-cotagged-cases.json, and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C6"
     },
     {
       "capability": "closed_functions",
@@ -475,7 +497,8 @@
         "model-b-closed-test-wrong-arity-discovery-error",
         "model-b-closed-validation-order"
       ],
-      "removal_condition": "Remove only after genia-cpp declares closed_functions supported, passes every listed case whose other required capabilities genia-cpp supports, with zero failure classes on the exact final conformance YAML and pin, accounts every remaining co-tagged case under its outstanding capability in docs/strategy/roadmap/host-parity-cotagged-cases.json, and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove only after genia-cpp declares closed_functions supported, passes every listed case whose other required capabilities genia-cpp supports, with zero failure classes on the exact final conformance YAML and pin, accounts every remaining co-tagged case under its outstanding capability in docs/strategy/roadmap/host-parity-cotagged-cases.json, and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C6"
     },
     {
       "capability": "diagnostics_json",
@@ -483,7 +506,8 @@
       "tracking_issue": "m0smith/genia-2026#1280",
       "affected_host": "cpp",
       "affected_tests": ["model-b-a-dotted-closed-target", "model-b-a-dotted-guard-target", "model-b-a-dotted-pattern-target", "model-b-a-guard-arrow", "model-b-a-guard-grouped", "model-b-a-index", "model-b-a-missing-body", "model-b-a-missing-init", "model-b-a-mixed", "model-b-a-mixed-reverse", "model-b-a-nested", "model-b-a-pattern-arrow", "model-b-a-pattern-grouped", "model-b-a-target", "parse-dot-named-access-trailing-dot-error", "parse-error-named-pattern-declaration-arity", "parse-error-named-pattern-use-arity", "parse-error-r20-extend-requires-qualified-target", "parse-error-r20-nested-open-declaration", "parse-error-r20-open-grouped-header-capture", "parse-error-r20-open-grouped-header-capture-guard", "parse-error-r20-open-grouped-header-capture-nested-lambda", "parse-error-r20-open-redeclaration", "parse-error-r20-use-missing-with", "parse-error-r21-leading-dot-rejected", "parse-error-r21-malformed-exponent-missing-digits", "parse-error-r21-malformed-exponent-sign-only", "parse-error-r21-trailing-dot-rejected", "parse-error-unclosed-paren", "parse-lambda-multi-arm-rejected", "r33-audit-parser-unclosed-brace", "r33-audit-parser-unclosed-bracket", "r33-cli-error-format-invalid-human", "r33-cli-error-format-invalid-then-valid", "r33-cli-error-format-last-wins-human", "r33-cli-error-format-space-form", "r33-cli-json-crlf-positions", "r33-cli-json-eof-zero-width", "r33-cli-json-eval-unclassified", "r33-cli-json-handled-err-is-a-value", "r33-cli-json-handled-none", "r33-cli-json-load-unclassified", "r33-cli-json-match-no-case", "r33-cli-json-match-no-function", "r33-cli-json-name-undefined", "r33-cli-json-newline-after-empty-write", "r33-cli-json-newline-after-unterminated-write", "r33-cli-json-no-newline-after-terminated-write", "r33-cli-json-parse-syntax", "r33-cli-json-parse-unclassified", "r33-cli-json-pattern-lambda-arity", "r33-cli-json-protected-argument", "r33-cli-json-protected-cause", "r33-cli-json-protected-file", "r33-cli-json-protected-pipe", "r33-cli-json-protected-pipe-help", "r33-cli-json-protected-unclassified", "r33-cli-json-related-limit-last-wins", "r33-cli-json-related-limit-space-form", "r33-cli-json-related-truncated", "r33-cli-json-rest-lambda-arity", "r33-cli-json-shell-stage-padding", "r33-cli-json-sibling-module", "r33-cli-json-tail-library-call", "r33-cli-json-usage-bad-related-limit", "r33-cli-json-usage-not-allowed", "r33-cli-options-after-double-dash-are-data", "r33-cli-pipe-json-user-text-span", "r33-cli-pipe-json-wrapper-failure", "r33-cli-related-limit-accepted-in-human", "r33-proving-validated-pipeline-clean", "r33-proving-validated-pipeline-failure", "r33-s4-lexer-159", "r33-s4-lexer-159-other", "r33-s4-lexer-159-sign", "r33-s4-lexer-179", "r33-s4-lexer-197", "r33-s4-lexer-201", "r33-s4-lexer-201-single", "r33-s4-lexer-214", "r33-s4-lexer-222", "r33-s4-lexer-225", "r33-s4-lexer-249", "r33-s4-lexer-296", "r33-s4-lexer-299", "r33-s4-lexer-305", "r33-s4-lexer-329", "r33-s4-parser-1033", "r33-s4-parser-1040", "r33-s4-parser-1051", "r33-s4-parser-1060", "r33-s4-parser-1064", "r33-s4-parser-1077", "r33-s4-parser-1089", "r33-s4-parser-1112", "r33-s4-parser-1118", "r33-s4-parser-1129", "r33-s4-parser-1137", "r33-s4-parser-1148", "r33-s4-parser-1243-eof", "r33-s4-parser-1243-token", "r33-s4-parser-1243-unclosed", "r33-s4-parser-1257-eof", "r33-s4-parser-1257-token", "r33-s4-parser-1344", "r33-s4-parser-1350", "r33-s4-parser-1371", "r33-s4-parser-1379", "r33-s4-parser-1383", "r33-s4-parser-1410", "r33-s4-parser-1412", "r33-s4-parser-1416", "r33-s4-parser-1418", "r33-s4-parser-1422", "r33-s4-parser-1424", "r33-s4-parser-159-eat-assign", "r33-s4-parser-159-eof", "r33-s4-parser-159-expected", "r33-s4-parser-159-unclosed", "r33-s4-parser-185", "r33-s4-parser-187", "r33-s4-parser-340", "r33-s4-parser-375", "r33-s4-parser-395", "r33-s4-parser-397", "r33-s4-parser-406", "r33-s4-parser-417", "r33-s4-parser-471", "r33-s4-parser-474", "r33-s4-parser-478", "r33-s4-parser-499", "r33-s4-parser-499b", "r33-s4-parser-521", "r33-s4-parser-539", "r33-s4-parser-547", "r33-s4-parser-552", "r33-s4-parser-676", "r33-s4-parser-680", "r33-s4-parser-686", "r33-s4-parser-707", "r33-s4-parser-722", "r33-s4-parser-739", "r33-s4-parser-744", "r33-s4-parser-752", "r33-s4-parser-768", "r33-s4-parser-772", "r33-s4-parser-784", "r33-s4-parser-798", "r33-s4-parser-895", "r33-s4-parser-903", "r33-s4-twin-error-eval-assignment-target", "r33-s4-twin-error-parse-bad-rest-pattern", "r33-s4-twin-error-r20-open-grouped-header-capture", "r33-s4-twin-model-b-closed-mixed-operators"],
-      "removal_condition": "Remove when genia-cpp declares diagnostics_json supported (C5) and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares diagnostics_json supported (C5) and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C5"
     },
     {
       "capability": "diagnostic_locations",
@@ -491,7 +515,8 @@
       "tracking_issue": "m0smith/genia-2026#1280",
       "affected_host": "cpp",
       "affected_tests": ["collect-validated-wrong-arity-two", "collect-validated-wrong-arity-zero", "count-as-pipe-stage-type-error", "diagnostic-error-wrong-arity", "diagnostic-field-wrong-arity", "diagnostic-reason-wrong-arity", "diagnostic-skipped-wrong-arity", "error-bad-rest-pattern", "error-eval-assignment-target", "error-eval-undefined-name", "error-lambda-pattern-miss", "error-parse-bad-rest-pattern", "error-pattern-glob-malformed", "error-pattern-guard-all-fail", "error-pattern-miss", "error-pipeline-map-literal-stage", "error-pipeline-stage-undefined-name", "error-pipeline-stage-undefined-name-in-argument", "error-r20-cross-module-extend-header-capture", "error-r20-no-matching-case", "error-r20-open-grouped-header-capture", "error-r20-use-dotted-from-not-rename", "error-undefined-name", "error_parse", "error_runtime", "f2-module-cannot-read-entry-binding", "first-on-flow-type-error", "flow-collect-bare-stdin-hint", "flow-collect-non-seq-value-error", "flow-downstream-reuse-error", "flow-error-propagation-sum-on-flow", "flow-keep-some-err-raises", "flow-keep-some-non-flow-error", "flow-keep-some-stage-err-raises", "flow-single-use-error", "flow-take-single-use-error", "issue-306-seq-boundary-bool-collect-error", "issue-306-seq-boundary-map-collect-error", "issue-306-seq-boundary-string-collect-error", "issue-306-seq-boundary-string-each-error", "issue-306-seq-boundary-string-map-error", "issue-306-seq-boundary-string-run-error", "model-b-b-failed-initializer-leaves-name-unbound", "model-b-c-d8-terminal-grouped-miss", "model-b-c-disp-case-miss-identity", "model-b-c-disp-case-miss-pattern-group", "model-b-c-disp-no-matching-function", "model-b-c-disp-no-matching-function-new-group", "model-b-c-hdr-block-prefix-miss", "model-b-c-hdr-guard-error", "model-b-c-main-explicit-call-miss", "model-b-c-open-call-before-later-clause", "model-b-c-pat-fixed-miss-no-varargs-fallthrough", "model-b-closed-mixed-operators", "model-b-link-some-admits-none", "model-b-link-unselected-contribution", "pipe_mode_bare_contains_guidance", "pipe_mode_bare_parse_int_error", "pipe_mode_sum_error", "pipe_mode_undefined_name_stage", "r29-records-arity-0", "r29-records-arity-2", "r30-map2-arity", "r31-sort-rows-arity-two-rows", "r33-cli-json-crlf-positions", "r33-cli-json-eof-zero-width", "r33-cli-json-eval-unclassified", "r33-cli-json-load-unclassified", "r33-cli-json-match-no-case", "r33-cli-json-match-no-function", "r33-cli-json-name-undefined", "r33-cli-json-newline-after-empty-write", "r33-cli-json-newline-after-unterminated-write", "r33-cli-json-no-newline-after-terminated-write", "r33-cli-json-parse-syntax", "r33-cli-json-parse-unclassified", "r33-cli-json-pattern-lambda-arity", "r33-cli-json-protected-argument", "r33-cli-json-protected-cause", "r33-cli-json-protected-file", "r33-cli-json-protected-pipe", "r33-cli-json-protected-unclassified", "r33-cli-json-related-limit-last-wins", "r33-cli-json-related-limit-space-form", "r33-cli-json-related-truncated", "r33-cli-json-rest-lambda-arity", "r33-cli-json-shell-stage-padding", "r33-cli-json-sibling-module", "r33-cli-json-tail-library-call", "r33-cli-pipe-json-user-text-span", "r33-cli-pipe-json-wrapper-failure", "r33-proving-validated-pipeline-failure", "r33-release-example-human", "r33-s4-evaluator-1461", "r33-s4-lowering-283", "r33-s4-lowering-289", "r33-s4-lowering-295", "r33-s4-lowering-307", "r33-s4-pattern-match-105", "r33-s4-pattern-match-115", "r33-s4-pattern-match-62", "r33-s4-pattern-match-79", "reduce-nonseq-int-error", "seq-compatible-collect-nonseq-error", "seq-compatible-drop-nonseq-error", "seq-compatible-each-nonseq-error", "seq-compatible-filter-nonseq-error", "seq-compatible-map-nonseq-error", "seq-compatible-run-nonseq-error", "seq-compatible-scan-nonseq-error", "seq-compatible-take-nonseq-error", "tail-stage-deep-loop", "tail-stage-innermost-wins", "tail-stage-last-of-two", "tail-stage-named-function", "tail-stage-plain-tail-call"],
-      "removal_condition": "Remove when genia-cpp declares diagnostic_locations supported (C5) and the host parity gate reports the capability as PARITY_OK."
+      "removal_condition": "Remove when genia-cpp declares diagnostic_locations supported (C5) and the host parity gate reports the capability as PARITY_OK.",
+      "host_milestone": "C5"
     }
   ]
 }
