@@ -328,7 +328,8 @@
     "cli/r14-repeated-record-lifecycle-proving-case.yaml#r14-repeated-record-lifecycle-proving-case",
     "cli/r14-youversion-bible-proxy-proving-case.yaml#r14-youversion-bible-proxy-proving-case"
    ],
-   "count": 2
+   "count": 2,
+   "note": "The historical two-case family stays frozen. Only the repeated-record case is a C2 lifecycle acceptance case. The YouVersion case exercises configuration and protected display; it is supplemental configuration evidence (C1), not a C2 requirement. See host-parity-inventory.md, R32 lifecycle reconciliation."
   },
   "native_test|Later": {
    "cases": [
