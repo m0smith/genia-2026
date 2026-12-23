@@ -90,7 +90,8 @@ cannot construct, catch or inspect one (§11).
 - **No host repr in new text (R11).** Text this contract constructs contains no host exception
   type and no host repr: codes, param names, kind names, and the new and
   rewritten parse messages. Text a diagnostic carries over from elsewhere is passed through as it
-  is today: unclassified messages (§4.7), argument renderings in `arguments`, `stage_text`, and an
+  is today: unclassified messages (§4.7), argument renderings in `arguments`, `stage_text`, `help`
+  lines, which carry today's guidance text (R5), and an
   inner message embedded in a classified message, such as a format error inside a pipeline
   message. Fixing that inherited text, such as Python function reprs with memory addresses, is
   #1443.
@@ -160,7 +161,8 @@ The message is unchanged: `Undefined name: <name>`. Span: the name reference.
 
 **`genia.match.no_case`** is a pattern miss: clauses exist for that number of arguments, but none
 matched. For an anonymous function it is any miss, the wrong number of arguments included (R12):
-today's message, e.g. `No matching case for arguments [[1, 2], 9]`, does not tell the two apart.
+a pattern lambda's message, e.g. `No matching case for arguments [[1, 2], 9]`, does not tell the
+two apart.
 A plain lambda (no pattern) called with the wrong number of arguments reports
 `lambda expected 1 args, got 2`, or `lambda expected at least 1 args, got 0` with a rest
 parameter. These are `no_case` too, with `expected_arity` and `at_least`, and without `arguments`,
@@ -603,7 +605,8 @@ unchanged. In JSON the code is `genia.eval.unclassified`, with the span of `1 / 
   - a pipe-mode failure in the user's text, in the wrapper, one wrong-shaped `-p` text, and one
     with `help`;
   - a pattern-lambda arity miss under `genia.match.no_case` (R12), both plain lambda arity
-    messages (R14), and an `Explicit bridge` stage failure;
+    messages (R14; the fixed-arity one is already pinned by `spec/error/r30-map2-arity.yaml`), and
+    an `Explicit bridge` stage failure;
   - the R9 newline bytes, and the R8 option cases;
   - zero-width spans at end of input;
   - a span left out when none is known;
