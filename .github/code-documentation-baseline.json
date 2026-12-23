@@ -1047,7 +1047,6 @@
     "src/genia/evaluator.py::binding::Evaluator._reject_route_metadata_replacement": "b1ab7c274fe5659249167aa8d2fc5b893adb5cde206346ce2d63b335fd0ec4e9",
     "src/genia/evaluator.py::binding::Evaluator._reject_server_metadata_replacement": "d252283b6b31b7058920a2656d8c72e9124ba1afb87f075db95e560ac61c0f7d",
     "src/genia/evaluator.py::binding::Evaluator._shell_stage_input_to_bytes": "e74aff326eed7068eefcba671ca50a86eeade1c47d4cbcb9d035984f01efd75f",
-    "src/genia/evaluator.py::binding::Evaluator._wrap_pipeline_stage_error": "f2218e0954a304dd2020bdf647e75c940be6324206ce89fef8d557359c4dee5b",
     "src/genia/evaluator.py::binding::Evaluator.apply_matcher_assert": "b18e98021bf5c50e690bd1e466305c70728e650fca4abdbd544974a7de23dd1e",
     "src/genia/evaluator.py::binding::Evaluator.apply_matcher_check": "4bd6c96c879b61c9775d74d697c57cddf057560a6e9c64c3e84fd36748d17c38",
     "src/genia/evaluator.py::binding::Evaluator.call_matcher": "56c5552283dbcb1782edb41500f942387c6e4dab514d310d5185010d53415faf",
