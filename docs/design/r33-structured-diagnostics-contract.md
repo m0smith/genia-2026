@@ -1,6 +1,6 @@
 # R33 structured diagnostics: contract (Phase 1)
 
-**Status:** DRAFT. It needs maintainer approval before any Phase 2 design work.
+**Status:** ACCEPTED 2026-12-23 by the maintainer, including approval points P1–P8 (§12). Phase 2 design (#1277) may start.
 **Issue:** #1276 (Phase 1), epic #1274. Pre-flight: #1275 (decisions D1–D5, 2026-12-23).
 **Maturity:** Experimental, Python reference host. C++ follows in host milestone C5 (#1280).
 **Baseline:** `main` a42a6cf9.
@@ -291,7 +291,7 @@ Error: <message>
 
 The pre-flight settled the decisions above. These points are new in this contract:
 
-| # | Point | Proposed |
+| # | Point | Decision (approved 2026-12-23) |
 |---|---|---|
 | P1 | Pipeline message keeps its `[<file>:<line>]` text | Keep in R33 (D3 first line byte-identical); revisit after R33 |
 | P2 | `expected` is a list, not a single string | List, so "expected one of" needs no new field |
