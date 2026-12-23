@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import sys
 import threading
 from contextlib import contextmanager
@@ -105,6 +106,60 @@ class _LibraryLoads:
 
 
 _LIBRARY_LOADS = _LibraryLoads()
+
+
+class _LoadSnapshot:
+    """What a library load may change in the root, kept so a failed load can be undone (#1415).
+
+    A file defines its names one by one, so a failure part way through would
+    otherwise leave the names, clauses, metadata and contributions defined so far.
+    Taken and restored inside the loading turn, while readers wait on the epoch,
+    so another thread never sees what the failed load had defined. Tables are
+    restored in place because other code may hold them. Groups that existed
+    before the load get back their own clauses and metadata.
+    """
+
+    _TABLES = (
+        "values", "host_binding_visibility", "host_internal_visibility", "host_autoload_visibility",
+        "internal_values", "binding_metadata", "assignable", "autoloads", "trusted_autoloads",
+        "loaded_files", "loaded_modules", "loading_modules", "open_contributions", "ordinary_contributions",
+    )
+
+    def __init__(self, root: "Env") -> None:
+        """Copy the root's tables and the state of every ordinary function group in it."""
+        from .callable import GeniaClosedFunction
+
+        GeniaFunctionGroup = _interpreter_runtime().GeniaFunctionGroup
+        with _BINDING_LOCK:
+            self.root = root
+            self.tables = {name: copy.copy(getattr(root, name)) for name in self._TABLES}
+            self.immutable = root._immutable
+            self.slots = None if root._provisional_slots is None else dict(root._provisional_slots)
+            self.groups = [
+                (group, dict(group.functions), list(group.records), group.docstring, group.metadata, group._complex)
+                for group in root.values.values()
+                if isinstance(group, GeniaFunctionGroup) and not isinstance(group, GeniaClosedFunction)
+            ]
+
+    def restore(self) -> None:
+        """Put the root back as it was when the snapshot was taken."""
+        root = self.root
+        with _BINDING_LOCK:
+            for name, saved in self.tables.items():
+                table = getattr(root, name)
+                table.clear()
+                table.update(saved)
+            root._immutable = self.immutable
+            if self.slots is None:
+                root._provisional_slots = None
+            else:
+                root._provisional_slots.clear()
+                root._provisional_slots.update(self.slots)
+            for group, functions, records, docstring, metadata, complex_ in self.groups:
+                group.functions.clear()
+                group.functions.update(functions)
+                group.records[:] = records
+                group.docstring, group.metadata, group._complex = docstring, metadata, complex_
 
 
 # Identity-hashed descriptors; membership is an optimization, never authority.
@@ -1025,7 +1080,9 @@ class Env:
 
         A thread that needs a file another thread is loading waits for it, then
         uses the result. Raises RuntimeError when a file needs itself while it is
-        loading, and the file's own error when it fails; a later call tries again.
+        loading, and the file's own error when it fails. A failed load is undone
+        before other threads can look, so a later call tries again from the
+        state before it (#1415).
         """
         runtime = _interpreter_runtime()
 
@@ -1058,6 +1115,7 @@ class Env:
             if key in root.loading_files:
                 raise _note_load(RuntimeError(f"Autoload cycle detected while loading {key}"))
 
+            snapshot = _LoadSnapshot(root)
             try:
                 root.loading_files.add(key)
                 runtime.run_source(
@@ -1070,6 +1128,9 @@ class Env:
                 )
                 root.loaded_files.add(key)
                 return True
+            except BaseException:
+                snapshot.restore()
+                raise
             finally:
                 root.loading_files.discard(key)
 
