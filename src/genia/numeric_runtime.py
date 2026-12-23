@@ -80,6 +80,20 @@ def _numeric_resource_limit_test_seam(max_bits: int):
         _max_magnitude_bits = previous
 
 
+def format_integer(value: int) -> str:
+    """Render an Integer as decimal text, or raise NumericResourceLimitError (#1418).
+
+    Integer arithmetic does not apply the bit bound above, so an Integer can
+    grow past the host's own int-to-text limit (4,300 digits on CPython). Its
+    ValueError names host functions, so it is replaced by the Genia
+    numeric-resource-limit failure.
+    """
+    try:
+        return str(value)
+    except ValueError:
+        raise NumericResourceLimitError("numeric-resource-limit") from None
+
+
 def _check_resource_limit(*magnitudes: int) -> None:
     """Raise NumericResourceLimitError when any integer magnitude exceeds the private bit bound.
 

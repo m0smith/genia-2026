@@ -3395,8 +3395,8 @@ LANGUAGE CONTRACT:
 - **Misuse and limits.** Every numeric misuse family (zero division, invalid `rational`/`float64`/`exact` arguments, mixed-domain
   arithmetic, illegal NaN key) fails with deterministic, host-independent diagnostics and no raw host exception text. A
   Decimal coefficient/exponent or Rational numerator/denominator beyond a private bound (default 14,000 bits) raises the
-  deterministic `numeric-resource-limit` error before any expensive work; the bound does not apply to plain Integer arithmetic,
-  which stays unbounded, and its value is a host/test detail, not Genia semantics.
+  deterministic `numeric-resource-limit` error before expensive work; plain Integer arithmetic stays unbounded, but rendering
+  beyond the host's text limit raises it too (#1418); the bound's value is a host/test detail.
 - **Cross-surface recognition.** Quoting/quasiquoting preserves numeric kinds; `self_evaluating?`/metacircular `eval` treats
   Decimal/Rational as self-evaluating. Sheets CSV, numeric format specs, shell-stage stdin, JSON Schema `"number"` matching
   and R12 finite-score validation recognize them.

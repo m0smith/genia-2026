@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from genia.numeric_runtime import GeniaDecimal, GeniaRational, decimal_as_fraction
+from genia.numeric_runtime import GeniaDecimal, GeniaRational, decimal_as_fraction, format_integer
 from genia.utf8 import format_debug, format_display
 from genia.values import GeniaMap
 
@@ -295,8 +295,8 @@ def _round_ratio_half_up_text(numerator: int, denominator: int, n: int) -> str:
     if remainder * 2 >= denominator:
         quotient += 1
     if n == 0:
-        return sign + str(quotient)
-    digits = str(quotient).zfill(n + 1)
+        return sign + format_integer(quotient)
+    digits = format_integer(quotient).zfill(n + 1)
     return f"{sign}{digits[:-n]}.{digits[-n:]}"
 
 

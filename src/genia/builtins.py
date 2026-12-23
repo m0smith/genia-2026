@@ -136,7 +136,9 @@ if __package__ in (None, ""):
     from genia.numeric_runtime import (
         GeniaDecimal,
         GeniaRational,
+        NumericResourceLimitError,
         exact as _numeric_exact,
+        format_integer,
         float64_finite_canonical_text,
         rational_from_integers,
         rational_terminating_decimal,
@@ -272,7 +274,9 @@ else:
     from .numeric_runtime import (
         GeniaDecimal,
         GeniaRational,
+        NumericResourceLimitError,
         exact as _numeric_exact,
+        format_integer,
         float64_finite_canonical_text,
         rational_from_integers,
         rational_terminating_decimal,
@@ -1957,6 +1961,9 @@ def make_global_env(
         decimal_sentinels[sentinel] = canonical_text
         return sentinel
 
+    # Below this many bits an Integer is always within the host's int-to-text limit.
+    _HOST_INT_TEXT_SAFE_BITS = 14_000
+
     def _json_from_runtime(
         value: Any, decimal_sentinels: dict[str, str] | None = None
     ) -> Any:
@@ -1979,6 +1986,8 @@ def make_global_env(
         if value is None or isinstance(value, bool):
             return value
         if isinstance(value, int):
+            if value.bit_length() > _HOST_INT_TEXT_SAFE_BITS:
+                format_integer(value)  # raises the Genia limit before json.dumps can (#1418)
             return value
         if isinstance(value, GeniaDecimal):
             return _json_number_sentinel(repr(value), decimal_sentinels)
@@ -5276,6 +5285,12 @@ def make_global_env(
             return GeniaOptionErr(symbol("invalid_jsonl_record"), context)
 
     def json_stringify_fn(value: Any) -> Any:
+        """Render a value as pretty compatibility JSON text, or none on failure.
+
+        Return none("protected-value", {operation}) before any rendering when the
+        value holds a protected leaf. Unsupported values and nesting too deep to
+        render return none("json-stringify-error", context); they never raise.
+        """
         try:
             # R26-2 E26-0 defect repair: `contains_protected` recurses per
             # container level with no depth limit of its own, exactly
@@ -5297,6 +5312,14 @@ def make_global_env(
             for sentinel, canonical_text in decimal_sentinels.items():
                 text = text.replace(f'"{sentinel}"', canonical_text)
             return text
+        except NumericResourceLimitError:
+            context = (
+                GeniaMap()
+                .put("source", "json_stringify")
+                .put("message", "numeric-resource-limit")
+                .put("received", _runtime_type_name(value))
+            )
+            return make_none("json-stringify-error", context)
         except (TypeError, ValueError) as exc:
             context = (
                 GeniaMap()

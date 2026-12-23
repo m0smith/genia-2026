@@ -659,7 +659,9 @@ parameter list or any R20 tuple pattern with an optional `? guard`.
   exception text. A private, non-public `numeric-resource-limit` bound
   guards `GeniaDecimal`/`GeniaRational` construction only; it is a host/
   test implementation detail that shared conformance never depends on, and
-  it never applies to R17 plain Integer arithmetic.
+  it never applies to R17 plain Integer arithmetic. Rendering an Integer
+  past the host's own int-to-text limit raises the same error, never host
+  text (#1418).
 - Quoted/quasiquoted/metacircular-eval'd numeric literals preserve the
   same Decimal/Rational kind and value ordinary evaluation produces;
   literal-pattern matching uses the same mathematical equality relation as
