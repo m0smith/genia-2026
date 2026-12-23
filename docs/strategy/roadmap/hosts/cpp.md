@@ -40,7 +40,7 @@ inventory's baseline and need refreshing when a milestone starts.
 | **C2** | Lifecycle, including child and repeated scopes, recorded failures and `lifecycle_require`; correct cells and processes (genia-cpp #82 to #86) | R32 | In progress (genia-cpp #79, #81). `lifecycle_require` follows its Python version (#1411) |
 | **C3** | Configuration snapshots, `resource_io`, `read_file` and `write_file` | R32 | Snapshots were implemented in E32-CP (genia-cpp #71), but not yet declared; their gap entries remain. The rest is not started |
 | **C4** | Templates and validation (199 cases), the `json_strict` partial, `flow_ext` (10), the `keep_some` raise on `err` (3 cases, genia-cpp #88; R32 D3) | R32 | Not started |
-| **C5** | Core library and patterns (137), including the prelude files they need; standalone `map2` (14); format strings (73); `doc_help`; file-mode arguments; `debugger_stdio` | R33 | Not started |
+| **C5** | Core library and patterns (137), including the prelude files they need; standalone `map2` (14); format strings (73); `doc_help`; file-mode arguments; `debugger_stdio`; C++ structured-diagnostic parity ([#1280](https://github.com/m0smith/genia-2026/issues/1280)) | R33 | Not started |
 | **C6** | Immutable bindings, default-open and closed functions | R43 | Not started |
 | **C7** | Multi-file programs, the rest of prelude autoload, remaining open functions | R44 | Not started |
 | **C8** | Data store (`datastore_core`, `datastore_tabular`) | R32 | Not started; needs C1, C2 and the `keep_some` raise from C4 (genia-cpp #88) |
@@ -68,11 +68,19 @@ Permanent exceptions, such as `json_compat`, stay in the inventory's exception r
 
 ## Follow-up
 
-Not done yet; each is its own change:
+Done on 2026-12-23 (R33 kickoff; the maintainer asked that R33 stay Python-focused):
 
-- `spec/known_host_gaps.json` entries name a C-milestone instead of an R-release.
-- `host-parity-cotagged-cases.json` does the same.
-- R32, R33, R43 and R44 planning text stops listing C++ rows. R43 and R44 are mostly C++
-  work, so the maintainer then decides whether they close.
-- `AGENTS.md`, `docs/ai/LLM_CONTRACT.md` and `docs/process/08-roadmap-ticketing.md` ask for
-  a target milestone for each host instead of a target release.
+- `spec/known_host_gaps.json` entries carry a `host_milestone` (a C-milestone, `Later`, or
+  `Exception` for `json_compat`).
+- `host-parity-cotagged-cases.json` targets and `host-parity-ungated-cases.json` family keys
+  name C-milestones instead of R-releases.
+- R32 and R33 planning text no longer lists C++ rows; R33 says its C++ work is C5.
+- `AGENTS.md`, `docs/ai/LLM_CONTRACT.md`, `docs/process/08-roadmap-ticketing.md` and the
+  pre-flight template ask for each host's target milestone instead of a target release.
+
+Still open:
+
+- R43 and R44 are mostly C++ work (C6, C7). The maintainer decides whether they close or
+  keep only their Python and contract work.
+- The accepted R32 contract still mentions the inventory's old `lifecycle|R32` family key
+  (now `lifecycle|C2`). It is a historical reference; contract edits need approval.

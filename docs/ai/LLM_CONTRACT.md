@@ -259,7 +259,7 @@ The completed R7 boundary excludes:
 
 ## Supported-host parity (#1341)
 
-Plan every portable roadmap feature for every supported host; treat host capability differences as scheduled temporary gaps (owner, issue, target release, evidence, removal condition) unless an explicit maintainer-authorized exception exists. Do not label new work Python-only by default. See `docs/strategy/roadmap/multi-host-conformance-policy.md` and `docs/strategy/roadmap/host-parity-inventory.md`.
+Plan every portable roadmap feature for every supported host; language releases ship on the Python reference host and C++ delivers in its own milestones (`docs/strategy/roadmap/hosts/cpp.md`); treat host capability differences as scheduled temporary gaps (owner, issue, target host milestone or "Later" entry, evidence, removal condition) unless an explicit maintainer-authorized exception exists. Do not label new work Python-only by default. See `docs/strategy/roadmap/multi-host-conformance-policy.md` and `docs/strategy/roadmap/host-parity-inventory.md`.
 
 ## Genia MCP server (R28)
 
