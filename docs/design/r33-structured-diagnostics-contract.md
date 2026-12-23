@@ -1,7 +1,8 @@
 # R33 structured diagnostics: contract (Phase 1)
 
 **Status:** ACCEPTED 2026-12-23 by the maintainer. That covers approval points P1–P7, amendments
-A1–A6, the first-round corrections, and decisions R1–R10 from the second review round (§12). All
+A1–A6, the first-round corrections, decisions R1–R10 from the second review round and R11–R13 from
+the third (§12). All
 are recorded on #1276. P8 was withdrawn by A1. Phase 2 design (#1277) may start.
 **Issue:** #1276 (Phase 1), epic #1274. Pre-flight: #1275 (decisions D1–D5, 2026-12-23).
 **Maturity:** Experimental, Python reference host. C++ follows in host milestone C5 (#1280).
@@ -86,15 +87,20 @@ cannot construct, catch or inspect one (§11).
 - **No numeric aliases, and no catalog loaded at runtime** (R19 §5.6).
 - **Adding a code** needs an amendment to this contract. This is this contract's own rule. R19 §5.6
   permits centralised templates but does not require amendments.
-- **No host repr in new text.** Codes, params, `help`, and every message this contract defines or
-  changes contain no host exception type and no host repr. Unclassified messages (§4.7) keep
-  today's text, including any host repr already in it, and they migrate only by amendment.
+- **No host repr in new text (R11).** Text this contract constructs contains no host exception
+  type and no host repr: codes, param names, kind names, `help` lines it adds, and the new and
+  rewritten parse messages. Text a diagnostic carries over from elsewhere is passed through as it
+  is today: unclassified messages (§4.7), argument renderings in `arguments`, `stage_text`, and an
+  inner message embedded in a classified message, such as a format error inside a pipeline
+  message. Fixing that inherited text, such as Python function reprs with memory addresses, is
+  #1443.
 
 ### 4.2 `genia.parse.syntax`: parse and lex errors
 
 One code covers every syntax error: every rejection of the source's form, wherever the host
 detects it. That includes the lexer, the parser, lowering, pattern compilation, numeric literals,
-and `$(…)` outside a pipeline (#1276, R7).
+and `$(…)` outside a pipeline (#1276, R7). One exception: `-p` text that parses but has the wrong
+shape for pipe mode is `genia.parse.unclassified` (§4.7, R5).
 
 | Param | Type | Presence | Meaning |
 |---|---|---|---|
@@ -134,7 +140,10 @@ about a token, Phase 2 defines the span of each message.
 
 Phase 2 lists all 91 syntax-error sites (62 parser, 16 lexer, 4 lowering, 7 pattern compilation,
 1 numeric literal, 1 evaluator). For each it gives the new text, says whether it has a `found`
-token or is an open construct, and defines its span. Phase 3 fixes them as RED cases.
+token or is an open construct, and defines its span. It also marks the sites no Genia program can
+reach, such as defensive checks behind the lexer. Phase 3 fixes every reachable site as a RED
+shared case. An unreachable site gets a host unit test of its message, or Phase 2 records why it
+is unreachable.
 
 **`incomplete` and the REPL.** The REPL still decides whether to keep reading with its existing
 bracket count (`is_complete`). `incomplete` is information only in R33.
@@ -150,17 +159,19 @@ The message is unchanged: `Undefined name: <name>`. Span: the name reference.
 ### 4.4 `genia.match.no_case` and `genia.match.no_function` (R4)
 
 **`genia.match.no_case`** is a pattern miss: clauses exist for that number of arguments, but none
-matched.
+matched. For an anonymous function it is any miss, the wrong number of arguments included (R12):
+today's message, e.g. `No matching case for arguments [[1, 2], 9]`, does not tell the two apart.
 
 | Param | Type | Presence | Meaning |
 |---|---|---|---|
 | `function` | string | only for a named function | The function's name. It is left out for an anonymous function |
 | `arity` | integer | always | The number of arguments in the call |
-| `arguments` | string | always | The arguments as the message shows them today. Protected values are rendered as they are today |
+| `arguments` | string | always | The arguments as the message shows them today, inherited text under R11. Protected values are rendered as they are today |
 
 The message is unchanged, e.g. `No matching case for function f/1 with arguments [2]`.
 
-**`genia.match.no_function`** is an arity miss: no clause takes that many arguments.
+**`genia.match.no_function`** is an arity miss on a named function: no clause takes that many
+arguments. Splitting lambda arity misses out of `no_case` later needs an amendment.
 
 | Param | Type | Meaning |
 |---|---|---|
@@ -201,10 +212,11 @@ Every other error gets the catch-all code for the phase in which it happened:
 |---|---|
 | `genia.eval.unclassified` | Evaluating the program, including library code and host functions it calls |
 | `genia.load.unclassified` | Reading source: the program file, an imported module or a library file. Examples: not found, an import cycle, an autoload cycle |
-| `genia.parse.unclassified` | Parsing, when the failure is not a syntax error, e.g. nesting too deep |
+| `genia.parse.unclassified` | Parsing, when the failure is not a syntax error, e.g. nesting too deep. Also `-p` text that parses but has the wrong shape: several statements, or the user writing `stdin` or `run` (R5) |
 
 - No params. The message is today's full message, unchanged.
-- **Span (A1):** the span known under §5.1, the innermost user-source node. When there is none,
+- **Span (A1):** the span known under §5.1, the innermost user-source node. For wrong-shaped `-p`
+  text it is the offending part where known, such as the `stdin` reference. When there is none,
   the field is left out.
 - **Phase:** a library file whose code was running when the error was raised is `eval`; one that
   could not be found or read is `load`. Phase 2 maps every failure site to its phase.
@@ -269,7 +281,8 @@ The general rule covers future loaders, such as remote or package loading:
 - A zero-width span has its start equal to its end.
 - **Pipe mode (P6, R5):** offsets and positions index the `-p` argument text the user typed, not
   the wrapper the CLI builds around it. A failure in the wrapper itself, such as reading stdin or
-  the implicit `run`, has no span.
+  the implicit `run`, has no span, keeps today's message, and gets the code it would get anywhere
+  else (R5).
 
 The parser's internal spans have an inclusive end, and some tokens, such as a shell stage, store
 less text than they cover. Converting them to the true source extent is the host's job and is
@@ -277,9 +290,12 @@ not visible here.
 
 ### 5.1 Which span an error gets (R6)
 
-Wherever this contract says a host attaches the span it knows, the span is the innermost node in
-**user source**: the entry program or a user module, never a `<genia>/` library file. Library code
-may be native on another host, so its positions are not portable.
+For every code, a reported span points into **user source**: the entry program or a user module,
+never a `<genia>/` library file (R6, R13). Library code may be native on another host, so its
+positions are not portable. Each code's own span rule (§4) applies within user source; when the
+error arises inside library code, the span is the user-source node that led there, as below.
+Wherever this contract says a host attaches the span it knows, the span is the innermost such
+node.
 
 | Situation | Span |
 |---|---|
@@ -289,6 +305,9 @@ may be native on another host, so its positions are not portable.
 | `import` fails (not found, cycle) | The `import` statement |
 | A library file fails while loading | The user-source reference that triggered the load |
 | The program file itself cannot be read | No span |
+
+So R2's `<genia>/` `file` row is never emitted in R33. It stays defined for a later `related`
+relation that would carry library positions, which needs an amendment (§8).
 
 **Sources.** D2 follows established formats. These are cited here rather than summarised from
 memory:
@@ -379,7 +398,7 @@ Error: <message>
   - `relation`: the kind of link;
   - `of`: the record this entry relates to. `0` is the top diagnostic and `k` is the k-th entry of
     `related`, counting from 1. `of` always points backward: it is smaller than the entry's own
-    position (R10);
+    position (decision R10);
   - `code`, `message` and `params`, plus `span` when known, with the §3 meanings.
 
   Entries never nest. `of` lets the flat list describe a tree.
@@ -400,7 +419,7 @@ Error: <message>
   pipeline stages are nested, the innermost stage's error is already the one reported, so an R33
   chain has at most one link. A wrapped failure that is not one of the §4 specific codes gets its
   phase's unclassified code (§4.7).
-- **Order (R10).** Entries are listed walking from the top record outward: each record's related
+- **Order (decision R10).** Entries are listed walking from the top record outward: each record's related
   failures come before their own related failures.
 - **Limit.** By default at most 16 entries are listed. `--diagnostic-related-limit=N` changes the
   limit, for any integer N from 0 to 256 (P3). With 0, no entries are listed, and in R33 that is
@@ -438,8 +457,8 @@ Error: <message>
    `collect_validated`), the MCP envelope and lifecycle results are unchanged.
 8. Default human output changes only as §6 describes.
 9. R10 protection holds (§9).
-10. No code, param, `help` line or message this contract defines contains a host exception type
-   or a host repr (§4.1). Unclassified messages keep today's text.
+10. Text this contract constructs contains no host exception type or host repr. Inherited text is
+   passed through as it is today (§4.1, R11).
 
 ## 11. Non-goals
 
@@ -457,8 +476,8 @@ Error: <message>
 
 ## 12. Decisions made in this contract
 
-All are maintainer decisions of 2026-12-23, recorded on #1276. R1–R10 are the second review
-round's decision numbers. They are not release names: "R10 protection" and "R19" elsewhere in
+All are maintainer decisions of 2026-12-23, recorded on #1276. R1–R13 are the review
+rounds' decision numbers. They are not release names: "R10 protection" and "R19" elsewhere in
 this document mean releases.
 
 | # | Decision |
@@ -483,11 +502,14 @@ this document mean releases.
 | R3 | Constructs left open at end of input (§4.2) |
 | R4 | Two no-match codes: `genia.match.no_case` and `genia.match.no_function` (§4.4) |
 | R5 | Pipe-mode spans and the `help` field (§3, §5, §6) |
-| R6 | The innermost user-source span rule (§5.1) |
+| R6 | The innermost user-source span rule (§5.1), extended to every code by R13 |
 | R7 | Kind names in `expected`; syntax errors are `genia.parse.syntax` wherever detected (§4.2) |
 | R8 | CLI option edge cases (§7.1) |
 | R9 | Which writes the newline rule considers (§7.2) |
 | R10 | `of` counts from 1 and points backward (§8) |
+| R11 | Inherited host text is passed through for now; #1443 fixes it (§4.1) |
+| R12 | Every miss on an anonymous function is `genia.match.no_case` (§4.4) |
+| R13 | The user-source span rule applies to every code (§5.1) |
 
 ## 13. Examples
 
@@ -544,7 +566,9 @@ unchanged. In JSON the code is `genia.eval.unclassified`, with the span of `1 / 
 - **Changed exact-stderr cases.** About **86** cases gain the `-->` line and
   `requires: [diagnostic_locations]`: 14 undefined name, 28 no-match, 42 pipeline stage and 2
   parse. Each case keeps its existing `requires` tags. The 8 usage cases have no span, so they are
-  unchanged. The 2 parse cases also change their first line. In pipeline cases with guidance, the
+  unchanged. The parse cases also change their first line under §4.2; since R7 that is at least 6,
+  including the bad rest pattern, invalid assignment target, malformed glob and open header
+  capture cases. In pipeline cases with guidance, the
   `-->` line goes before the guidance lines (R5). Phase 3 confirms the exact list.
 - **Parse cases (A6):**
   - the `spec/parse` cases that assert `type: SyntaxError` (32 files at 1ee25aff; A6 said about
@@ -561,11 +585,15 @@ unchanged. In JSON the code is `genia.eval.unclassified`, with the span of `1 / 
 - **New shared cases** cover:
   - one case per produced code, including each unclassified phase. `genia.argument.invalid` has no
     producer in R33 (§4.8), so it has none;
-  - one case per §5.1 row and per §5 `file` row;
+  - one case per §5.1 row, and one per §5 `file` row that R33 can emit. The `<genia>/` row is
+    never emitted (§5.1); its case instead checks that a library failure reports the user-source
+    reference;
   - spans over non-ASCII text, tabs, and a real file saved with `\r\n` line ends (not only `-c`
     text), and a shell stage with padding inside `$( … )`;
   - each R3 open construct, and a kind name in `expected`;
-  - a pipe-mode failure in the user's text, in the wrapper, and one with `help`;
+  - a pipe-mode failure in the user's text, in the wrapper, one wrong-shaped `-p` text, and one
+    with `help`;
+  - a lambda arity miss under `genia.match.no_case` (R12), and an `Explicit bridge` stage failure;
   - the R9 newline bytes, and the R8 option cases;
   - zero-width spans at end of input;
   - a span left out when none is known;
