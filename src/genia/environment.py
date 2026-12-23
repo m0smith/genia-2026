@@ -104,45 +104,104 @@ class _LibraryLoads:
         """Whether no other thread's load began since `settled` returned `epoch`."""
         return self.epoch == epoch
 
+    def loading_elsewhere(self) -> bool:
+        """Whether another thread is loading a library file now."""
+        return bool(self.epoch & 1) and self._owner != threading.get_ident()
+
+    def note_group(self, group: Any) -> None:
+        """Before this thread's load changes a function group, let every open snapshot save it."""
+        if self.epoch & 1 and self._owner == threading.get_ident():
+            for snapshot in self.snapshots:
+                snapshot.save_group(group)
+
 
 _LIBRARY_LOADS = _LibraryLoads()
+# Snapshots of the loads open on the loading thread, outermost first (#1415).
+_LIBRARY_LOADS.snapshots = []
+
+
+@contextmanager
+def _binding_write(env: "Env", writes_root: Any = None) -> Iterator[None]:
+    """Hold `_BINDING_LOCK` for a write to `env`'s tables.
+
+    A write to a root waits until no other thread is loading a library file, so
+    a failed load's restore can only ever undo that load's own writes (#1415).
+    The check is made under the lock and a snapshot is taken under it too, so a
+    write either precedes the snapshot or waits for the whole load.
+    `writes_root`, called under the lock, decides for writers whose target is
+    found by a lookup.
+    """
+    while True:
+        with _BINDING_LOCK:
+            if not _LIBRARY_LOADS.loading_elsewhere() or not (
+                writes_root() if writes_root is not None else env.parent is None
+            ):
+                yield
+                return
+        _LIBRARY_LOADS.settled()
+
+
+def _settled_root_value(root: "Env", name: str) -> Any:
+    """Read `name` from the root once no other thread's load is in progress."""
+    while True:
+        epoch = _LIBRARY_LOADS.settled()
+        if name not in root.values:
+            raise NameError(f"Undefined name: {name}")
+        value = root.values[name]
+        if _LIBRARY_LOADS.unchanged(epoch):
+            return value
+
+
+def _group_state(group: Any) -> tuple:
+    """The mutable state of an ordinary function group."""
+    return (dict(group.functions), list(group.records), group.docstring, group.metadata, group._complex)
+
+
+def _set_group_state(group: Any, state: tuple) -> None:
+    """Put a function group back to a state from `_group_state`, in place."""
+    functions, records, docstring, metadata, complex_ = state
+    group.functions.clear()
+    group.functions.update(functions)
+    group.records[:] = records
+    group.docstring, group.metadata, group._complex = docstring, metadata, complex_
 
 
 class _LoadSnapshot:
-    """What a library load may change in the root, kept so a failed load can be undone (#1415).
+    """What a library load may change, kept so a failed load can be undone (#1415).
 
     A file defines its names one by one, so a failure part way through would
     otherwise leave the names, clauses, metadata and contributions defined so far.
-    Taken and restored inside the loading turn, while readers wait on the epoch,
-    so another thread never sees what the failed load had defined. Tables are
-    restored in place because other code may hold them. Groups that existed
-    before the load get back their own clauses and metadata.
+    Taken and restored inside the loading turn: readers wait on the epoch and
+    root writers wait in `_binding_write`, so no other thread sees, or writes
+    into, a load that fails. Root tables are copied when the load starts and
+    restored in place. A function group anywhere, including a module export, is
+    saved the first time the load changes it (`_LibraryLoads.note_group`).
+    The module cache is left alone: a module that finished importing is complete
+    on its own, whichever thread imported it.
     """
 
     _TABLES = (
         "values", "host_binding_visibility", "host_internal_visibility", "host_autoload_visibility",
         "internal_values", "binding_metadata", "assignable", "autoloads", "trusted_autoloads",
-        "loaded_files", "loaded_modules", "loading_modules", "open_contributions", "ordinary_contributions",
+        "loaded_files", "open_contributions", "ordinary_contributions",
     )
 
     def __init__(self, root: "Env") -> None:
-        """Copy the root's tables and the state of every ordinary function group in it."""
-        from .callable import GeniaClosedFunction
-
-        GeniaFunctionGroup = _interpreter_runtime().GeniaFunctionGroup
+        """Copy the root's tables; groups are saved later, when first changed."""
         with _BINDING_LOCK:
             self.root = root
             self.tables = {name: copy.copy(getattr(root, name)) for name in self._TABLES}
             self.immutable = root._immutable
             self.slots = None if root._provisional_slots is None else dict(root._provisional_slots)
-            self.groups = [
-                (group, dict(group.functions), list(group.records), group.docstring, group.metadata, group._complex)
-                for group in root.values.values()
-                if isinstance(group, GeniaFunctionGroup) and not isinstance(group, GeniaClosedFunction)
-            ]
+            self.groups: dict[int, tuple[Any, tuple]] = {}
+
+    def save_group(self, group: Any) -> None:
+        """Save `group`'s state unless this snapshot already holds an earlier one."""
+        if id(group) not in self.groups:
+            self.groups[id(group)] = (group, _group_state(group))
 
     def restore(self) -> None:
-        """Put the root back as it was when the snapshot was taken."""
+        """Put the root and every saved group back as they were when the load started."""
         root = self.root
         with _BINDING_LOCK:
             for name, saved in self.tables.items():
@@ -152,14 +211,38 @@ class _LoadSnapshot:
             root._immutable = self.immutable
             if self.slots is None:
                 root._provisional_slots = None
+            elif root._provisional_slots is None:
+                root._provisional_slots = dict(self.slots)
             else:
                 root._provisional_slots.clear()
                 root._provisional_slots.update(self.slots)
-            for group, functions, records, docstring, metadata, complex_ in self.groups:
-                group.functions.clear()
-                group.functions.update(functions)
-                group.records[:] = records
-                group.docstring, group.metadata, group._complex = docstring, metadata, complex_
+            for group, state in self.groups.values():
+                _set_group_state(group, state)
+
+    def keep(self, inner: "_LoadSnapshot", touched_before: set[int]) -> None:
+        """Make this snapshot keep what a load inside it, `inner`, did and finished.
+
+        Without this, a failure of this load would undo the inner file too, and
+        its top-level code would run again on the next use. When the inner load
+        changed a group this load had already changed (`touched_before`), the
+        two cannot be separated, so the inner load is undone as well.
+        """
+        if touched_before & inner.groups.keys():
+            return
+        with _BINDING_LOCK:
+            for name, before in inner.tables.items():
+                now, saved = getattr(self.root, name), self.tables[name]
+                if isinstance(now, dict):
+                    for key in before.keys() | now.keys():
+                        if key not in now:
+                            saved.pop(key, None)
+                        elif before.get(key, _FALLTHROUGH) is not now[key]:
+                            saved[key] = now[key]
+                else:
+                    saved -= before - now
+                    saved |= now - before
+            for key in inner.groups:
+                self.groups.pop(key, None)
 
 
 # Identity-hashed descriptors; membership is an optimization, never authority.
@@ -708,7 +791,7 @@ class Env:
         if ticket.env is not self or ticket.committed:
             raise ValueError("declaration ticket does not belong to this scope or was already committed")
         name = ticket.name
-        with _BINDING_LOCK:
+        with _binding_write(self):
             self._check_declaration(name)
             self.values[name] = value
             if metadata is not None:
@@ -748,7 +831,7 @@ class Env:
             if self.internal_access and name in root.internal_values:
                 return root.internal_values[name]
             if root.try_autoload(name, 0) and name in root.values:
-                return root.values[name]
+                return _settled_root_value(root, name)
         raise _undefined_name(name)
 
     def get(self, name: str) -> Any:
@@ -774,7 +857,7 @@ class Env:
         if self.internal_access and name in root.internal_values:
             return root.internal_values[name]
         if root.try_autoload(name, 0) and name in root.values:
-            return root.values[name]
+            return _settled_root_value(root, name)
         raise _undefined_name(name)
 
     def set(
@@ -798,7 +881,7 @@ class Env:
                      preserve_metadata=preserve_metadata)
             self._record_entry_declaration(name)
             return
-        with _BINDING_LOCK:
+        with _binding_write(self):
             self._write_binding(name, value, assignable, metadata, preserve_metadata)
 
     def add_ordinary_contribution(self, target: Any, interface_key: tuple[str, str], clauses: Any) -> Any:
@@ -812,7 +895,7 @@ class Env:
         from .callable import GeniaOpenContributionUnit
 
         module_id = self.module_identity()
-        with _BINDING_LOCK:
+        with _binding_write(self):
             previous = self.ordinary_contributions.get(id(target))
             records = [*previous.clauses, *clauses] if previous is not None else list(clauses)
             unit = GeniaOpenContributionUnit(interface_key, module_id, records, target=target)
@@ -831,7 +914,7 @@ class Env:
             home.publish_view(name, view)
             self._record_entry_declaration(name)
             return
-        with _BINDING_LOCK:
+        with _binding_write(self):
             self._write_binding(name, view, True, None, False)
 
     def _write_binding(
@@ -922,7 +1005,7 @@ class Env:
             home.assign(name, value, metadata=metadata)
             self._record_entry_declaration(name)
             return
-        with _BINDING_LOCK:
+        with _binding_write(self, lambda: (self.find_assign_target(name) or self).parent is None):
             target_env = self.find_assign_target(name)
             if target_env is None:
                 self._write_binding(name, value, True, metadata, metadata is None)
@@ -973,7 +1056,7 @@ class Env:
             home.define_function(fn, metadata=metadata)
             self._record_entry_declaration(fn.name)
             return
-        with _BINDING_LOCK:
+        with _binding_write(self):
             # Owner check, group lookup and group publication or mutation are one
             # critical section, so an immutable commit cannot interleave (review M1).
             self._reject_immutable_write(fn.name, "rebind")
@@ -1004,6 +1087,7 @@ class Env:
                     fn.name, _callable._record_shape(fn), owner[0], owner[1],
                     foreign=owner[0] != self.module_identity(),
                 )
+            _LIBRARY_LOADS.note_group(existing)
             if metadata is not None:
                 existing.merge_metadata(metadata)
                 self.binding_metadata[fn.name] = existing.metadata
@@ -1043,7 +1127,7 @@ class Env:
 
         GeniaFunctionGroup = _interpreter_runtime().GeniaFunctionGroup
 
-        with _BINDING_LOCK:
+        with _binding_write(self.root()):
             # Owner lookup, authority check and metadata publication are one
             # critical section with immutable commit (review M2).
             env: Env = self
@@ -1060,6 +1144,7 @@ class Env:
                     env.binding_metadata[name] = merged
                     value = env.values[name]
                     if isinstance(value, GeniaFunctionGroup) and not isinstance(value, GeniaClosedFunction):
+                        _LIBRARY_LOADS.note_group(value)
                         value.metadata = merged
                     return
                 if env.parent is None:
@@ -1105,7 +1190,10 @@ class Env:
             _note_load(exc)
             raise
 
-        if key in root.loaded_files:
+        # Checked on a settled epoch: an unfinished load may have marked a file
+        # it pulled in as loaded, and that load can still fail and be undone.
+        epoch = _LIBRARY_LOADS.settled()
+        if key in root.loaded_files and _LIBRARY_LOADS.unchanged(epoch):
             return True
 
         with _LIBRARY_LOADS.turn():
@@ -1115,7 +1203,11 @@ class Env:
             if key in root.loading_files:
                 raise _note_load(RuntimeError(f"Autoload cycle detected while loading {key}"))
 
+            snapshots = _LIBRARY_LOADS.snapshots
+            outer = snapshots[-1] if snapshots else None
+            touched_before = set(outer.groups) if outer is not None else set()
             snapshot = _LoadSnapshot(root)
+            snapshots.append(snapshot)
             try:
                 root.loading_files.add(key)
                 runtime.run_source(
@@ -1127,12 +1219,15 @@ class Env:
                     internal_access=autoload_key in root.trusted_autoloads,
                 )
                 root.loaded_files.add(key)
-                return True
             except BaseException:
                 snapshot.restore()
                 raise
             finally:
+                snapshots.pop()
                 root.loading_files.discard(key)
+            if outer is not None:
+                outer.keep(snapshot, touched_before)
+            return True
 
     def resolve_module_source(self, module_name: str, requester_filename: str | None = None) -> tuple[str, str, bool]:
         """Find and read `module_name`, returning its text to lex, load key and trust.
