@@ -1108,12 +1108,21 @@ class Evaluator:
         return f"{span.filename}:{span.line}"
 
     def _wrap_pipeline_stage_error(self, exc: Exception, stage_index: int, node: IrNode, stage_input: Any) -> Exception:
-        if getattr(exc, "_genia_preserve_pipeline_error", False):
-            return exc
+        """Keep preserved diagnostics; otherwise add stage text and rebuild the error.
+
+        An unreadable preservation marker is treated as absent. Inspect the
+        actual exception type without invoking its attribute hooks.
+        """
+        try:
+            if getattr(exc, "_genia_preserve_pipeline_error", False):
+                return exc
+        except Exception:  # noqa: BLE001 - host exception attributes may be unreadable
+            pass
+        exc_type = type(exc)
         message = str(exc)
         if message.startswith("pipeline stage ") and " failed in " in message:
             return exc
-        if isinstance(exc, ValueError) and message.startswith("python.json/loads invalid JSON:"):
+        if issubclass(exc_type, ValueError) and message.startswith("python.json/loads invalid JSON:"):
             return exc
         stage_text = self._render_pipeline_stage(node)
         mode_text = self._pipeline_stage_mode(node, stage_input)
@@ -1130,7 +1139,6 @@ class Evaluator:
             rendered += f": stage received {input_type}"
         if message:
             rendered += f"; {message}"
-        exc_type = exc.__class__
         try:
             return exc_type(rendered)
         except Exception:  # pragma: no cover - defensive fallback
@@ -1167,7 +1175,7 @@ class Evaluator:
 
     def _deferred_stage_error(self, index: int, stage: IrNode, stage_input: Any, exc: Exception) -> Exception:
         """Return `exc` with this stage's text, or `exc` itself when it must stay as it is."""
-        if isinstance(exc, GeniaQuietBrokenPipe):
+        if issubclass(type(exc), GeniaQuietBrokenPipe):
             return exc
         return self._wrap_pipeline_stage_error(exc, index, stage, stage_input)
 

@@ -75,3 +75,7 @@ warehouse with two assignments produces two report rows for one order. A
 strict descending comparison by line total keeps both the assignment order
 and the input order of tied orders. Run the tested workflow with
 `genia examples/r31_relational_validated_report.genia`. [R31 release evidence](../releases/R31.md)
+
+## Python-host callback failures
+
+PYTHON REFERENCE HOST: when a host callback raises an exception whose attributes cannot be read, a pipeline still adds its stage diagnostic and keeps the exception's own message and original cause (#1414). A readable truthy preservation marker still keeps the original exception unchanged. This does not establish C++ host parity.
