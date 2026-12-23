@@ -248,9 +248,21 @@ NamedPatternResolver = Callable[[str, Any], Any]
 
 
 class PatternOutcomeError(Exception):
+    """A named pattern returned `err(...)`; carries that Outcome to the caller."""
+
     def __init__(self, outcome: GeniaOptionErr):
-        super().__init__(repr(outcome))
+        """Keep the Outcome; its text is rendered only if the error is shown (#1418)."""
+        super().__init__()
         self.outcome = outcome
+
+    def __str__(self) -> str:
+        """Render the Outcome, or the Genia limit when it cannot be rendered."""
+        from .numeric_runtime import NumericResourceLimitError
+
+        try:
+            return repr(self.outcome)
+        except NumericResourceLimitError as error:
+            return str(error)
 
 
 def _merge_bindings(target: dict[str, Any], source: dict[str, Any]) -> bool:

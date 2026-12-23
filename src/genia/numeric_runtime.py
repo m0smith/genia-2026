@@ -28,6 +28,7 @@ no dedicated helper here -- Python's own `str(int)` already matches it.
 from __future__ import annotations
 
 import contextlib
+import sys
 import decimal as _decimal_module
 import math
 from dataclasses import dataclass
@@ -78,6 +79,32 @@ def _numeric_resource_limit_test_seam(max_bits: int):
         yield
     finally:
         _max_magnitude_bits = previous
+
+
+def format_integer(value: int) -> str:
+    """Render an Integer as decimal text, or raise NumericResourceLimitError (#1418).
+
+    Integer arithmetic does not apply the bit bound above, so an Integer can
+    grow past the host's own int-to-text limit (4,300 digits on CPython). Its
+    ValueError names host functions, so it is replaced by the Genia
+    numeric-resource-limit failure.
+    """
+    try:
+        # int.__repr__ ignores a host subclass's own __str__/__repr__.
+        return int.__repr__(value)
+    except ValueError:
+        raise NumericResourceLimitError("numeric-resource-limit") from None
+
+
+def check_integer_text(value: int) -> None:
+    """Raise NumericResourceLimitError when the host could not render `value` as text.
+
+    Cheap for ordinary Integers: below 3 bits per allowed digit the host's
+    current int-to-text limit cannot be reached, so no conversion is done.
+    """
+    limit = sys.get_int_max_str_digits()
+    if limit and value.bit_length() > limit * 3:
+        format_integer(value)
 
 
 def _check_resource_limit(*magnitudes: int) -> None:

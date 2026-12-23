@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterator
 
-from genia.numeric_runtime import format_float64
+from genia.numeric_runtime import format_float64, format_integer
 
 
 _GENIA_IDENT_RE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$?!.-]*\Z")
@@ -111,6 +111,8 @@ def format_display(value: Any) -> str:
         # R23 contract section 2.4: canonical Float64 atom, never Python's
         # own float repr/str.
         return format_float64(value)
+    if isinstance(value, int):
+        return format_integer(value)
     return str(value)
 
 
@@ -195,6 +197,8 @@ def format_debug(value: Any) -> str:
         # R23 contract section 2.4: canonical Float64 atom (display == debug),
         # never Python's own float repr/str.
         return format_float64(value)
+    if isinstance(value, int):
+        return format_integer(value)
     return repr(value)
 
 

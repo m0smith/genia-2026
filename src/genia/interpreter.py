@@ -392,9 +392,14 @@ def repl() -> None:
             env.get("help")()
             continue
         if not buf and line.strip() == ":env":
-            inspection = env.inspection_globals_scope().inspection_bindings()
-            for k in sorted(inspection):
-                env.get("_writeln")(env.get("stdout"), f"{k} = {format_debug(inspection[k])}")
+            try:
+                inspection = env.inspection_globals_scope().inspection_bindings()
+                for k in sorted(inspection):
+                    env.get("_writeln")(env.get("stdout"), f"{k} = {format_debug(inspection[k])}")
+            except GeniaQuietBrokenPipe:
+                return
+            except Exception as e:  # noqa: BLE001 - a failed :env must not end the session (#1418)
+                _emit_error(env, f"Error: {e}")
             continue
         buf += line + "\n"
         if not is_complete(buf):

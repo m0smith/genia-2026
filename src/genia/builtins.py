@@ -136,7 +136,10 @@ if __package__ in (None, ""):
     from genia.numeric_runtime import (
         GeniaDecimal,
         GeniaRational,
+        NumericResourceLimitError,
         exact as _numeric_exact,
+        check_integer_text,
+        format_integer,
         float64_finite_canonical_text,
         rational_from_integers,
         rational_terminating_decimal,
@@ -272,7 +275,10 @@ else:
     from .numeric_runtime import (
         GeniaDecimal,
         GeniaRational,
+        NumericResourceLimitError,
         exact as _numeric_exact,
+        check_integer_text,
+        format_integer,
         float64_finite_canonical_text,
         rational_from_integers,
         rational_terminating_decimal,
@@ -499,10 +505,11 @@ def make_global_env(
         return None
 
     def move_cursor_fn(x_value: Any, y_value: Any) -> None:
+        """Move the terminal cursor to 1-based column `x` and row `y`; both must be positive Integers."""
         x = _ensure_positive_int(x_value, "move_cursor")
         y = _ensure_positive_int(y_value, "move_cursor")
         _enable_virtual_terminal_processing_if_needed(stdout_sink)
-        stdout_sink.write_text(f"\x1b[{y};{x}H")
+        stdout_sink.write_text(f"\x1b[{format_integer(y)};{format_integer(x)}H")
         return None
 
     def render_grid_fn(grid_value: Any) -> Any:
@@ -1979,6 +1986,7 @@ def make_global_env(
         if value is None or isinstance(value, bool):
             return value
         if isinstance(value, int):
+            check_integer_text(value)  # raise the Genia limit before json.dumps can (#1418)
             return value
         if isinstance(value, GeniaDecimal):
             return _json_number_sentinel(repr(value), decimal_sentinels)
@@ -5276,6 +5284,12 @@ def make_global_env(
             return GeniaOptionErr(symbol("invalid_jsonl_record"), context)
 
     def json_stringify_fn(value: Any) -> Any:
+        """Render a value as pretty compatibility JSON text, or none on failure.
+
+        Return none("protected-value", {operation}) before any rendering when the
+        value holds a protected leaf. Unsupported values and nesting too deep to
+        render return none("json-stringify-error", context); they never raise.
+        """
         try:
             # R26-2 E26-0 defect repair: `contains_protected` recurses per
             # container level with no depth limit of its own, exactly
@@ -5297,6 +5311,14 @@ def make_global_env(
             for sentinel, canonical_text in decimal_sentinels.items():
                 text = text.replace(f'"{sentinel}"', canonical_text)
             return text
+        except NumericResourceLimitError:
+            context = (
+                GeniaMap()
+                .put("source", "json_stringify")
+                .put("message", "numeric-resource-limit")
+                .put("received", _runtime_type_name(value))
+            )
+            return make_none("json-stringify-error", context)
         except (TypeError, ValueError) as exc:
             context = (
                 GeniaMap()
