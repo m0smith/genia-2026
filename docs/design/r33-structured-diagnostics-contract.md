@@ -1,8 +1,8 @@
 # R33 structured diagnostics: contract (Phase 1)
 
 **Status:** ACCEPTED 2026-12-23 by the maintainer. That covers approval points P1–P7, amendments
-A1–A6, the first-round corrections, decisions R1–R10 from the second review round and R11–R13 from
-the third (§12). All
+A1–A6, the first-round corrections, decisions R1–R10 from the second review round and R11–R14 from
+the third and fourth (§12). All
 are recorded on #1276. P8 was withdrawn by A1. Phase 2 design (#1277) may start.
 **Issue:** #1276 (Phase 1), epic #1274. Pre-flight: #1275 (decisions D1–D5, 2026-12-23).
 **Maturity:** Experimental, Python reference host. C++ follows in host milestone C5 (#1280).
@@ -88,7 +88,7 @@ cannot construct, catch or inspect one (§11).
 - **Adding a code** needs an amendment to this contract. This is this contract's own rule. R19 §5.6
   permits centralised templates but does not require amendments.
 - **No host repr in new text (R11).** Text this contract constructs contains no host exception
-  type and no host repr: codes, param names, kind names, `help` lines it adds, and the new and
+  type and no host repr: codes, param names, kind names, and the new and
   rewritten parse messages. Text a diagnostic carries over from elsewhere is passed through as it
   is today: unclassified messages (§4.7), argument renderings in `arguments`, `stage_text`, and an
   inner message embedded in a classified message, such as a format error inside a pipeline
@@ -161,12 +161,18 @@ The message is unchanged: `Undefined name: <name>`. Span: the name reference.
 **`genia.match.no_case`** is a pattern miss: clauses exist for that number of arguments, but none
 matched. For an anonymous function it is any miss, the wrong number of arguments included (R12):
 today's message, e.g. `No matching case for arguments [[1, 2], 9]`, does not tell the two apart.
+A plain lambda (no pattern) called with the wrong number of arguments reports
+`lambda expected 1 args, got 2`, or `lambda expected at least 1 args, got 0` with a rest
+parameter. These are `no_case` too, with `expected_arity` and `at_least`, and without `arguments`,
+because the message shows none (R14).
 
 | Param | Type | Presence | Meaning |
 |---|---|---|---|
 | `function` | string | only for a named function | The function's name. It is left out for an anonymous function |
 | `arity` | integer | always | The number of arguments in the call |
-| `arguments` | string | always | The arguments as the message shows them today, inherited text under R11. Protected values are rendered as they are today |
+| `arguments` | string | only when the message shows the arguments | The arguments as the message shows them today, inherited text under R11. Protected values are rendered as they are today |
+| `expected_arity` | integer | only for a plain lambda arity miss | The number of arguments the lambda takes (R14) |
+| `at_least` | boolean | exactly when `expected_arity` is present | `true` for a lambda with a rest parameter, `false` otherwise (R14) |
 
 The message is unchanged, e.g. `No matching case for function f/1 with arguments [2]`.
 
@@ -434,7 +440,9 @@ Error: <message>
 - No protected value, and no secret it guards, appears in any field: `message`, `params`,
   `help`, related entries, or any future source excerpt. A protected value is shown as it is today
   (`<protected>`).
-- `params` values are rendered by named Genia rules (R19 §5.5), never by host `str` or `repr`.
+- `params` values this contract constructs are rendered by named Genia rules (R19 §5.5), never by
+  host `str` or `repr`. Inherited param text (`arguments`, `stage_text`) and `help` lines, which
+  carry today's guidance text (R5), are passed through as §4.1 says (R11, #1443).
 - **What does not change:** messages and params can still contain unprotected argument values,
   source text and file paths, as error text can today (failure-diagnostics contract §8). JSON
   makes this easier to store and send onward, so consumers must treat diagnostics as being as
@@ -476,7 +484,7 @@ Error: <message>
 
 ## 12. Decisions made in this contract
 
-All are maintainer decisions of 2026-12-23, recorded on #1276. R1–R13 are the review
+All are maintainer decisions of 2026-12-23, recorded on #1276. R1–R14 are the review
 rounds' decision numbers. They are not release names: "R10 protection" and "R19" elsewhere in
 this document mean releases.
 
@@ -510,6 +518,7 @@ this document mean releases.
 | R11 | Inherited host text is passed through for now; #1443 fixes it (§4.1) |
 | R12 | Every miss on an anonymous function is `genia.match.no_case` (§4.4) |
 | R13 | The user-source span rule applies to every code (§5.1) |
+| R14 | Plain lambda arity misses: `arguments` omitted, `expected_arity` and `at_least` added (§4.4) |
 
 ## 13. Examples
 
@@ -563,9 +572,9 @@ unchanged. In JSON the code is `genia.eval.unclassified`, with the span of `1 / 
 
 ## 14. Evidence and compatibility
 
-- **Changed exact-stderr cases.** About **86** cases gain the `-->` line and
-  `requires: [diagnostic_locations]`: 14 undefined name, 28 no-match, 42 pipeline stage and 2
-  parse. Each case keeps its existing `requires` tags. The 8 usage cases have no span, so they are
+- **Changed exact-stderr cases.** At least **90** cases gain the `-->` line and
+  `requires: [diagnostic_locations]`: 14 undefined name, 28 no-match, 42 pipeline stage and at
+  least 6 parse. Phase 3 settles the parse part of the count. Each case keeps its existing `requires` tags. The 8 usage cases have no span, so they are
   unchanged. The parse cases also change their first line under §4.2; since R7 that is at least 6,
   including the bad rest pattern, invalid assignment target, malformed glob and open header
   capture cases. In pipeline cases with guidance, the
@@ -593,7 +602,8 @@ unchanged. In JSON the code is `genia.eval.unclassified`, with the span of `1 / 
   - each R3 open construct, and a kind name in `expected`;
   - a pipe-mode failure in the user's text, in the wrapper, one wrong-shaped `-p` text, and one
     with `help`;
-  - a lambda arity miss under `genia.match.no_case` (R12), and an `Explicit bridge` stage failure;
+  - a pattern-lambda arity miss under `genia.match.no_case` (R12), both plain lambda arity
+    messages (R14), and an `Explicit bridge` stage failure;
   - the R9 newline bytes, and the R8 option cases;
   - zero-width spans at end of input;
   - a span left out when none is known;
