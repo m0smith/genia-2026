@@ -117,3 +117,83 @@ def test_a_waiting_thread_never_sees_names_from_a_failed_load(tmp_path):
     gate.opened.set()
     assert str(first.result()) == "load failed"
     assert str(second.result()) == "load failed"
+
+
+def test_another_threads_write_during_a_failed_load_survives(tmp_path):
+    """The restore undoes only the failed load's own writes (Codex review of #1440)."""
+    gate = Gate()
+    gate.fail = True
+    env = _env(tmp_path, {"lib": (["lib"], "g = gate()\nlib(x) = x")}, gate=gate)
+    first = Runner(env, "lib(1)")
+    assert gate.entered.wait(WAIT)
+    writer = Runner(env, "independent = 42")
+    writer.join(0.3)
+    gate.opened.set()
+    assert str(first.result()) == "load failed"
+    writer.result()
+    assert run_source("independent", env) == 42
+
+
+def test_a_file_loaded_inside_a_failed_load_runs_its_code_once(tmp_path):
+    """A library that finished loading is kept when the file that pulled it in fails."""
+    switch, ticks = Switch(), []
+    env = _env(tmp_path, {
+        "outer": (["outer"], "seed = inner(1)\nboom = switch()\nouter(x) = x + seed"),
+        "inner": (["inner"], "t = tick()\ninner(x) = x * 100"),
+    }, switch=switch, tick=lambda: ticks.append(1) or 1)
+    assert _error("outer(1)", env) == "load failed"
+    assert run_source("inner(2)", env) == 200
+    assert len(ticks) == 1
+    switch.fail = False
+    assert run_source("outer(1)", env) == 101
+    assert len(ticks) == 1
+
+
+def test_metadata_a_failed_load_adds_to_a_module_export_is_removed(tmp_path):
+    """A function group held outside the root is restored too."""
+    (tmp_path / "base.genia").write_text("f(x) = x", encoding="utf-8")
+    switch = Switch()
+    env = _env(tmp_path, {
+        "lib": (["lib"], '@doc "leaked"\nalias = base.f\nboom = switch()\nlib(x) = x'),
+    }, switch=switch)
+    base = env.root().load_module("base", str(tmp_path / "main.genia"))
+    before = base.get_export("f").metadata
+    run_source("import base", env)
+    assert _error("lib(1)", env) == "load failed"
+    assert base.get_export("f").metadata == before
+
+
+def test_a_reader_never_takes_a_value_from_a_load_still_in_progress(tmp_path, monkeypatch):
+    """A reader that finds a file marked loaded mid-load waits instead of reading (Codex review of #1440)."""
+    import threading
+
+    import genia.interpreter as runtime
+
+    gate = Gate()
+    gate.fail = True
+    env = _env(tmp_path, {
+        "outer": (["outer"], "seed = inner_value(1)\ninner_v = 99\ng = gate()\nouter(x) = x"),
+        "inner": (["inner_value", "inner_v"], "inner_v = 1\ninner_value(x) = x"),
+    }, gate=gate)
+    reader_ready, reader_go = threading.Event(), threading.Event()
+    original = runtime._load_source_from_path
+    armed = [True]
+
+    def held(path):
+        """Hold the first resolution of the inner file (the reader's) until the outer load is paused."""
+        if armed[0] and "inner" in str(path):
+            armed[0] = False
+            reader_ready.set()
+            assert reader_go.wait(WAIT)
+        return original(path)
+
+    monkeypatch.setattr(runtime, "_load_source_from_path", held)
+    reader = Runner(env, "inner_v")
+    assert reader_ready.wait(WAIT)
+    first = Runner(env, "outer(1)")
+    assert gate.entered.wait(WAIT)
+    reader_go.set()
+    reader.join(0.3)
+    gate.opened.set()
+    assert str(first.result()) == "load failed"
+    assert reader.result() == "1"
