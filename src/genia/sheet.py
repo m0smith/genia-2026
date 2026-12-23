@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .numeric_runtime import GeniaDecimal, GeniaRational
+from .numeric_runtime import GeniaDecimal, GeniaRational, format_integer
 from .values import (
     GeniaMap,
     GeniaOptionErr,
@@ -511,7 +511,9 @@ def _csv_scalar_text(value: Any, location: str) -> str:
         return value.name
     if isinstance(value, bool):
         return "true" if value else "false"
-    if isinstance(value, (int, float, GeniaDecimal, GeniaRational)):
+    if isinstance(value, int):
+        return format_integer(value)
+    if isinstance(value, (float, GeniaDecimal, GeniaRational)):
         return str(value)
     raise _sheet_error(
         f"render_csv expected CSV scalar {location}; received {_runtime_type_name(value)}"

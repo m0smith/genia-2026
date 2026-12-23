@@ -660,8 +660,11 @@ parameter list or any R20 tuple pattern with an optional `? guard`.
   guards `GeniaDecimal`/`GeniaRational` construction only; it is a host/
   test implementation detail that shared conformance never depends on, and
   it never applies to R17 plain Integer arithmetic. Rendering an Integer
-  past the host's own int-to-text limit raises the same error, never host
-  text (#1418).
+  past the host's own int-to-text limit fails with the same
+  `numeric-resource-limit` text, never host text: rendering raises it, and
+  `json_stringify` returns its usual `json-stringify-error` none with it as
+  the message (#1418). Host interop such as `python.str` is host-local and
+  keeps the host's own errors.
 - Quoted/quasiquoted/metacircular-eval'd numeric literals preserve the
   same Decimal/Rational kind and value ordinary evaluation produces;
   literal-pattern matching uses the same mathematical equality relation as

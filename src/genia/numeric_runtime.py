@@ -28,6 +28,7 @@ no dedicated helper here -- Python's own `str(int)` already matches it.
 from __future__ import annotations
 
 import contextlib
+import sys
 import decimal as _decimal_module
 import math
 from dataclasses import dataclass
@@ -89,9 +90,21 @@ def format_integer(value: int) -> str:
     numeric-resource-limit failure.
     """
     try:
-        return str(value)
+        # int.__repr__ ignores a host subclass's own __str__/__repr__.
+        return int.__repr__(value)
     except ValueError:
         raise NumericResourceLimitError("numeric-resource-limit") from None
+
+
+def check_integer_text(value: int) -> None:
+    """Raise NumericResourceLimitError when the host could not render `value` as text.
+
+    Cheap for ordinary Integers: below 3 bits per allowed digit the host's
+    current int-to-text limit cannot be reached, so no conversion is done.
+    """
+    limit = sys.get_int_max_str_digits()
+    if limit and value.bit_length() > limit * 3:
+        format_integer(value)
 
 
 def _check_resource_limit(*magnitudes: int) -> None:

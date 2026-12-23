@@ -138,6 +138,7 @@ if __package__ in (None, ""):
         GeniaRational,
         NumericResourceLimitError,
         exact as _numeric_exact,
+        check_integer_text,
         format_integer,
         float64_finite_canonical_text,
         rational_from_integers,
@@ -276,6 +277,7 @@ else:
         GeniaRational,
         NumericResourceLimitError,
         exact as _numeric_exact,
+        check_integer_text,
         format_integer,
         float64_finite_canonical_text,
         rational_from_integers,
@@ -506,7 +508,7 @@ def make_global_env(
         x = _ensure_positive_int(x_value, "move_cursor")
         y = _ensure_positive_int(y_value, "move_cursor")
         _enable_virtual_terminal_processing_if_needed(stdout_sink)
-        stdout_sink.write_text(f"\x1b[{y};{x}H")
+        stdout_sink.write_text(f"\x1b[{format_integer(y)};{format_integer(x)}H")
         return None
 
     def render_grid_fn(grid_value: Any) -> Any:
@@ -1961,9 +1963,6 @@ def make_global_env(
         decimal_sentinels[sentinel] = canonical_text
         return sentinel
 
-    # Below this many bits an Integer is always within the host's int-to-text limit.
-    _HOST_INT_TEXT_SAFE_BITS = 14_000
-
     def _json_from_runtime(
         value: Any, decimal_sentinels: dict[str, str] | None = None
     ) -> Any:
@@ -1986,8 +1985,7 @@ def make_global_env(
         if value is None or isinstance(value, bool):
             return value
         if isinstance(value, int):
-            if value.bit_length() > _HOST_INT_TEXT_SAFE_BITS:
-                format_integer(value)  # raises the Genia limit before json.dumps can (#1418)
+            check_integer_text(value)  # raise the Genia limit before json.dumps can (#1418)
             return value
         if isinstance(value, GeniaDecimal):
             return _json_number_sentinel(repr(value), decimal_sentinels)

@@ -575,7 +575,10 @@ class GeniaRef:
     def __repr__(self) -> str:
         with self._condition:
             if self._is_set:
-                return f"<ref {self._value!r}>"
+                from .utf8 import format_debug
+
+                # Genia debug rendering, so a too-large Integer gives the Genia limit (#1418).
+                return f"<ref {format_debug(self._value)}>"
             return "<ref <unset>>"
 
 
