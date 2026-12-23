@@ -5276,15 +5276,18 @@ def make_global_env(
             return GeniaOptionErr(symbol("invalid_jsonl_record"), context)
 
     def json_stringify_fn(value: Any) -> Any:
+        """Render a value as pretty compatibility JSON text, or none on failure.
+
+        Return none("protected-value", {operation}) before any rendering when the
+        value holds a protected leaf. Unsupported values and nesting too deep to
+        render return none("json-stringify-error", context); they never raise.
+        """
         try:
-            # R26-2 E26-0 defect repair: `contains_protected` recurses per
-            # container level with no depth limit of its own, exactly
-            # like `_json_from_runtime` below -- it previously ran
-            # *before* this try block, so a deeply nested Genia value
-            # raised a raw Python RecursionError before this function
-            # even reached its own recursion handling. Moving it inside
-            # the same try/except closes that gap without changing its
-            # protected-value detection at all.
+            # `contains_protected` no longer recurses (#1419), so it handles
+            # any depth. It stays inside this try block, as the R26-2 E26-0
+            # repair placed it, because `_json_from_runtime` below still
+            # recurses per container level and relies on this block's
+            # RecursionError handling.
             if contains_protected(value):
                 return make_none(
                     "protected-value", GeniaMap().put("operation", "json-stringify")

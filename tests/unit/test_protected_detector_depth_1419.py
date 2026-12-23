@@ -24,10 +24,12 @@ OPERATION = "issue-1419-sink"
 
 
 def _protected():
+    """A protected carrier whose payload is a recognisable sentinel."""
     return GeniaProtected("PAYLOAD_SENTINEL_1419", object(), symbol("issue_1419"))
 
 
 def _nested_lists(leaf):
+    """Wrap `leaf` in DEPTH nested lists."""
     value = leaf
     for _ in range(DEPTH):
         value = [value]
@@ -35,6 +37,7 @@ def _nested_lists(leaf):
 
 
 def _nested_maps(leaf):
+    """Wrap `leaf` in DEPTH nested maps under the key `inner`."""
     value = leaf
     for _ in range(DEPTH):
         value = GeniaMap().put("inner", value)
@@ -42,6 +45,7 @@ def _nested_maps(leaf):
 
 
 def _nested_somes(leaf):
+    """Wrap `leaf` in DEPTH nested `some` values."""
     value = leaf
     for _ in range(DEPTH):
         value = GeniaOptionSome(value)
@@ -49,6 +53,7 @@ def _nested_somes(leaf):
 
 
 def _pair_chain(leaf):
+    """Build a pair chain DEPTH links long that ends with `leaf`."""
     value = GeniaPair(leaf, None)
     for index in range(DEPTH):
         value = GeniaPair(index, value)
