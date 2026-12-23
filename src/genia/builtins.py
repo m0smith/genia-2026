@@ -505,6 +505,7 @@ def make_global_env(
         return None
 
     def move_cursor_fn(x_value: Any, y_value: Any) -> None:
+        """Move the terminal cursor to 1-based column `x` and row `y`; both must be positive Integers."""
         x = _ensure_positive_int(x_value, "move_cursor")
         y = _ensure_positive_int(y_value, "move_cursor")
         _enable_virtual_terminal_processing_if_needed(stdout_sink)

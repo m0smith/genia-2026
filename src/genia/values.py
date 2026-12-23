@@ -542,6 +542,8 @@ def _stage_cell_action(kind: str, first: Any, second: Any) -> bool:
 
 
 class GeniaRef:
+    """A thread-safe mutable cell that may start unset; readers can wait for a value."""
+
     def __init__(self, initial: Any = _UNSET):
         self._condition = threading.Condition()
         self._value = initial
@@ -573,6 +575,7 @@ class GeniaRef:
             return self._value
 
     def __repr__(self) -> str:
+        """Render as `<ref VALUE>` with Genia debug text, or `<ref <unset>>`."""
         with self._condition:
             if self._is_set:
                 from .utf8 import format_debug
