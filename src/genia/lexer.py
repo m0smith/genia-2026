@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # Single source of truth for symbol/operator policy:
 # - These characters are always token delimiters/operators in Genia.
@@ -115,6 +115,14 @@ class Token:
     kind: str
     text: str
     pos: int
+    # R33 (design §3.3): the exclusive end of the token's source extent. It defaults to
+    # pos + len(text); a shell stage, whose text is stripped, records its true end.
+    # Excluded from equality and repr so existing token comparisons are unchanged.
+    end: int = field(default=-1, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.end < 0:
+            self.end = self.pos + len(self.text)
 
 
 @dataclass(frozen=True)
@@ -124,6 +132,10 @@ class SourceSpan:
     column: int
     end_line: int
     end_column: int
+    # R33 (design §3.3): translated code-point positions, end exclusive; -1 when unknown.
+    # Excluded from equality and repr so existing span comparisons are unchanged.
+    start_pos: int = field(default=-1, compare=False, repr=False)
+    end_pos: int = field(default=-1, compare=False, repr=False)
 
 
 def lex(source: str) -> list[Token]:
@@ -223,7 +235,7 @@ def lex(source: str) -> list[Token]:
             command = source[cmd_start:i].strip()
             if not command:
                 raise SyntaxError(f"shell stage: empty command at {pos}")
-            tokens.append(Token("SHELL_STAGE", command, pos))
+            tokens.append(Token("SHELL_STAGE", command, pos, end=i + 1))
             pos = i + 1
             continue
 

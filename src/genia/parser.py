@@ -138,14 +138,20 @@ class Parser:
         end_pos = end_tok.pos + max(len(end_tok.text) - 1, 0)
         line, col = self._line_col(start_tok.pos)
         end_line, end_col = self._line_col(end_pos)
-        return SourceSpan(self.filename, line, col, end_line, end_col)
+        return SourceSpan(
+            self.filename, line, col, end_line, end_col,
+            start_pos=start_tok.pos, end_pos=end_tok.end,
+        )
 
     def merge_spans(self, start: SourceSpan | None, end: SourceSpan | None) -> SourceSpan | None:
         if start is None:
             return end
         if end is None:
             return start
-        return SourceSpan(start.filename, start.line, start.column, end.end_line, end.end_column)
+        return SourceSpan(
+            start.filename, start.line, start.column, end.end_line, end.end_column,
+            start_pos=start.start_pos, end_pos=end.end_pos,
+        )
 
     def peek(self, offset: int = 0) -> Token:
         return self.tokens[self.i + offset]
