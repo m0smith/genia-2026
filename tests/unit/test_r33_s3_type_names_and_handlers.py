@@ -223,3 +223,24 @@ def _handlers() -> Counter:
 def test_type_error_handlers_match_the_audit():
     assert sum(TYPE_ERROR_HANDLERS.values()) == 37
     assert _handlers() == TYPE_ERROR_HANDLERS
+
+
+# --- The S3 retagged cases (tests/r33_s3_locations.py) ---------------------------------------
+
+
+def test_retagged_cases_are_listed_in_the_cpp_gap_and_carry_the_tag():
+    """The fixed exemption list stays inside the gap list, and each case really has the tag."""
+    import json
+
+    from tests.r33_s3_locations import S3_RETAGGED
+    from tools.spec_runner.loader import discover_specs
+
+    gaps = json.loads((REPO_ROOT / "spec" / "known_host_gaps.json").read_text(encoding="utf-8"))
+    listed = {name for gap in gaps["gaps"] if gap["capability"] == "diagnostic_locations"
+              for name in gap["affected_tests"]}
+    assert len(S3_RETAGGED) == 70
+    assert S3_RETAGGED <= listed
+    specs, invalid = discover_specs()
+    assert not invalid
+    tagged = {spec.name for spec in specs if "diagnostic_locations" in spec.requires}
+    assert S3_RETAGGED <= tagged
