@@ -455,9 +455,11 @@ Error: <message>
 ## 10. Invariants
 
 1. Every error the CLI reports in the §7.1 modes produces exactly one diagnostic. None is dropped
-   or merged. If the error's message itself cannot be rendered, the diagnostic keeps the original
-   code, params and span, and its `message` is the rendering failure's own message, for example
-   `numeric-resource-limit` (A7). Linking the two failures with `during` is #1441.
+   or merged. If the error's message itself cannot be rendered, the diagnostic keeps every other
+   field of the original record (code, params, span, and `help` and `related` when present), and
+   its `message` is the rendering failure's own message, for example `numeric-resource-limit`
+   (A7). A param whose presence depends on what the message shows, such as `arguments` (§4.4),
+   follows the substituted message. Linking the two failures with `during` is #1441.
 2. Every diagnostic has a code from §4. An error that is not classified gets its phase's
    unclassified code; it is never left out.
 3. No field of a diagnostic, related entry or span is ever `null`. A field without a value is
@@ -524,7 +526,7 @@ this document mean releases.
 | R12 | Every miss on an anonymous function is `genia.match.no_case` (§4.4) |
 | R13 | The user-source span rule applies to every code (§5.1) |
 | R14 | Plain lambda arity misses: `arguments` omitted, `expected_arity` and `at_least` added (§4.4) |
-| A7 | A message that cannot be rendered: keep the original record, substitute the rendering failure's message (§10, from design finding DF2 on #1277) |
+| A7 | A message that cannot be rendered: keep every other field of the original record, and use the rendering failure's message (§10, from design finding DF2 on #1277) |
 
 ## 13. Examples
 
