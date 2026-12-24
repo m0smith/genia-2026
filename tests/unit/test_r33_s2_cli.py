@@ -334,14 +334,22 @@ def test_lone_surrogate_in_a_usage_message_is_escaped_in_json():
 
 def test_path_repr_is_ascii_in_a_runtime_record(tmp_path: Path):
     # The host's own text quotes the path with repr, so the surrogate arrives as the six
-    # characters `\udcff` (inherited text, R11) and JSON escapes the backslash. No S2 runtime
-    # message carries a raw surrogate (Genia's display escapes one too); the raw case is the
-    # usage-error test above, and S3 adds `span.file` keeping the path as given (C§5).
+    # characters `\udcff` (inherited text, R11) and JSON escapes the backslash. The raw
+    # surrogate case is the next test.
     result = _run([b"\xff.genia", b"--error-format=json"], cwd=tmp_path)
     assert result.returncode == 1
     assert b"'\\\\udcff.genia'" in result.stderr
     record = _only_json_record(result.stderr)
     assert record["message"] == "[Errno 2] No such file or directory: '\\udcff.genia'"
+
+
+def test_lone_surrogate_in_a_runtime_message_is_escaped_in_json(tmp_path: Path):
+    # zip_entries puts the path into its message as raw text, so U+DCFF reaches the record.
+    result = _run([b"-c", b'zip_entries("\xff.genia")', b"--error-format=json"], cwd=tmp_path)
+    assert result.returncode == 1
+    assert b"file: \\udcff.genia" in result.stderr
+    record = _only_json_record(result.stderr)
+    assert record["message"] == "zip_entries could not read zip file: \udcff.genia"
 
 
 def test_json_lines_are_utf8_whatever_the_stderr_encoding(tmp_path: Path):
