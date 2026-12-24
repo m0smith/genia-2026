@@ -29,8 +29,11 @@ human line and the JSON line come from that one record (C§10.6).
 **Nothing else changes shape (V):**
 - Exceptions keep their Python classes (`TypeError`, `NameError`, `RuntimeError`, `SyntaxError`).
   Code that catches them by class keeps working. The one exception is the A7 construction path
-  (§4.2): a no-match whose arguments cannot be rendered now raises the no-match `RuntimeError`,
-  with the `NumericResourceLimitError` as its `__cause__`, where it raised the limit error before.
+  (§4.2): a no-match whose arguments cannot be rendered now raises the no-match error, with the
+  `NumericResourceLimitError` as its `__cause__`, where it raised the limit error before. The
+  no-match error keeps its usual class: `RuntimeError` for an ordinary function, and
+  `OpenFunctionNoMatchingCaseError` (a `TypeError`, V: callable.py about line 887) for an open
+  function, whose constructor renders the arguments and so takes the same `try`. RED pins both.
   Phase 4 lists every `except NumericResourceLimitError` that can surround a call and confirms
   none depends on the old class.
 - Outcome values, validation maps (`diagnostic_error`, `collect_validated`), lifecycle results and
@@ -304,16 +307,18 @@ unchanged.
 - **`mcp_parse_capability.parse_source`** sees only the adapter's dictionary today (V). The adapter
   is split: a new `parse_or_raise(source, filename)` returns the normalised AST or raises, and
   `parse_and_normalize` becomes a wrapper around it whose output is unchanged apart from the
-  optional `diagnostic` key (§8.1). `parse_source` calls `parse_or_raise` and catches the error
-  itself. Its reply is `syntax_error` exactly when today's would be: for `SyntaxError` and
+  optional `diagnostic` key (§8.1). `parse_source` calls `parse_or_raise(source, "<memory>")`, the adapter's default
+  filename, and catches the error itself. Its reply is `syntax_error` exactly when today's would be: for `SyntaxError` and
   `GeniaSyntaxError`, whose adapter `type` is `SyntaxError`. Any other exception still gives
   `internal_error`. No offset passes through the parse protocol, so the `spec/parse` runner sees
   no new key apart from `diagnostic`.
 - **Test seam (V).** `test_any_other_failure_is_internal_error_without_host_text`
   (tests/unit/test_r28_mcp_parse_capability.py) patches `parse_and_normalize` on the capability
   module to force an internal failure. Phase 4 moves that patch to `parse_or_raise`, the name
-  `parse_source` then calls, and keeps both assertions: the reply is `internal_error`, and no host
-  text escapes. This keeps the
+  `parse_source` then calls, with a stub matching its signature, `boom(source, filename)`, that
+  records its call. The test asserts the stub was called once with `("x = 1", "<memory>")`, so an
+  argument-count error cannot pass it, and keeps both assertions: the reply is `internal_error`,
+  and no host text escapes. This keeps the
 MCP envelope unchanged (C§10.7), and the R28 MCP conformance tests keep passing unchanged.
 
 **Seeding.** Its constructor tags the exception `genia.parse.syntax` with the params. A plain
@@ -455,8 +460,11 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   | `GeniaEmbedProvider`, `GeniaIndexProvider`, `GeniaRerankProvider`, `GeniaRetrieveProvider` | `embed-provider`, `index-provider`, `rerank-provider`, `retrieve-provider` |
   | anything else, e.g. a Python `tuple` or `dict` | `value` |
 
-  Callable classes already give `function`. Every other class keeps `_runtime_type_name`'s
-  answer. The unit test enumerates the classes in `genia.values`, `genia.callable`,
+  Every class `_runtime_type_name` already names keeps that name, including the callable
+  `GeniaNamedPattern` (`named-pattern`) and `GeniaStdinSource` (`stdin`), and other callables
+  (`function`). Option values are named recursively, as `_runtime_type_name` does, with this
+  helper used for the inner value: `some(cell(1)) |> nope` keeps `some(GeniaCell)` in its message
+  (V) and gives `received: "some(cell)"`. RED pins that case. The unit test enumerates the classes in `genia.values`, `genia.callable`,
   `genia.retrieval`, `genia.model`, `genia.sheet`, `genia.evaluator`, `genia.lifecycle_runtime`
   and `genia.process_capability`, and fails if one reaches `value`.
 
@@ -548,12 +556,13 @@ deterministic, and the line can then always be encoded.
 **UTF-8 bytes (P).** `json.dumps` returns text, and `sys.stderr` encodes with the locale, which
 may not be UTF-8. Reconfiguring `sys.stderr` would also change how the program's own stderr writes
 behave (V: `write(stderr, "\udcff")` exits 0 today and would raise under `errors="strict"`), and
-C§7.2 keeps exit status the same in both formats. So only diagnostic lines are encoded:
-`diagnostics.write_json_line(stream, line)` flushes the text stream, writes
-`line.encode("utf-8")` (with the R9 framing `\n` before it when needed) to `stream.buffer`, and
+C§7.2 keeps exit status the same in both formats. So only diagnostic lines are encoded, by one
+function that owns both the framing newline and the line: `diagnostics.write_json_line(stream,
+line, *, at_line_start)`. It flushes the text stream, then writes
+`(("" if at_line_start else "\n") + line + "\n").encode("utf-8")` to `stream.buffer`, and
 flushes that. Lone surrogates are already escaped, so the encode cannot fail. A stream without
-`buffer`, as in unit tests, gets the text. The sink path (§5.3) and the usage-error path (§6.2)
-both call it. Program writes, and everything in human mode, are unchanged.
+`buffer`, as in unit tests, gets the same text. The sink path (§5.3) and the usage-error path
+(§6.2, where `at_line_start` is true) both call it. Program writes, and everything in human mode, are unchanged.
 
 ### 5.3 Framing (R9) (P)
 
@@ -564,9 +573,14 @@ nothing.
 **Where it lives.** Only the runtime `stderr` sink is consulted. Other sinks carry the field
 unused, which is cheaper than a subclass. Writes that bypass the sink are not seen (R9).
 
-**Writing a diagnostic.** In JSON mode the reporter writes `"\n"` through the sink when
-`at_line_start` is false, then writes the JSON line. Both go through the same sink, so ordering
-with program output is preserved (V: `_emit_error` already writes through the sink).
+**Writing a diagnostic.** In JSON mode the reporter calls the sink's new
+`write_diagnostic_line(line)`, which passes its stream and `at_line_start` to
+`write_json_line` (§5.2), then sets `at_line_start` to true. The framing newline is never
+written as text, so its bytes are UTF-8 whatever stderr's encoding is. The same stream is used,
+and the text layer is flushed first, so ordering with program output is preserved (V:
+`_emit_error` already writes through the sink). A host unit test pins the bytes after an
+unterminated program write to stderr under `PYTHONIOENCODING=utf-16-le`: the program's own
+bytes, then `0a`, then the UTF-8 JSON line.
 
 ### 5.4 The related limit (C§8) (P)
 
