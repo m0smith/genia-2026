@@ -122,8 +122,12 @@ def test_json_mode_success_writes_nothing_to_stderr():
 
 
 def test_related_limit_zero_is_accepted_in_json_mode():
+    # Truncating a real cause entry is S3's pipeline producer test.
     result = _run(["-c", "1 / 0", "--error-format=json", "--diagnostic-related-limit=0"])
+    assert result.returncode == 1
     record = _only_json_record(result.stderr)
+    assert (record["code"], record["message"]) == (
+        "genia.eval.unclassified", "exact division by zero")
     assert "related" not in record and "related_truncated" not in record
 
 
@@ -328,13 +332,15 @@ def test_lone_surrogate_in_a_usage_message_is_escaped_in_json():
         "got option-like argument '-\udcff'")
 
 
-def test_lone_surrogate_in_a_path_is_escaped_in_a_runtime_record(tmp_path: Path):
+def test_path_repr_is_ascii_in_a_runtime_record(tmp_path: Path):
+    # The host's own text quotes the path with repr, so the surrogate arrives as the six
+    # characters `\udcff` (inherited text, R11) and JSON escapes the backslash. No S2 runtime
+    # message carries a raw surrogate (Genia's display escapes one too); the raw case is the
+    # usage-error test above, and S3 adds `span.file` keeping the path as given (C§5).
     result = _run([b"\xff.genia", b"--error-format=json"], cwd=tmp_path)
     assert result.returncode == 1
-    assert b"\\udcff" in result.stderr
+    assert b"'\\\\udcff.genia'" in result.stderr
     record = _only_json_record(result.stderr)
-    # The host's own text quotes the path with repr, so the surrogate arrives as the six
-    # characters `\udcff` (inherited text, R11); the line must still encode.
     assert record["message"] == "[Errno 2] No such file or directory: '\\udcff.genia'"
 
 

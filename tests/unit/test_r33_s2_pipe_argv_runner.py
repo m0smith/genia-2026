@@ -25,10 +25,10 @@ input:
   file: null
   command: "each((line) -> print(argv()))"
   stdin: "x\\n"
-  argv: ["a", "--error-format=json"]
+  argv: ["a", "b"]
   debug_stdio: false
 expected:
-  stdout: '["a", "--error-format=json"]'
+  stdout: "[a, b]"
   stderr: ""
   exit_code: 0
 """
@@ -48,22 +48,20 @@ def _cli_request(argv: list[str], stdin: str) -> dict:
 
 
 def test_loader_accepts_pipe_mode_argv(tmp_path: Path):
-    assert list(_pipe_spec(tmp_path).argv) == ["a", "--error-format=json"]
+    assert list(_pipe_spec(tmp_path).argv) == ["a", "b"]
 
 
 def test_shared_request_builder_appends_pipe_argv(tmp_path: Path):
     spec = _pipe_spec(tmp_path)
-    assert _cli_argv(spec) == ["-p", spec.command, "a", "--error-format=json"]
-    assert build_host_request(spec)["input"]["argv"] == [
-        "-p", spec.command, "a", "--error-format=json"]
+    assert _cli_argv(spec) == ["-p", spec.command, "a", "b"]
+    assert build_host_request(spec)["input"]["argv"] == ["-p", spec.command, "a", "b"]
 
 
 def test_python_cli_adapter_passes_pipe_argv():
     spec = SimpleNamespace(file=None, command="each((line) -> print(argv()))", test=None,
                            stdin="x\n", debug_stdio=False, argv=["a", "b"], fixtures=())
     result = exec_cli(spec)
-    assert (result["exit_code"], result["stdout"].strip(), result["stderr"]) == (
-        0, '["a", "b"]', "")
+    assert (result["exit_code"], result["stdout"], result["stderr"]) == (0, "[a, b]\n", "")
 
 
 def test_protocol_adapter_keeps_pipe_argv():
@@ -78,11 +76,13 @@ def test_protocol_round_trip_pins_pipe_mode_json():
     assert result["exit_code"] == 1
     record = json.loads(result["stderr"].strip())
     assert (record["schema"], record["severity"]) == ("genia.diagnostic.v1", "error")
+    # The requested stage ran; S3 may move the guidance into `help`, so only the prefix.
+    assert record["message"].startswith("Pipe mode stage must produce a flow; received list.")
 
 
 def test_pipe_mode_without_argv_is_unchanged(tmp_path: Path):
     path = tmp_path / "plain" / "pipe-argv.yaml"
     path.parent.mkdir()
-    path.write_text(PIPE_CASE.replace('["a", "--error-format=json"]', "[]"), encoding="utf-8")
+    path.write_text(PIPE_CASE.replace('["a", "b"]', "[]"), encoding="utf-8")
     spec = load_spec(path)
     assert _cli_argv(spec) == ["-p", spec.command]
