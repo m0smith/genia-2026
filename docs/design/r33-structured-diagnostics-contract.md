@@ -3,7 +3,8 @@
 **Status:** ACCEPTED 2026-12-23 by the maintainer. That covers approval points P1–P7, amendments
 A1–A6, the first-round corrections, decisions R1–R10 from the second review round and R11–R14 from
 the third and fourth (§12). All
-are recorded on #1276. P8 was withdrawn by A1. Phase 2 design (#1277) may start.
+are recorded on #1276. P8 was withdrawn by A1. Amendment A7 (2026-12-23, during Phase 2) is
+recorded on #1276 and #1277. Phase 2 design (#1277) may start.
 **Issue:** #1276 (Phase 1), epic #1274. Pre-flight: #1275 (decisions D1–D5, 2026-12-23).
 **Maturity:** Experimental, Python reference host. C++ follows in host milestone C5 (#1280).
 **Baseline:** `main` a42a6cf9.
@@ -454,7 +455,10 @@ Error: <message>
 ## 10. Invariants
 
 1. Every error the CLI reports in the §7.1 modes produces exactly one diagnostic. None is dropped
-   or merged.
+   or merged. If the error's message itself cannot be rendered, the diagnostic keeps every other
+   field of the original record (code, params, span, and `help` and `related` when present), and
+   its `message` is the rendering failure's own message, for example `numeric-resource-limit`
+   (A7). Linking the two failures with `during` is #1441.
 2. Every diagnostic has a code from §4. An error that is not classified gets its phase's
    unclassified code; it is never left out.
 3. No field of a diagnostic, related entry or span is ever `null`. A field without a value is
@@ -521,6 +525,7 @@ this document mean releases.
 | R12 | Every miss on an anonymous function is `genia.match.no_case` (§4.4) |
 | R13 | The user-source span rule applies to every code (§5.1) |
 | R14 | Plain lambda arity misses: `arguments` omitted, `expected_arity` and `at_least` added (§4.4) |
+| A7 | A message that cannot be rendered: keep every other field of the original record, and use the rendering failure's message (§10, from design finding DF2 on #1277) |
 
 ## 13. Examples
 
