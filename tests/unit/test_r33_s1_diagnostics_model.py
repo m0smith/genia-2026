@@ -64,13 +64,36 @@ def test_registry_lists_exactly_the_c4_codes_with_params_in_contract_order():
         assert [entry[0] for entry in registry[code]] == names, code
 
 
-def test_every_code_has_three_lowercase_segments_starting_with_genia():
-    import re
+VALID_RECORDS = [
+    ("genia.parse.syntax", {"expected": ['")"', "identifier"], "found": '"x"', "incomplete": False},
+     [("expected", ['")"', "identifier"]), ("found", '"x"'), ("incomplete", False)]),
+    ("genia.parse.syntax", {"incomplete": True}, [("incomplete", True)]),
+    ("genia.name.undefined", {"name": "nope"}, [("name", "nope")]),
+    ("genia.match.no_case", {"function": "f", "arity": 1, "arguments": "[2]"},
+     [("function", "f"), ("arity", 1), ("arguments", "[2]")]),
+    ("genia.match.no_case", {"arity": 1, "arguments": "[2]"}, [("arity", 1), ("arguments", "[2]")]),
+    ("genia.match.no_case", {"arity": 0, "expected_arity": 1, "at_least": True},
+     [("arity", 0), ("expected_arity", 1), ("at_least", True)]),
+    ("genia.match.no_function", {"function": "f", "arity": 2, "available": ["f/1", "f/3+"]},
+     [("function", "f"), ("arity", 2), ("available", ["f/1", "f/3+"])]),
+    ("genia.pipeline.stage_failed",
+     {"stage": 3, "mode": "Explicit bridge", "stage_text": "run", "received": "some(cell)"},
+     [("stage", 3), ("mode", "Explicit bridge"), ("stage_text", "run"), ("received", "some(cell)")]),
+    ("genia.cli.usage", {}, []),
+    ("genia.eval.unclassified", {}, []),
+    ("genia.load.unclassified", {}, []),
+    ("genia.parse.unclassified", {}, []),
+    ("genia.argument.invalid", {"function": "abs", "expected": "number", "received": "string"},
+     [("function", "abs"), ("expected", "number"), ("received", "string")]),
+]
 
-    for code in D().REGISTRY:
-        segments = code.split(".")
-        assert len(segments) == 3 and segments[0] == "genia", code
-        assert all(re.fullmatch(r"[a-z][a-z0-9_]*", s) for s in segments), code
+
+@pytest.mark.parametrize(("code", "params", "stored"), VALID_RECORDS)
+def test_make_accepts_a_valid_record_for_every_code(code, params, stored):
+    diag = D().make(code, "the message", params)
+    assert diag.code == code
+    assert [(name, list(value) if isinstance(value, (list, tuple)) else value)
+            for name, value in diag.params] == stored
 
 
 # --- §2.2 validation and §7 fallback ---------------------------------------------------
@@ -104,6 +127,20 @@ def test_make_invalid_falls_back_to_phase_unclassified_with_message_kept(code, p
     assert diag.code == "genia.eval.unclassified"
     assert diag.message == "the message"
     assert diag.params == ()
+
+
+def test_make_leaves_out_a_param_with_no_value():
+    # C§3: a param with no value is left out; C§10.3: never null.
+    diag = D().make("genia.match.no_case", "No matching case for arguments [2]",
+                    {"function": None, "arity": 1, "arguments": "[2]"})
+    assert diag.code == "genia.match.no_case"
+    assert diag.params == (("arity", 1), ("arguments", "[2]"))
+    assert "null" not in D().render_json(diag)
+
+
+def test_make_falls_back_when_an_always_param_has_no_value():
+    diag = D().make("genia.name.undefined", "Undefined name: x", {"name": None})
+    assert (diag.code, diag.params) == ("genia.eval.unclassified", ())
 
 
 @pytest.mark.parametrize("phase", ["parse", "load", "eval"])
@@ -297,9 +334,9 @@ def test_json_member_order_and_help():
 
 
 def test_json_bool_param_is_true_not_one():
-    diag = D().make("genia.match.no_case", "lambda expected 1 args, got 2",
-                    {"arity": 2, "expected_arity": 1, "at_least": True})
-    assert '"params":{"arity":2,"expected_arity":1,"at_least":true}' in D().render_json(diag)
+    diag = D().make("genia.match.no_case", "lambda expected at least 1 args, got 0",
+                    {"arity": 0, "expected_arity": 1, "at_least": True})
+    assert '"params":{"arity":0,"expected_arity":1,"at_least":true}' in D().render_json(diag)
 
 
 def test_json_list_param_keeps_order_and_spelling():
@@ -310,11 +347,10 @@ def test_json_list_param_keeps_order_and_spelling():
 
 def test_json_is_compact_utf8_and_never_null():
     diag = D().make("genia.name.undefined", "Undefined name: café", {"name": "café"})
-    line = D().render_json(diag)
-    assert "café" in line and "\\u00e9" not in line
-    assert ": " not in line and ", " not in line.replace("Undefined name: café", "")
-    assert "null" not in line
-    assert "\n" not in line
+    assert D().render_json(diag) == (
+        '{"schema":"genia.diagnostic.v1","code":"genia.name.undefined","severity":"error",'
+        '"message":"Undefined name: café","params":{"name":"café"}}'
+    )
 
 
 def test_json_escapes_a_lone_surrogate_so_the_line_encodes():
@@ -354,6 +390,12 @@ def test_human_unclassified_never_prints_a_location_line(code):
     span = D().convert(_span("<command>", 0, 4), units)
     diag = D().make(code, "boom", {}, span=span)
     assert D().render_human(diag) == ["Error: boom"]
+    # C§6: the known span still appears in JSON.
+    assert D().render_json(diag) == (
+        '{"schema":"genia.diagnostic.v1","code":"' + code + '","severity":"error",'
+        '"message":"boom","params":{},"span":{"file":"<command>","line":1,"column":1,'
+        '"end_line":1,"end_column":5,"start_offset":0,"end_offset":4}}'
+    )
 
 
 def test_human_without_span_has_no_location_line():

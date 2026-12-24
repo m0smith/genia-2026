@@ -182,6 +182,31 @@ def test_convert_crlf_file_maps_back_to_original_offsets():
             end_line=2, end_column=13, start_offset=15, end_offset=19)
 
 
+def test_convert_span_over_a_collapsed_crlf_covers_both_characters_and_crosses_a_line():
+    # The translated "\n" at position 1 maps back to the original "\r" (bisect_left, §3.3);
+    # bisect_right would give offset 2.
+    units = D().SourceUnits()
+    lexed = units.register_file("/abs/ab.genia", "a\r\nb", display="ab.genia", user=True)
+    assert lexed == "a\nb"
+    _expect(units, "/abs/ab.genia", 1, 2, file="ab.genia", line=1, column=2, end_line=2,
+            end_column=1, start_offset=1, end_offset=3)
+
+
+def test_convert_span_across_lines_in_a_crlf_file():
+    units = D().SourceUnits()
+    lexed = units.register_file("/abs/abcd.genia", "ab\r\ncd", display="abcd.genia", user=True)
+    assert lexed == "ab\ncd"
+    # From "b" (translated 1) to just after "c" (translated 4).
+    _expect(units, "/abs/abcd.genia", 1, 4, file="abcd.genia", line=1, column=2, end_line=2,
+            end_column=2, start_offset=1, end_offset=5)
+
+
+def test_convert_crlf_in_command_text_ends_a_line():
+    # -c text is not translated, but C§5 still counts \r\n as one line end.
+    _expect(_command("x\r\nnope"), "<command>", 3, 7, file="<command>", line=2, column=1,
+            end_line=2, end_column=5, start_offset=3, end_offset=7)
+
+
 def test_convert_lone_cr_in_a_file_does_not_end_a_line():
     units = D().SourceUnits()
     lexed = units.register_file("/abs/cr.genia", "x = 1\rprintln(nope)", display="cr.genia",
@@ -222,6 +247,15 @@ def test_convert_pipe_validation_lex_has_no_shift():
     units.register_text("<pipe>", "collect", display="<pipe>", user=True)
     _expect(units, "<pipe>", 0, 7, file="<pipe>", line=1, column=1, end_line=1, end_column=8,
             start_offset=0, end_offset=7)
+
+
+def test_convert_pipe_zero_width_at_the_end_of_the_user_text_is_user_source():
+    units = D().SourceUnits()
+    units.register_text("<pipe>", "collect", display="<pipe>", user=True,
+                        shift=len(PIPE_PREFIX))
+    end = len(PIPE_PREFIX) + 7
+    _expect(units, "<pipe>", end, end, file="<pipe>", line=1, column=8, end_line=1,
+            end_column=8, start_offset=7, end_offset=7)
 
 
 @pytest.mark.parametrize(("start", "end"), [(9, 14), (16, 20), (25, 28)])
