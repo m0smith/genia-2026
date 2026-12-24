@@ -236,23 +236,21 @@ def _user_positions(span: SourceSpan, units: SourceUnits) -> Optional[tuple[Sour
 
 
 def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
-    if span is None:
-        return False
-    unit = units.get(span.filename)
-    if unit is None or not unit.user:
-        return False
-    if span.start_pos < 0 or span.end_pos < 0:
-        # Positions unknown: user source unless the unit is a shifted wrapper, where only
-        # positions inside the user's text count.
-        return unit.shift == 0
-    return _user_positions(span, units) is not None
+    # Recording and conversion share one rule. A span without known positions is not a
+    # usable location (C§10.5), so it never blocks a later known span.
+    return span is not None and _user_positions(span, units) is not None
 
 
 def _line_column(original: str, line_ends: list[int], offset: int) -> tuple[int, int]:
     # C§5: `\n` ends a line (a `\r\n` ends at its `\n`); a lone `\r` does not.
     index = bisect_right(line_ends, offset - 1)
     line_start = line_ends[index - 1] + 1 if index else 0
-    return index + 1, offset - line_start + 1
+    column = offset - line_start + 1
+    # The `\r` of a `\r\n` counts toward offsets but is not a column, so a position on
+    # the `\n` has the same column as the `\r`.
+    if offset > line_start and original[offset - 1:offset + 1] == "\r\n":
+        column -= 1
+    return index + 1, column
 
 
 def convert(span: Optional[SourceSpan], units: SourceUnits) -> Optional[DiagnosticSpan]:
@@ -320,7 +318,7 @@ def _valid_value(value: Any, kind: Any) -> bool:
     if kind is str:
         return isinstance(value, str)
     if kind == _LIST_OF_STR:
-        return isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value)
+        return isinstance(value, list) and all(isinstance(item, str) for item in value)
     return False
 
 
