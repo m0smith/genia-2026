@@ -11,5 +11,7 @@ input:
   debug_stdio: false
 expected:
   stdout: ""
-  stderr: "Error: Undefined name: missing_name"
+  stderr: "Error: Undefined name: missing_name\n  --> <command>:1:1"
   exit_code: 1
+requires:
+  - diagnostic_locations

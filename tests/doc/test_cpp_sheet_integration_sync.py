@@ -78,7 +78,8 @@ def test_original_sheet_cases_keep_their_capability_gate():
         if "sheet_values" in spec.requires and "sheet_relational" not in spec.requires
     ]
     assert len(original) == 46
-    assert {spec.requires for spec in original} == {
+    # R33 S3 (#1279) adds `diagnostic_locations` to cases whose stderr gains a location line.
+    assert {tuple(n for n in spec.requires if n != "diagnostic_locations") for spec in original} == {
         ("sheet_values",),
         ("flow_phase_1", "sheet_values"),
     }

@@ -373,11 +373,18 @@ def test_loader_has_no_invalid_specs_and_exact_case_id_equality() -> None:
         assert spec.path.stem == spec.name
 
 
+# R33 S3 (#1279) tags the cases whose stderr gains the location line with
+# `diagnostic_locations`; this inventory predates that tag and checks the rest.
+def _without_s3_tag(requires):
+    """`requires` without R33 S3's `diagnostic_locations` tag."""
+    return tuple(name for name in requires if name != "diagnostic_locations")
+
+
 def test_exact_requires_per_case() -> None:
     mismatches = {
         name: (tuple(_SLICE_C[name].requires), expected)
         for name, expected in SLICE_C_REQUIRES.items()
-        if tuple(_SLICE_C[name].requires) != tuple(expected)
+        if _without_s3_tag(_SLICE_C[name].requires) != tuple(expected)
     }
     assert not mismatches, mismatches
 

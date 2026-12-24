@@ -5,7 +5,8 @@
   "requires": [
     "multi_file_eval",
     "open_functions",
-    "default_open_functions"
+    "default_open_functions",
+    "diagnostic_locations"
   ],
   "input": {
     "modules": {
@@ -28,7 +29,7 @@
   },
   "expected": {
     "stdout": "",
-    "stderr": "Error: No matching case for function f/1 with arguments [none(\"absent\")]\n",
+    "stderr": "Error: No matching case for function f/1 with arguments [none(\"absent\")]\n  --> main.genia:4:1\n",
     "exit_code": 1
   },
   "notes": "Proposed D2b behavior, not implemented at baseline c377b971. Accepted D2 design \u00a79.2; host gaps #1269/#1018. RED before production."

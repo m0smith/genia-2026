@@ -5,5 +5,7 @@ input:
     true |> collect
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at collect [<command>:1]: stage received bool; collect expected a Seq-compatible value (list or Flow); received bool.\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at collect [<command>:1]: stage received bool; collect expected a Seq-compatible value (list or Flow); received bool.\n  --> <command>:1:9\n"
   exit_code: 1
+requires:
+  - diagnostic_locations

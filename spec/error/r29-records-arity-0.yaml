@@ -1,11 +1,11 @@
 name: r29-records-arity-0
 category: error
-requires: [sheet_values]
+requires: [sheet_values, diagnostic_locations]
 description: R29 T1 approved Sheet record boundary and existing-composition evidence.
 input:
   source: |
     sheet_records()
 expected:
   stdout: ""
-  stderr: "Error: No matching function: sheet_records/0. Available: sheet_records/1\n"
+  stderr: "Error: No matching function: sheet_records/0. Available: sheet_records/1\n  --> <command>:1:1\n"
   exit_code: 1

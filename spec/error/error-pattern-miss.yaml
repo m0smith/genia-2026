@@ -9,8 +9,10 @@ input:
     f(99)
 expected:
   stdout: ""
-  stderr: "Error: No matching case for function f/1 with arguments [99]\n"
+  stderr: "Error: No matching case for function f/1 with arguments [99]\n  --> <command>:4:1\n"
   exit_code: 1
 notes: |
   error_phase: eval
   error_category: PatternMatchError
+requires:
+  - diagnostic_locations

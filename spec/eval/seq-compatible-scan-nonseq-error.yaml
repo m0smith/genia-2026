@@ -5,5 +5,7 @@ input:
     42 |> scan((s, x) -> [s + x, s + x], 0)
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at scan((s, x) -> ..., 0) [<command>:1]: stage received int; scan expected a Seq-compatible value (list or Flow); received int.\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at scan((s, x) -> ..., 0) [<command>:1]: stage received int; scan expected a Seq-compatible value (list or Flow); received int.\n  --> <command>:1:7\n"
   exit_code: 1
+requires:
+  - diagnostic_locations

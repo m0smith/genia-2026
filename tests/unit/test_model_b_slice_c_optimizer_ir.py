@@ -79,7 +79,14 @@ def test_source_case_selection_is_non_vacuous():
 @pytest.mark.parametrize("name", SOURCE_CASES)
 def test_source_and_direct_ir_twins_agree_with_each_other_and_the_oracle(name):
     spec = _SPECS[name]
-    expected = (spec.expected_stdout, spec.expected_stderr, spec.expected_exit_code)
+    # R33 S3 (#1279): the `-->` location line is added by the CLI reporter, which these
+    # in-process twins do not run, so the oracle is compared without it.
+    stderr = spec.expected_stderr
+    if stderr is not None and "diagnostic_locations" in spec.requires:
+        lines = stderr.split("\n")
+        assert lines[1].startswith("  --> "), name
+        stderr = "\n".join([lines[0], *lines[2:]])
+    expected = (spec.expected_stdout, stderr, spec.expected_exit_code)
     twin = _run_ir(spec.source, optimize=False)
     optimized_twin = _run_ir(spec.source, optimize=True)
     via_source = _run_source(spec.source)

@@ -1,11 +1,11 @@
 name: error-pipeline-map-literal-stage
 category: error
-requires: [flow_phase_1]
+requires: [flow_phase_1, diagnostic_locations]
 description: A map literal in a failing stage does not mask its diagnostic.
 input:
   source: |
     lines(["a"]) |> keep_some({a: some(1)}) |> collect
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Flow mode at keep_some({a: some(1)}) [<command>:1]: stage received flow; keep_some expected a function, received map\n"
+  stderr: "Error: pipeline stage 1 failed in Flow mode at keep_some({a: some(1)}) [<command>:1]: stage received flow; keep_some expected a function, received map\n  --> <command>:1:17\n"
   exit_code: 1

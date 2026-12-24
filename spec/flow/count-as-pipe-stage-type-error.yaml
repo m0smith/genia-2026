@@ -1,7 +1,7 @@
 name: count-as-pipe-stage-type-error
 category: flow
 description: count on flow now works; collect after count fails because count returns int
-requires: [flow_phase_1]
+requires: [flow_phase_1, diagnostic_locations]
 input:
   source: |
     stdin |> lines |> count |> collect
@@ -11,7 +11,7 @@ input:
     3
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 3 failed in Value mode at collect [<command>:1]: stage received int; collect expected a Seq-compatible value (list or Flow); received int.\n"
+  stderr: "Error: pipeline stage 3 failed in Value mode at collect [<command>:1]: stage received int; collect expected a Seq-compatible value (list or Flow); received int.\n  --> <command>:1:28\n"
   exit_code: 1
 notes: |
   issue: #305

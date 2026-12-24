@@ -5,5 +5,7 @@ input:
     {a: 1} |> collect
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at collect [<command>:1]: stage received map; collect expected a Seq-compatible value (list or Flow); received map.\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at collect [<command>:1]: stage received map; collect expected a Seq-compatible value (list or Flow); received map.\n  --> <command>:1:11\n"
   exit_code: 1
+requires:
+  - diagnostic_locations
