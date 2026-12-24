@@ -1,8 +1,9 @@
 # R33 — Structured Diagnostics Design (Phase 2)
 
-**Status: DRAFT for maintainer review (#1277).** It is not accepted. The accepted contract,
+**Status: ACCEPTED (#1277; merged as PR #1444, `aedae89d`, 2026-12-24).** Later edits only align
+the text with implemented slices. The accepted contract,
 [`r33-structured-diagnostics-contract.md`](r33-structured-diagnostics-contract.md) at
-`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary, as amended by A7 in this PR (design finding DF2). It covers P1–P7,
+`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary, as amended by A7 in PR #1444 (design finding DF2). It covers P1–P7,
 A1–A7, the corrections and R1–R14, all on [#1276](https://github.com/m0smith/genia-2026/issues/1276). This document adds no
 public behaviour, contains no executable tests and changes no normative document. `GENIA_STATE.md`
 remains the authority for implemented behaviour.
@@ -88,7 +89,10 @@ The registry lists the C§4 codes only. These are `genia.parse.syntax`, `genia.n
 `genia.cli.usage`, the three `*.unclassified` codes, and `genia.argument.invalid`, which has no
 producer. It is not loaded at runtime from data and has no numeric aliases (C§4.1).
 
-**Validation at construction (P).** `make(code, message, params, …)` checks two things:
+**Validation at construction (P).** `make(code, message, params, *, phase, span, help, related, related_truncated)`
+takes `params` as a dict and stores it in registry order. A param given as `None` is left out
+(C§3), so an optional one is simply absent and an `always` one fails the check below. It checks
+two things:
 - the code is in the registry;
 - every param is listed, has the listed type, and every `always` param is present.
 
@@ -136,7 +140,8 @@ decides whether to wrap, not which code applies.
 
 ### 2.4 Phase tagging (P)
 
-`__genia_phase__` is set, if absent, at three boundaries. The innermost boundary wins:
+`__genia_phase__` is set with `diagnostics.note_phase(exc, phase)`, which writes it only if absent, at
+three boundaries. The innermost boundary wins:
 
 | Boundary | Phase |
 |---|---|
@@ -170,7 +175,12 @@ A library file's parse or eval failure is tagged by the library's own `run_sourc
 
 ### 3.2 Source-unit table (P)
 
-When a source string is about to be lexed, the host registers a `SourceUnit` under its load key:
+When a source string is about to be lexed, the host registers a `SourceUnit` under its load key,
+with `SourceUnits.register_file(key, original, *, display, user)` for text read from a file,
+which returns the newline-translated text to lex, or `register_text(key, text, *, display, user,
+shift=0)` for `-c` and `-p` text, which is lexed as given (V: the lexer skips `\r` as
+whitespace and `-c` text is never translated today). For `<pipe>` the unit stores the user's
+`-p` text, not the wrapper; `user_range` is `(shift, shift + len(text))`:
 
 | Field | Meaning |
 |---|---|
@@ -221,7 +231,7 @@ their root, under the existing `_BINDING_LOCK`.
 
 ### 3.3 Converting a parser span (P)
 
-`diagnostics.convert(span: SourceSpan) -> DiagnosticSpan | None`:
+`diagnostics.convert(span: SourceSpan | None, units: SourceUnits) -> DiagnosticSpan | None`:
 1. Look up the unit by `span.filename` in the `units` table `build` was given. With no unit, or with `user` false, return `None`.
 2. From the parser span, recover translated start and end positions. The parser keeps them
    (below). Make the end exclusive. For `<pipe>`, return `None` unless the span lies inside
@@ -230,7 +240,9 @@ their root, under the existing `_BINDING_LOCK`.
    `p + bisect_left(collapsed, p)`.
 4. Compute `line` and `column` from the **original** text, using C§5's rules:
    - `\n` and `\r\n` end a line; a lone `\r` does not;
-   - the `\r` of `\r\n` is not a column but counts toward offsets;
+   - the `\r` of `\r\n` is not a column but counts toward offsets. A position on the `\n` of an
+     original `\r\n` maps to its `\r`, so `-c`/`-p` text, which is lexed untranslated, gives the
+     same span as the same text read from a file;
    - a tab is one column.
 
 **Why not reuse the parser's line and column (V).** They count the translated text, so a lone `\r`
@@ -256,7 +268,7 @@ try:
 except GeniaQuietBrokenPipe:
     raise
 except Exception as exc:
-    diagnostics.note_span(exc, getattr(node, "span", None))
+    diagnostics.note_span(exc, getattr(node, "span", None), units)
     raise
 ```
 
@@ -276,7 +288,7 @@ setup instruction per `eval`. Phase 4 measures both with the existing performanc
 
 | Row | Mechanism |
 |---|---|
-| A deferred tail call fails after its stage returned | `TailCall` gains `span: SourceSpan \| None`, set where the evaluator creates a tail call from a call node. The trampoline (callable.py, about line 825) calls `note_span(exc, tail.span)` when the deferred call raises. That covers the no-match error raised inside the trampoline loop |
+| A deferred tail call fails after its stage returned | `TailCall` gains `span: SourceSpan \| None`, set where the evaluator creates a tail call from a call node. The trampoline (callable.py, about line 825) calls `note_span(exc, tail.span, units)` when the deferred call raises. That covers the no-match error raised inside the trampoline loop |
 | `import` fails | The import statement's `eval` is the innermost user-source node, so the hook covers it (V: `requester` uses `node.span`) |
 | A library file fails while loading | The library's nodes are not user source. The autoload is triggered while evaluating the user's `Var` or `Call`, whose `eval` frame tags it |
 | The program file cannot be read | No `eval` frame is active, so no span |
@@ -422,7 +434,7 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   `_resolve_identifier` without calling `eval` on its `IrVar` (evaluator.py about line 1000), and
   pipeline stages do the same (about lines 1244 and 1251). The span hook would therefore see the
   call, but C§4.3 asks for the name reference. Each such site catches the undefined-name error and
-  calls `note_span(exc, node.fn.span)` (or the stage `IrVar`'s span), so `missing(1)` reports
+  calls `note_span(exc, node.fn.span, units)` (or the stage `IrVar`'s span), so `missing(1)` reports
   the `missing` reference. Phase 4 lists every `_resolve_identifier` call site.
 - **An argument that cannot be rendered (A7).** A no-match message embeds
   `_format_args_for_diagnostic(args)` while the exception is built. If that rendering raises, for
@@ -528,7 +540,7 @@ Every other raise site is untouched and gets its phase's unclassified code with 
 
 ### 5.1 Human (C§6) (P)
 
-`render_human(diag, exc)` returns the lines to write:
+`render_human(diag)` returns the lines to write. It reads only the record:
 1. **The first line,** `Error: {message}`, using the message `build` put in the record (§2.3).
    `str(exc)` is never called again here, so a rendering failure cannot repeat (A7). That message
    is already final:

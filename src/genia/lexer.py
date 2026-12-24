@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # Single source of truth for symbol/operator policy:
 # - These characters are always token delimiters/operators in Genia.
@@ -112,21 +112,39 @@ def _is_identifier_part(ch: str) -> bool:
 
 @dataclass
 class Token:
+    """One lexed token: its kind, raw source text and code-point start position."""
+
     kind: str
     text: str
     pos: int
+    # R33 (design §3.3): a shell stage's text is stripped, so it records its true source
+    # end here; -1 means pos + len(text). Excluded from equality and repr so existing token
+    # comparisons are unchanged.
+    source_end: int = field(default=-1, compare=False, repr=False)
+
+    @property
+    def end(self) -> int:
+        """The exclusive end of the token's source extent, as a code-point index."""
+        return self.source_end if self.source_end >= 0 else self.pos + len(self.text)
 
 
 @dataclass(frozen=True)
 class SourceSpan:
+    """A parser span: 1-based line/column with an inclusive end, plus translated positions."""
+
     filename: str
     line: int
     column: int
     end_line: int
     end_column: int
+    # R33 (design §3.3): translated code-point positions, end exclusive; -1 when unknown.
+    # Excluded from equality and repr so existing span comparisons are unchanged.
+    start_pos: int = field(default=-1, compare=False, repr=False)
+    end_pos: int = field(default=-1, compare=False, repr=False)
 
 
 def lex(source: str) -> list[Token]:
+    """Split `source` into tokens ending with `EOF`; raise `SyntaxError` on a lexical error."""
     tokens: list[Token] = []
     pos = 0
     length = len(source)
@@ -223,7 +241,7 @@ def lex(source: str) -> list[Token]:
             command = source[cmd_start:i].strip()
             if not command:
                 raise SyntaxError(f"shell stage: empty command at {pos}")
-            tokens.append(Token("SHELL_STAGE", command, pos))
+            tokens.append(Token("SHELL_STAGE", command, pos, source_end=i + 1))
             pos = i + 1
             continue
 
