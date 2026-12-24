@@ -447,3 +447,45 @@ def test_write_json_line_on_a_text_only_stream_writes_text():
     stream = io.StringIO()
     write_json_line(stream, '{"m":"x"}', at_line_start=True)
     assert stream.getvalue() == '{"m":"x"}\n'
+
+
+# --- GREEN review regressions (Codex) ---------------------------------------------------------
+
+
+def test_a_very_long_out_of_range_limit_is_a_usage_error():
+    value = "1" + "0" * 4300  # past CPython's int() digit limit
+    result = _run(["-c", "argv()", "--error-format=json", f"--diagnostic-related-limit={value}"])
+    assert result.returncode == 2
+    assert result.stderr == _usage_line(
+        f"error: argument --diagnostic-related-limit: invalid value: '{value}' {LIMIT_HELP}")
+
+
+def test_a_long_zero_padded_limit_is_accepted():
+    result = _run(["-c", "argv()", "--diagnostic-related-limit=" + "0" * 4301 + "1"])
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"[]\n", b"")
+
+
+class _UnrenderableInPipe(RuntimeError):
+    """An exception whose message cannot be rendered (contract §10, A7)."""
+
+    def __str__(self):
+        """Fail to render."""
+        raise RuntimeError("boom")
+
+
+@pytest.mark.parametrize("error_format", ["human", "json"])
+def test_pipe_mode_reports_an_unrenderable_error_under_a7(monkeypatch, capsys, error_format):
+    import genia.interpreter as interpreter
+
+    def fail(*args, **kwargs):
+        """Raise the unrenderable error from the pipe program."""
+        raise _UnrenderableInPipe()
+
+    monkeypatch.setattr(interpreter, "run_source", fail)
+    mode = interpreter.ExecutionMode(kind="pipe", source="map(f)", error_format=error_format)
+    assert interpreter._run_execution_mode(mode) == 1
+    err = capsys.readouterr().err
+    if error_format == "human":
+        assert err == "Error: boom\n"
+    else:
+        assert _only_json_record(err.encode())["message"] == "boom"

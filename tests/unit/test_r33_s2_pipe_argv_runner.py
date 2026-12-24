@@ -86,3 +86,13 @@ def test_pipe_mode_without_argv_is_unchanged(tmp_path: Path):
     path.write_text(PIPE_CASE.replace('["a", "b"]', "[]"), encoding="utf-8")
     spec = load_spec(path)
     assert _cli_argv(spec) == ["-p", spec.command]
+
+
+def test_fixture_backed_cases_reject_argv_instead_of_dropping_it():
+    import pytest
+
+    for command, stdin in (("each((x) -> print(argv()))", "x\n"), ("argv()", "")):
+        spec = SimpleNamespace(file=None, command=command, test=None, stdin=stdin,
+                               debug_stdio=False, argv=["a"], fixtures=("r11_model",))
+        with pytest.raises(ValueError, match="argv"):
+            exec_cli(spec)
