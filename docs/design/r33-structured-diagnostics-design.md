@@ -404,7 +404,8 @@ way.
   - The several-statements case carries the span of the second statement.
 - **Wrapper-stage failures.** A failure of the wrapper's own `_pipe_run` stage, such as "Pipe mode
   stage must produce a flow", gets the code it would get anywhere else (C§5, R5):
-  `genia.pipeline.stage_failed`, with its `cause`. Its params are design finding **DF1** (§12).
+  `genia.pipeline.stage_failed`, with its `cause`. Its `stage_text` is `run`, the name the CLI help
+  gives this step, never `_pipe_run`; the other params are as for any stage (DF1, decided).
 
 ### 4.4 Usage errors (C§4.6) (P)
 
@@ -659,7 +660,7 @@ values are unchanged (C§10.7), so neither renderer is involved.
 `_pipe_run`'s, in the wrapper (V: `Error: Pipe mode stage must produce a flow; received list. Use
 -c/--command when you want a final value such as …`). The whole line is `message`, because the
 guidance is on the same line, so there is no `help`. No span and no location line. The code is
-`genia.pipeline.stage_failed`, with params per DF1.
+`genia.pipeline.stage_failed`, with `stage_text: "run"` (DF1).
 
 ## 10. Phase 3 RED obligations (P)
 
@@ -687,7 +688,7 @@ where an observable CLI or parse result exists, and the rest are unit tests.
    asserting the sentinel is absent from both renderings (C§9).
 7. **Pipeline:** the cause entry, `Explicit bridge` mode, a tail-stage failure, a preserved error
    (no wrap), and limit 0.
-8. **Pipe mode:** a failure in the user text, a wrapper failure, each wrong-shape message with its
+8. **Pipe mode:** a failure in the user text, a wrapper failure with `stage_text: "run"` (DF1), each wrong-shape message with its
    span, and guidance as `help`.
 9. **CLI:**
    - the R8 cases: last wins both ways, the space form, after `--`, P4 for each excluded mode, and
@@ -717,17 +718,11 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
 
 ## 12. Findings needing a maintainer decision
 
-- **DF1. Params for a pipe-mode wrapper-stage failure.**
-  - **The case:** when `_pipe_run` fails, for example because the user's stage returned a list,
-    the exception is a `genia.pipeline.stage_failed` for the wrapper's last stage, with a `cause`.
-    That is the code it would get anywhere else (C§5, R5), so the code is settled.
-  - **The open question:** its params. `_render_pipeline_stage` would give `stage_text` as
-    `_pipe_run`, a host-internal name, and `_format_pipe_mode_error` replaces the whole message,
-    so the stage number and text no longer appear in it.
-  - **Recommendation:** `stage` is the evaluator's stage number, as for any stage, and
-    `stage_text` is `run`, the name the CLI's own help gives the wrapper
-    (`stdin |> lines |> <stage_expr> |> run`). `mode` and `received` are as for any stage. No
-    host-internal name reaches the record.
+- **DF1. Params for a pipe-mode wrapper-stage failure (decided 2026-12-23).** The code is
+  `genia.pipeline.stage_failed` with its `cause` (C§5, R5). `stage` is the evaluator's stage
+  number, `stage_text` is `run`, the name the CLI help gives the wrapper step
+  (`stdin |> lines |> <stage_expr> |> run`), and `mode` and `received` are as for any stage. The
+  host-internal name `_pipe_run` never reaches the record.
 - **DF2. A message that cannot be rendered (needs a contract amendment).**
   - **The case:** today `f"Error: {e}"` raising inside the CLI's `except` would escape as a Python
     traceback. Since #1418, every known path raises at construction instead (V: the
