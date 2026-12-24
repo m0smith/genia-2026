@@ -21,6 +21,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DF5_MODULES = (
     "genia.values", "genia.callable", "genia.retrieval", "genia.model", "genia.sheet",
     "genia.evaluator", "genia.lifecycle_runtime", "genia.process_capability",
+    # Not in the design's list; added so the numeric classes stay covered (review of #1451).
+    "genia.numeric_runtime",
 )
 
 # Every non-exception class those modules define, with the name `received` gives it. The ten
@@ -75,6 +77,8 @@ EXPECTED_NAMES = {
     "genia.evaluator._ComposedMatcher": "function",
     "genia.lifecycle_runtime.GeniaLifecycleScope": "lifecycle-scope",
     "genia.process_capability.GeniaProcessCapability": "process-capability",
+    "genia.numeric_runtime.GeniaDecimal": "decimal",
+    "genia.numeric_runtime.GeniaRational": "rational",
 }
 
 # Classes that never reach Genia code, so `value` is their correct answer. Each reason is checked
@@ -155,8 +159,9 @@ def test_some_is_named_recursively_with_the_helper():
 # enclosing function. None can surround a call into Genia code, so none can see the class change
 # of design §1 (an open-function no-match whose arguments cannot be rendered): each `try` body
 # only validates metadata, runs Python arithmetic or comparisons on host values, converts JSON,
-# calls `iter` on an already produced value, or calls a Python host function. A clause added,
-# moved or removed fails this test so the audit is redone.
+# calls `iter` on an already produced value, or calls a Python host function. The audit read
+# every `try` body at the RED commit. This test only detects a clause added, moved to another
+# function or removed; an edit inside an existing `try` body is not detected and needs review.
 TYPE_ERROR_HANDLERS = Counter({
     ("src/genia/builtins.py", "json_encode_fn"): 1,  # strict JSON conversion of a value
     ("src/genia/builtins.py", "json_stringify_fn"): 1,  # JSON conversion of a value

@@ -1,0 +1,18 @@
+id: r33-cli-pipe-json-wrapper-failure
+name: r33-cli-pipe-json-wrapper-failure
+category: cli
+description: "A failure in the -p wrapper's implicit run: no span, stage_text run, guidance on the same line (design \u00a79, DF1)."
+requires: [cli_pipe_mode, diagnostics_json, diagnostic_locations]
+input:
+  source: "collect"
+  file: null
+  command: "collect"
+  stdin: "x\n"
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.pipeline.stage_failed\",\"severity\":\"error\",\"message\":\"Pipe mode stage must produce a flow; received list. Use -c/--command when you want a final value such as `collect |> sum` or `collect |> count`.\",\"params\":{\"stage\":3,\"mode\":\"Value\",\"stage_text\":\"run\",\"received\":\"list\"},\"related\":[{\"relation\":\"cause\",\"of\":0,\"code\":\"genia.eval.unclassified\",\"message\":\"run expected a flow, received list\",\"params\":{}}]}"
+  exit_code: 1
+notes: |
+  R33 S3 (#1279), design §10 item 8: a pipe-mode JSON record through the S2 runner change (§8.3).

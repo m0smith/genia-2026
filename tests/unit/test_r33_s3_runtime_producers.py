@@ -304,7 +304,28 @@ def test_tail_stage_failure_reports_the_stage_where_the_deferred_call_was_writte
     assert record["span"] == _command_span(source, "d", occurrence=2)
 
 
-def test_preserved_inner_pipeline_failure_is_not_wrapped_again():
+def test_deferred_call_failure_reports_the_call_where_it_was_written():
+    """C§5.1 row 3 for a plain tail call: `f(x)` on line 2, not the caller `g(2)` on line 3."""
+    source = "f(0) = 1\ng(x) = f(x)\ng(2)"
+    record = _record(["-c", source])
+    assert record["code"] == "genia.match.no_case"
+    assert record["params"] == {"function": "f", "arity": 1, "arguments": "[2]"}
+    assert record["span"] == _command_span(source, "f(x)")
+
+
+def test_preserved_error_from_a_fused_callback_is_not_wrapped():
+    """Design §4.3: an error carrying `_genia_preserve_pipeline_error` keeps its own code."""
+    source = "evolve(0, inc) |> map((x) -> nope) |> take(1) |> collect"
+    record = _record(["-c", source])
+    assert record["code"] == "genia.name.undefined"
+    assert record["message"] == "Undefined name: nope"
+    assert record["params"] == {"name": "nope"}
+    assert record["span"] == _command_span(source, "nope")
+    assert "related" not in record
+    assert _human(["-c", source]) == b"Error: Undefined name: nope\n  --> <command>:1:30\n"
+
+
+def test_inner_pipeline_failure_is_not_wrapped_again():
     """A nested stage failure keeps the inner wrapper's record and span (design §4.3)."""
     source = "g(x) = x |> nope\n[1] |> g"
     record = _record(["-c", source])
@@ -448,9 +469,15 @@ def test_a_runtime_error_in_user_code_is_eval_phase_with_the_expression_span():
 
 
 def test_a_host_function_failure_reports_the_user_call():
-    """C§5.1 row 2: the library fails; the span is the user-source call that led there."""
+    """C§5.1 row 2: the library fails; the span is the user-source call that led there.
+
+    The error itself stays unclassified with today's message (C§4.7-§4.8).
+    """
     source = "map(inc, 5)"
     record = _record(["-c", source])
+    assert record["code"] == "genia.eval.unclassified"
+    assert record["message"] == "map expected a Seq-compatible value (list or Flow); received int."
+    assert record["params"] == {}
     assert record["span"] == _command_span(source, source)
 
 
