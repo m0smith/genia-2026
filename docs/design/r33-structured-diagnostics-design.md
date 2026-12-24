@@ -1,8 +1,9 @@
 # R33 — Structured Diagnostics Design (Phase 2)
 
-**Status: DRAFT for maintainer review (#1277).** It is not accepted. The accepted contract,
+**Status: ACCEPTED (#1277; merged as PR #1444, `aedae89d`, 2026-12-24).** Later edits only align
+the text with implemented slices. The accepted contract,
 [`r33-structured-diagnostics-contract.md`](r33-structured-diagnostics-contract.md) at
-`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary, as amended by A7 in this PR (design finding DF2). It covers P1–P7,
+`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary, as amended by A7 in PR #1444 (design finding DF2). It covers P1–P7,
 A1–A7, the corrections and R1–R14, all on [#1276](https://github.com/m0smith/genia-2026/issues/1276). This document adds no
 public behaviour, contains no executable tests and changes no normative document. `GENIA_STATE.md`
 remains the authority for implemented behaviour.
@@ -88,7 +89,7 @@ The registry lists the C§4 codes only. These are `genia.parse.syntax`, `genia.n
 `genia.cli.usage`, the three `*.unclassified` codes, and `genia.argument.invalid`, which has no
 producer. It is not loaded at runtime from data and has no numeric aliases (C§4.1).
 
-**Validation at construction (P).** `make(code, message, params, *, phase, span, help, related)`
+**Validation at construction (P).** `make(code, message, params, *, phase, span, help, related, related_truncated)`
 takes `params` as a dict and stores it in registry order. A param given as `None` is left out
 (C§3), so an optional one is simply absent and an `always` one fails the check below. It checks
 two things:
@@ -139,7 +140,8 @@ decides whether to wrap, not which code applies.
 
 ### 2.4 Phase tagging (P)
 
-`__genia_phase__` is set, if absent, at three boundaries. The innermost boundary wins:
+`__genia_phase__` is set with `diagnostics.note_phase(exc, phase)`, which writes it only if absent, at
+three boundaries. The innermost boundary wins:
 
 | Boundary | Phase |
 |---|---|
@@ -238,7 +240,9 @@ their root, under the existing `_BINDING_LOCK`.
    `p + bisect_left(collapsed, p)`.
 4. Compute `line` and `column` from the **original** text, using C§5's rules:
    - `\n` and `\r\n` end a line; a lone `\r` does not;
-   - the `\r` of `\r\n` is not a column but counts toward offsets;
+   - the `\r` of `\r\n` is not a column but counts toward offsets. A position on the `\n` of an
+     original `\r\n` maps to its `\r`, so `-c`/`-p` text, which is lexed untranslated, gives the
+     same span as the same text read from a file;
    - a tab is one column.
 
 **Why not reuse the parser's line and column (V).** They count the translated text, so a lone `\r`
