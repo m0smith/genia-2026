@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def exec_cli(spec) -> dict:
+    """Run one CLI spec case as a subprocess and return its stdout, stderr and exit code."""
     env = dict(os.environ)
     pythonpath = str(REPO_ROOT / "src")
     existing_pythonpath = env.get("PYTHONPATH")
@@ -79,6 +80,8 @@ def exec_cli(spec) -> dict:
 
     elif command and not file and not test:
         argv.extend(["-p", command])
+        if trailing_args:
+            argv.extend(trailing_args)
         stdin = stdin_text
 
     elif not file and not command and not test and stdin_text != "":

@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import argparse
+import re
 import sys
 from dataclasses import dataclass, field, fields, is_dataclass
 from typing import Any, Optional
@@ -25,6 +26,7 @@ if __package__ in (None, ""):
         format_debug,
     )
     from genia.lexer import lex
+    from genia import diagnostics
     from genia.parser import Parser
     from genia.environment import Env
 
@@ -95,6 +97,7 @@ else:
         GeniaOutputSink,
     )
     from .lexer import lex
+    from . import diagnostics
     from .parser import Parser
     from .optimizer import (
         optimize_program as optimize_program,
@@ -451,10 +454,131 @@ def run_debug_stdio(
 
 @dataclass
 class ExecutionMode:
+    """The CLI mode `_main` selected, with its source, program path, arguments and error options."""
+
     kind: str
     source: str | None = None
     program_path: str | None = None
     script_args: list[str] = field(default_factory=list)
+    # R33 (C§7.1, C§8): how file, -c and -p modes report errors.
+    error_format: str = "human"
+    related_limit: int = 16
+
+
+# --- R33 diagnostic CLI options and usage errors (design §6) ---------------------------------
+
+_DIAGNOSTIC_OPTIONS = ("--error-format", "--diagnostic-related-limit")
+_RELATED_LIMIT_MAX = 256
+_EXCLUDED_MODE_LABELS = {"repl": "the REPL", "test": "--test", "debug_stdio": "--debug-stdio"}
+
+
+class _UsageError(Exception):
+    """A usage error caught from argparse instead of exiting, so it can be reported as JSON."""
+
+    def __init__(self, parser: argparse.ArgumentParser, message: str):
+        """Record the parser whose usage line is printed and argparse's message."""
+        super().__init__(message)
+        self.parser = parser
+        self.message = message
+
+
+class _GeniaArgumentParser(argparse.ArgumentParser):
+    """The main CLI parser: `error` raises `_UsageError` instead of printing and exiting."""
+
+    def error(self, message: str):  # type: ignore[override]
+        """Raise the usage error for `_main` to report in the selected format."""
+        raise _UsageError(self, message)
+
+
+def _report_usage_error(error: _UsageError, *, json_mode: bool) -> None:
+    """Report a usage error (C§4.6) and exit 2: argparse's own bytes, or one JSON line."""
+    if json_mode:
+        line = diagnostics.render_json(
+            diagnostics.make("genia.cli.usage", f"error: {error.message}", {}))
+        try:
+            diagnostics.write_json_line(sys.stderr, line, at_line_start=True)
+        except BrokenPipeError:
+            pass
+        raise SystemExit(2)
+    error.parser.print_usage(sys.stderr)
+    error.parser.exit(2, f"{error.parser.prog}: error: {error.message}\n")
+
+
+def _diagnostic_option_name(argument: str) -> str | None:
+    """The diagnostic option `argument` spells exactly (`--x` or `--x=value`), or None."""
+    for name in _DIAGNOSTIC_OPTIONS:
+        if argument == name or argument.startswith(name + "="):
+            return name
+    return None
+
+
+def _reject_diagnostic_options(subcommand: str, arguments: list[str]) -> None:
+    """`serve` and `test` never accept the diagnostic options: a human usage error (P4, R8)."""
+    for argument in arguments:
+        name = _diagnostic_option_name(argument)
+        if name is not None:
+            parser = argparse.ArgumentParser(prog=f"genia {subcommand}")
+            parser.add_argument("file")
+            parser.error(f"{name} cannot be used with genia {subcommand}")
+
+
+def _check_diagnostic_options(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Check the final option values (design §6.1, steps 1-2) and return the related limit."""
+    error_format = args.error_format
+    if error_format is not None and error_format not in ("human", "json"):
+        raise _UsageError(
+            parser,
+            f"argument --error-format: invalid choice: '{error_format}' (choose from human, json)",
+        )
+    limit = args.diagnostic_related_limit
+    if limit is None:
+        return 16
+    if re.fullmatch(r"[0-9]+", limit) is None or int(limit) > _RELATED_LIMIT_MAX:
+        raise _UsageError(
+            parser,
+            f"argument --diagnostic-related-limit: invalid value: '{limit}' "
+            f"(expected an integer from 0 to {_RELATED_LIMIT_MAX})",
+        )
+    return int(limit)
+
+
+def _check_mode_accepts_diagnostic_options(
+    mode: "ExecutionMode", args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> None:
+    """P4 (design §6.1, step 3): the REPL, --test and --debug-stdio reject both options."""
+    label = _EXCLUDED_MODE_LABELS.get(mode.kind)
+    if label is None:
+        return
+    for name, value in (("--error-format", args.error_format),
+                        ("--diagnostic-related-limit", args.diagnostic_related_limit)):
+        if value is not None:
+            raise _UsageError(parser, f"{name} cannot be used with {label}")
+
+
+def _report_error(env: "Env", exc: BaseException, mode: "ExecutionMode", *,
+                  message: str | None = None) -> None:
+    """Report a program error from file, -c or -p mode in the selected format (design §6.3).
+
+    The record is built once. `message`, when given, replaces the record's message (the
+    `-p` text from `_format_pipe_mode_error`).
+    """
+    from dataclasses import replace
+
+    diag = diagnostics.build(exc, units=diagnostics.SourceUnits(), related_limit=mode.related_limit)
+    if message is not None:
+        diag = replace(diag, message=message)
+    if mode.error_format != "json":
+        _emit_error(env, "\n".join(diagnostics.render_human(diag)))
+        return
+    line = diagnostics.render_json(diag)
+    sink = env.runtime_scope().values.get("stderr")
+    if isinstance(sink, GeniaOutputSink):
+        sink.write_diagnostic_line(line)
+        return
+    try:
+        diagnostics.write_json_line(sys.stderr, line, at_line_start=True)
+    except BrokenPipeError:
+        return
 
 
 def _select_execution_mode(
@@ -671,7 +795,7 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         except GeniaQuietBrokenPipe:
             return 0
         except Exception as e:  # noqa: BLE001
-            _emit_error(env, f"Error: {_format_pipe_mode_error(e, stage_expr=mode.source)}")
+            _report_error(env, e, mode, message=_format_pipe_mode_error(e, stage_expr=mode.source))
             return 1
 
     if mode.kind == "command":
@@ -686,7 +810,7 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         except GeniaQuietBrokenPipe:
             return 0
         except Exception as e:  # noqa: BLE001
-            _emit_error(env, f"Error: {e}")
+            _report_error(env, e, mode)
             return 1
 
     if mode.kind == "file":
@@ -702,7 +826,7 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         except GeniaQuietBrokenPipe:
             return 0
         except Exception as e:  # noqa: BLE001
-            _emit_error(env, f"Error: {e}")
+            _report_error(env, e, mode)
             return 1
 
     if mode.kind == "repl":
@@ -713,8 +837,10 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
+    """Parse the CLI arguments, report usage errors (exit 2) and run the selected mode."""
     raw_argv = list(argv) if argv is not None else sys.argv[1:]
     if raw_argv and raw_argv[0] == "serve":
+        _reject_diagnostic_options("serve", raw_argv[1:])
         parser = argparse.ArgumentParser(prog="genia serve")
         parser.add_argument("file")
         if len(raw_argv) != 2:
@@ -725,6 +851,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
             ExecutionMode(kind="serve", program_path=raw_argv[1])
         )
     if raw_argv and raw_argv[0] == "test":
+        _reject_diagnostic_options("test", raw_argv[1:])
         if len(raw_argv) != 2:
             parser = argparse.ArgumentParser(prog="genia test")
             parser.add_argument("file")
@@ -739,7 +866,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
     except ValueError:
         terminator_index = None
 
-    parser = argparse.ArgumentParser(
+    parser = _GeniaArgumentParser(
         prog="genia",
         usage="genia [-h] [-V] [-c COMMAND | -p PIPE] [--debug-stdio]",
         description="Genia CLI: serve, file, command (-c), pipe (-p), test, debug, or REPL mode.",
@@ -761,7 +888,19 @@ def _main(argv: Optional[list[str]] = None) -> int:
     command_group.add_argument("-p", "--pipe", help="Execute a pipe-mode stage expression")
     command_group.add_argument("--test", help="Run native tests from a Genia source file")
     parser.add_argument("--debug-stdio", action="store_true", help="Run debug adapter over stdio for a program file")
-    args, remaining_args = parser.parse_known_args(raw_argv)
+    # R33: no `choices`, so the last occurrence wins and is checked once afterwards (R8).
+    parser.add_argument("--error-format", default=None, metavar="{human,json}",
+                        help="Report file, -c and -p errors as human text (default) or JSON lines")
+    parser.add_argument("--diagnostic-related-limit", default=None, metavar="N",
+                        help="List at most N related failures in JSON diagnostics (0-256, default 16)")
+    args = argparse.Namespace()
+    try:
+        args, remaining_args = parser.parse_known_args(raw_argv, namespace=args)
+        related_limit = _check_diagnostic_options(args, parser)
+    except _UsageError as error:
+        # The format is what the parser had accepted when it stopped (R8); a bad value is human.
+        _report_usage_error(error, json_mode=getattr(args, "error_format", None) == "json")
+        raise AssertionError("unreachable") from None
     if getattr(args, "version", False):
         import importlib.metadata
         try:
@@ -775,13 +914,20 @@ def _main(argv: Optional[list[str]] = None) -> int:
         explicit_terminator_used = True
         remaining_args = remaining_args[1:]
 
-    mode = _select_execution_mode(
-        args,
-        remaining_args,
-        explicit_terminator_used=explicit_terminator_used,
-        terminator_index=terminator_index,
-        parser=parser,
-    )
+    try:
+        mode = _select_execution_mode(
+            args,
+            remaining_args,
+            explicit_terminator_used=explicit_terminator_used,
+            terminator_index=terminator_index,
+            parser=parser,
+        )
+        _check_mode_accepts_diagnostic_options(mode, args, parser)
+    except _UsageError as error:
+        _report_usage_error(error, json_mode=args.error_format == "json")
+        raise AssertionError("unreachable") from None
+    mode.error_format = args.error_format or "human"
+    mode.related_limit = related_limit
     return _run_execution_mode(mode)
 
 
