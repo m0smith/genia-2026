@@ -451,3 +451,10 @@ def test_a7_report_time_rendering_failure_keeps_every_other_field():
     assert record["params"] == {"function": "f", "arity": 1, "arguments": "[2]"}
     assert record["span"]["start_offset"] == 0 and record["span"]["end_offset"] == 4
     assert _Unrenderable.calls == 1  # computed once in build, never again by a renderer
+
+
+def test_make_rejects_a_tuple_where_a_list_of_strings_is_required():
+    # Design §2.2/§5.2: list[str] params are given as lists; another type falls back.
+    diag = D().make("genia.match.no_function", "m",
+                    {"function": "f", "arity": 2, "available": ("f/1",)})
+    assert diag.code == "genia.eval.unclassified"

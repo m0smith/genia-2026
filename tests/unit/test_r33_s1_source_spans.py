@@ -335,3 +335,26 @@ def test_note_span_treats_pipe_wrapper_positions_as_not_user_source():
     exc = RuntimeError("x")
     D().note_span(exc, _span("<pipe>", 9, 14), units)  # the wrapper's "lines"
     assert getattr(exc, "__genia_span__", None) is None
+
+
+# --- S1 GREEN review regressions (#1448) -------------------------------------------------
+
+
+def test_convert_newline_token_of_a_crlf_in_command_text():
+    # The lexer skips "\r" and emits NEWLINE for "\n" at [2, 3). The "\r" is not a column
+    # (C§5), so the line end starts at column 2, like the "\r" itself.
+    source = "a\r\nb"
+    newline = [tok for tok in lex(source) if tok.kind == "NEWLINE"][0]
+    assert (newline.pos, newline.end) == (2, 3)
+    _expect(_command(source), "<command>", 2, 3, file="<command>", line=1, column=2,
+            end_line=2, end_column=1, start_offset=2, end_offset=3)
+
+
+def test_note_span_with_unknown_positions_does_not_block_a_known_span():
+    units = _command("f(1)")
+    exc = RuntimeError("x")
+    D().note_span(exc, SourceSpan("<command>", 1, 3, 1, 3), units)  # positions -1
+    known = _span("<command>", 0, 4)
+    D().note_span(exc, known, units)
+    assert exc.__genia_span__ == known
+    assert D().build(exc, units=units, related_limit=16).span is not None
