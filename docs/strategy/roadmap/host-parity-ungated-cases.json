@@ -1,7 +1,7 @@
 {
- "$comment": "Planning evidence for docs/strategy/roadmap/host-parity-inventory.md (#1341). Exact per-case classification of the 493 C++ UNSUPPORTED shared cases that carry no requires: tag, from a genia-cpp 0a119f67d92cb08c2feaf975610722a2fa7555c8 run against genia-2026 794e6816f40e6ef5d7dc40f9c26a0905af547b82. Classification is by case-id family (ordered regex rules, first match wins); individual root causes were not re-diagnosed. Non-authoritative; not read by CI.",
+ "$comment": "Planning evidence for docs/strategy/roadmap/host-parity-inventory.md (#1341). Exact per-case classification of the 493 C++ UNSUPPORTED shared cases that carry no requires: tag, from a genia-cpp 0a119f67d92cb08c2feaf975610722a2fa7555c8 run against genia-2026 794e6816f40e6ef5d7dc40f9c26a0905af547b82. Classification is by case-id family (ordered regex rules, first match wins); individual root causes were not re-diagnosed. Non-authoritative; not read by CI. Family keys name the C++ host milestone from docs/strategy/roadmap/hosts/cpp.md (`Later` for its unscheduled list; `none (D-C)` for the case that needs a test change in genia-2026); before #1387 (2026-12-20) they named language releases.",
  "families": {
-  "ai_retrieval|R34": {
+  "ai_retrieval|Later": {
    "cases": [
     "cli/r11-model-fixture-command.yaml#r11-model-fixture-command",
     "cli/r11-model-fixture-file.yaml#r11-model-fixture-file",
@@ -30,7 +30,7 @@
    ],
    "count": 24
   },
-  "cli_argv|R33": {
+  "cli_argv|C5": {
    "cases": [
     "cli/debug_stdio_suppression.yaml#debug_stdio_suppression",
     "cli/file_mode_argv.yaml#file_mode_argv",
@@ -39,13 +39,13 @@
    ],
    "count": 4
   },
-  "compat_pipe|R32 (D-C)": {
+  "compat_pipe|none (D-C)": {
    "cases": [
     "cli/pipe_mode_record_pipeline_collect_validated_boundary_error.yaml#pipe_mode_record_pipeline_collect_validated_boundary_error"
    ],
    "count": 1
   },
-  "config_protected|R32": {
+  "config_protected|C1": {
    "cases": [
     "cli/r10-cross-mode-command.yaml#r10-cross-mode-command",
     "cli/r10-cross-mode-file.yaml#r10-cross-mode-file",
@@ -88,7 +88,7 @@
    ],
    "count": 38
   },
-  "core|R33": {
+  "core|C5": {
    "cases": [
     "cli/error_parse.yaml#error_parse",
     "cli/model-b-c-main-legacy-rest-main-selected.yaml#model-b-c-main-legacy-rest-main-selected",
@@ -230,7 +230,7 @@
    ],
    "count": 137
   },
-  "flow_ext|R32": {
+  "flow_ext|C4": {
    "cases": [
     "eval/stdin-refine-sum-fifth.yaml#stdin-refine-sum-fifth",
     "flow/flow-tee-zip-list-pairs.yaml#flow-tee-zip-list-pairs",
@@ -245,7 +245,7 @@
    ],
    "count": 10
   },
-  "format|R33": {
+  "format|C5": {
    "cases": [
     "error/error-format-compose-invalid-piece.yaml#error-format-compose-invalid-piece",
     "error/error-format-compose-missing-placeholder.yaml#error-format-compose-missing-placeholder",
@@ -323,14 +323,15 @@
    ],
    "count": 73
   },
-  "lifecycle|R32": {
+  "lifecycle|C2": {
    "cases": [
     "cli/r14-repeated-record-lifecycle-proving-case.yaml#r14-repeated-record-lifecycle-proving-case",
     "cli/r14-youversion-bible-proxy-proving-case.yaml#r14-youversion-bible-proxy-proving-case"
    ],
-   "count": 2
+   "count": 2,
+   "note": "The historical two-case family stays frozen. Only the repeated-record case is a C2 lifecycle acceptance case. The YouVersion case exercises configuration and protected display; it is supplemental configuration evidence (C1), not a C2 requirement. See host-parity-inventory.md, R32 lifecycle reconciliation."
   },
-  "native_test|R39": {
+  "native_test|Later": {
    "cases": [
     "cli/native_test_runner_discovery_error_suite_outcome.yaml#native_test_runner_discovery_error_suite_outcome",
     "cli/native_test_runner_error_suite_outcome.yaml#native_test_runner_error_suite_outcome",
@@ -338,14 +339,14 @@
    ],
    "count": 3
   },
-  "simulation|R36": {
+  "simulation|Later": {
    "cases": [
     "flow/rand-flow-deterministic-bounded.yaml#rand-flow-deterministic-bounded",
     "flow/rand-int-flow-deterministic-bounded.yaml#rand-int-flow-deterministic-bounded"
    ],
    "count": 2
   },
-  "template_validation|R32": {
+  "template_validation|C4": {
    "cases": [
     "cli/r15-composed-messy-record-proving-case.yaml#r15-composed-messy-record-proving-case",
     "cli/r15-cross-mode-command.yaml#r15-cross-mode-command",

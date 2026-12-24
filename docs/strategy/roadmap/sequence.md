@@ -245,8 +245,11 @@ accounting for remaining co-tags. Refresh case and gap inventories at the
 relevant removal and coordinate workflow pins, evidence and gap changes
 atomically. Verify main parity and retained passes, synchronize implemented
 documentation, and provide a runnable release example, independent release
-audit and explicit maintainer acceptance. R33 `doc_help`, R37 HTTP, and F6's
-R32 protected-key evidence keep their commitments. The recorded #1357
+audit and explicit maintainer acceptance. The C++ `doc_help` (C5) and HTTP (Later) gaps keep their owners and removal
+conditions in the parity records ([co-tagged capabilities](host-parity-cotagged-cases.json)
+and [`spec/known_host_gaps.json`](../../../spec/known_host_gaps.json)); the
+[C++ host roadmap](hosts/cpp.md) gives their milestones; F6's protected-key
+evidence was delivered with C1. The recorded #1357
 exception is run-specific. The open #1355 and #1357 follow-ups retain their
 separate scope.
 
