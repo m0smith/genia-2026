@@ -489,3 +489,37 @@ def test_pipe_mode_reports_an_unrenderable_error_under_a7(monkeypatch, capsys, e
         assert err == "Error: boom\n"
     else:
         assert _only_json_record(err.encode())["message"] == "boom"
+
+
+class _RendersOnceThenRecovers(RuntimeError):
+    """Fails on its first render and succeeds afterwards, counting renders."""
+
+    calls = 0
+
+    def __str__(self):
+        """Fail the first time, then return different text."""
+        type(self).calls += 1
+        if type(self).calls == 1:
+            raise RuntimeError("first render failed")
+        return "second render succeeded"
+
+
+@pytest.mark.parametrize("error_format", ["human", "json"])
+def test_pipe_mode_renders_the_error_once_and_keeps_the_first_failure(
+        monkeypatch, capsys, error_format):
+    import genia.interpreter as interpreter
+
+    def fail(*args, **kwargs):
+        """Raise the error from the pipe program."""
+        raise _RendersOnceThenRecovers()
+
+    _RendersOnceThenRecovers.calls = 0
+    monkeypatch.setattr(interpreter, "run_source", fail)
+    mode = interpreter.ExecutionMode(kind="pipe", source="map(f)", error_format=error_format)
+    assert interpreter._run_execution_mode(mode) == 1
+    err = capsys.readouterr().err
+    if error_format == "human":
+        assert err == "Error: first render failed\n"
+    else:
+        assert _only_json_record(err.encode())["message"] == "first render failed"
+    assert _RendersOnceThenRecovers.calls == 1
