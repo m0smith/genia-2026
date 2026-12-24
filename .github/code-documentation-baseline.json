@@ -1029,7 +1029,6 @@
     "src/genia/equality.py::binding::_key_error": "0c0c1f638bef086258ca6fcc3149b36bfa1ec69be8645f64cc3ebfa6b3fec4c4",
     "src/genia/equality.py::binding::_sheet_equal": "d005f44c52ec115585937f697808640246b28e1f3607aa385929ba125e58858e",
     "src/genia/errors.py::binding::_extract_pipe_stage_name": "7c4f6c4c214fdfcc90511ebb78feb6813485ece63d8a384e838d45d52885534a",
-    "src/genia/errors.py::binding::_format_pipe_mode_error": "f770e089e3e72fcffe6c940bc7eb468b63dcb55b2467e3d4edbf90583964f815",
     "src/genia/errors.py::binding::format_exception_text": "9f0424979d0a5e82b41c48ef8d3b5e8a557ce47f7e767e05c1e459a6c6591a42",
     "src/genia/evaluator.py::binding::Evaluator.__init__": "5cb671d5aefe4c7827e29a4bd25e3aa600fb7ef6e27b56d8623be17c47746bdb",
     "src/genia/evaluator.py::binding::Evaluator._eval_impl.fn": "65d7c2e550e0da79d22929881471e89009d989bb876daf86be9f2af967f404c0",

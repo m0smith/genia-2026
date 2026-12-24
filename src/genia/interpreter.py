@@ -16,7 +16,7 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, field, fields, is_dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 if __package__ in (None, ""):
     _src_root = Path(__file__).resolve().parents[1]
@@ -30,7 +30,7 @@ if __package__ in (None, ""):
     from genia.parser import Parser
     from genia.environment import Env
 
-    from genia.errors import GeniaQuietBrokenPipe, _format_pipe_mode_error
+    from genia.errors import GeniaQuietBrokenPipe, _format_pipe_mode_message
     from genia.ast_nodes import (
         Assign,
         Block,
@@ -70,7 +70,7 @@ if __package__ in (None, ""):
     )
 else:
     from .environment import Env
-    from .errors import GeniaQuietBrokenPipe, _format_pipe_mode_error
+    from .errors import GeniaQuietBrokenPipe, _format_pipe_mode_message
     from .ast_nodes import (
         Assign,
         Block,
@@ -560,17 +560,17 @@ def _check_mode_accepts_diagnostic_options(
 
 
 def _report_error(env: "Env", exc: BaseException, mode: "ExecutionMode", *,
-                  message: str | None = None) -> None:
+                  reword: Optional[Callable[[str], str]] = None) -> None:
     """Report a program error from file, -c or -p mode in the selected format (design §6.3).
 
-    The record is built once. `message`, when given, replaces the record's message (the
-    `-p` text from `_format_pipe_mode_error`).
+    The record is built once, so the exception is rendered once (A7). `reword`, when given,
+    turns the record's message into the mode's own text (the `-p` guidance wording).
     """
     from dataclasses import replace
 
     diag = diagnostics.build(exc, units=diagnostics.SourceUnits(), related_limit=mode.related_limit)
-    if message is not None:
-        diag = replace(diag, message=message)
+    if reword is not None:
+        diag = replace(diag, message=reword(diag.message))
     if mode.error_format != "json":
         _emit_error(env, "\n".join(diagnostics.render_human(diag)))
         return
@@ -799,11 +799,11 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         except GeniaQuietBrokenPipe:
             return 0
         except Exception as e:  # noqa: BLE001
-            try:
-                pipe_message = _format_pipe_mode_error(e, stage_expr=mode.source)
-            except Exception:  # noqa: BLE001 - an unrenderable message falls back to A7
-                pipe_message = None
-            _report_error(env, e, mode, message=pipe_message)
+            stage_expr = mode.source
+            _report_error(
+                env, e, mode,
+                reword=lambda message: _format_pipe_mode_message(message, stage_expr=stage_expr),
+            )
             return 1
 
     if mode.kind == "command":

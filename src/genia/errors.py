@@ -21,7 +21,12 @@ def _extract_pipe_stage_name(message: str) -> str | None:
 
 
 def _format_pipe_mode_error(exc: Exception, *, stage_expr: str | None = None) -> str:
-    message = str(exc)
+    """The pipe-mode error text for `exc`: today's guidance wording around `str(exc)`."""
+    return _format_pipe_mode_message(str(exc), stage_expr=stage_expr)
+
+
+def _format_pipe_mode_message(message: str, *, stage_expr: str | None = None) -> str:
+    """The pipe-mode error text for an already rendered `message` (R33: rendered once, A7)."""
     if message == "-p/--pipe expects a single stage expression":
         return "Pipe mode expression must be a single stage expression, not a full program"
     if message == "-p/--pipe stage expression must omit stdin; it is added automatically":
