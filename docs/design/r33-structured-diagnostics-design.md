@@ -916,7 +916,7 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   approved as proposed on 2026-12-24.
 
 - **DF6. `arguments` when the arguments cannot be rendered (decided 2026-12-24).** In the §4.2
-  construction path, the `no_case` record keeps its code, `function` and `arity`, and its message
+  construction path, the `no_case` record keeps its code and every param except `arguments`, and its message
   is the rendering failure's. `arguments` is left out, because it is the text that failed to
   render and C§4.4 includes it only when the message shows the arguments. A report-time failure
   (§7) keeps `arguments`, because the record already had it. The result is still confusing, so
