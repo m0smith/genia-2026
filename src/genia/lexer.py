@@ -115,14 +115,15 @@ class Token:
     kind: str
     text: str
     pos: int
-    # R33 (design §3.3): the exclusive end of the token's source extent. It defaults to
-    # pos + len(text); a shell stage, whose text is stripped, records its true end.
-    # Excluded from equality and repr so existing token comparisons are unchanged.
-    end: int = field(default=-1, compare=False, repr=False)
+    # R33 (design §3.3): a shell stage's text is stripped, so it records its true source
+    # end here; -1 means pos + len(text). Excluded from equality and repr so existing token
+    # comparisons are unchanged.
+    source_end: int = field(default=-1, compare=False, repr=False)
 
-    def __post_init__(self) -> None:
-        if self.end < 0:
-            self.end = self.pos + len(self.text)
+    @property
+    def end(self) -> int:
+        """The exclusive end of the token's source extent, as a code-point index."""
+        return self.source_end if self.source_end >= 0 else self.pos + len(self.text)
 
 
 @dataclass(frozen=True)
@@ -235,7 +236,7 @@ def lex(source: str) -> list[Token]:
             command = source[cmd_start:i].strip()
             if not command:
                 raise SyntaxError(f"shell stage: empty command at {pos}")
-            tokens.append(Token("SHELL_STAGE", command, pos, end=i + 1))
+            tokens.append(Token("SHELL_STAGE", command, pos, source_end=i + 1))
             pos = i + 1
             continue
 

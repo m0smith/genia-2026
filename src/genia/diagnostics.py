@@ -141,7 +141,6 @@ class SourceUnit:
     collapsed: tuple[int, ...]
     user_range: tuple[int, int]
     shift: int
-    length: int  # length of the user text in translated positions
 
 
 class SourceUnits:
@@ -162,7 +161,7 @@ class SourceUnits:
         text, collapsed = _translate_newlines(original)
         self._units[key] = SourceUnit(
             display=display, user=user, original=original, collapsed=collapsed,
-            user_range=(0, len(text)), shift=0, length=len(text),
+            user_range=(0, len(text)), shift=0,
         )
         return text
 
@@ -176,7 +175,7 @@ class SourceUnits:
         """
         self._units[key] = SourceUnit(
             display=display, user=user, original=text, collapsed=(),
-            user_range=(shift, shift + len(text)), shift=shift, length=len(text),
+            user_range=(shift, shift + len(text)), shift=shift,
         )
         return text
 
@@ -228,11 +227,7 @@ def _user_positions(span: SourceSpan, units: SourceUnits) -> Optional[tuple[Sour
     low, high = unit.user_range
     if start < low or end > high:
         return None
-    start -= unit.shift
-    end -= unit.shift
-    if end > unit.length:
-        return None
-    return unit, start, end
+    return unit, start - unit.shift, end - unit.shift
 
 
 def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
@@ -241,16 +236,25 @@ def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
     return span is not None and _user_positions(span, units) is not None
 
 
-def _line_column(original: str, line_ends: list[int], offset: int) -> tuple[int, int]:
-    # C§5: `\n` ends a line (a `\r\n` ends at its `\n`); a lone `\r` does not.
+def _original_offset(unit: SourceUnit, position: int) -> int:
+    """Map a translated position to a code-point offset into the original text.
+
+    A position on the `\n` of an original `\r\n` maps to its `\r`, so a line end covers
+    the whole `\r\n` and the same text gives the same span from a file (whose translated
+    `\n` already maps to the `\r`) and from untranslated `-c`/`-p` text.
+    """
+    offset = position + bisect_left(unit.collapsed, position)
+    if offset > 0 and unit.original[offset - 1:offset + 1] == "\r\n":
+        offset -= 1
+    return offset
+
+
+def _line_column(line_ends: list[int], offset: int) -> tuple[int, int]:
+    # C§5: `\n` ends a line (a `\r\n` ends at its `\n`); a lone `\r` does not. Offsets never
+    # sit on the `\n` of a `\r\n` (`_original_offset`), so its `\r` is never a column.
     index = bisect_right(line_ends, offset - 1)
     line_start = line_ends[index - 1] + 1 if index else 0
-    column = offset - line_start + 1
-    # The `\r` of a `\r\n` counts toward offsets but is not a column, so a position on
-    # the `\n` has the same column as the `\r`.
-    if offset > line_start and original[offset - 1:offset + 1] == "\r\n":
-        column -= 1
-    return index + 1, column
+    return index + 1, offset - line_start + 1
 
 
 def convert(span: Optional[SourceSpan], units: SourceUnits) -> Optional[DiagnosticSpan]:
@@ -261,14 +265,14 @@ def convert(span: Optional[SourceSpan], units: SourceUnits) -> Optional[Diagnost
     if located is None:
         return None
     unit, start, end = located
-    start_offset = start + bisect_left(unit.collapsed, start)
-    end_offset = end + bisect_left(unit.collapsed, end)
+    start_offset = _original_offset(unit, start)
+    end_offset = _original_offset(unit, end)
     original = unit.original
     if end_offset > len(original):
         return None
     line_ends = [i for i, ch in enumerate(original) if ch == "\n"]
-    line, column = _line_column(original, line_ends, start_offset)
-    end_line, end_column = _line_column(original, line_ends, end_offset)
+    line, column = _line_column(line_ends, start_offset)
+    end_line, end_column = _line_column(line_ends, end_offset)
     return DiagnosticSpan(
         file=unit.display, line=line, column=column, end_line=end_line,
         end_column=end_column, start_offset=start_offset, end_offset=end_offset,
@@ -283,6 +287,21 @@ def tag(exc: BaseException, code: str, **params: Any) -> BaseException:
     try:
         setattr(exc, _SEED_ATTR, (code, dict(params)))
     except Exception:  # noqa: BLE001 - an exception refusing attributes is reported unclassified
+        pass
+    return exc
+
+
+def note_phase(exc: BaseException, phase: str) -> BaseException:
+    """Record the phase (`parse`, `load` or `eval`) on `exc` unless one is set, and return it.
+
+    The innermost boundary wins (design §2.4); an unknown phase is ignored.
+    """
+    if phase not in PHASES:
+        return exc
+    try:
+        if getattr(exc, _PHASE_ATTR, None) is None:
+            setattr(exc, _PHASE_ATTR, phase)
+    except Exception:  # noqa: BLE001 - an exception refusing attributes stays `eval`
         pass
     return exc
 
