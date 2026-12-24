@@ -90,10 +90,16 @@ VALID_RECORDS = [
 
 @pytest.mark.parametrize(("code", "params", "stored"), VALID_RECORDS)
 def test_make_accepts_a_valid_record_for_every_code(code, params, stored):
-    diag = D().make(code, "the message", params)
+    # A phase whose fallback code differs from `code`, so a wrongly rejected record shows.
+    phase = "parse" if code == "genia.load.unclassified" else "load"
+    diag = D().make(code, "the message", params, phase=phase)
     assert diag.code == code
     assert [(name, list(value) if isinstance(value, (list, tuple)) else value)
             for name, value in diag.params] == stored
+    # 0 == False in Python, so compare the kinds too: a bool must stay a bool.
+    assert [isinstance(value, bool) for _, value in diag.params] == [
+        isinstance(value, bool) for _, value in stored
+    ]
 
 
 # --- §2.2 validation and §7 fallback ---------------------------------------------------

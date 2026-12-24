@@ -205,6 +205,8 @@ def test_convert_crlf_in_command_text_ends_a_line():
     # -c text is not translated, but C§5 still counts \r\n as one line end.
     _expect(_command("x\r\nnope"), "<command>", 3, 7, file="<command>", line=2, column=1,
             end_line=2, end_column=5, start_offset=3, end_offset=7)
+    _expect(_command("x\r\nnope"), "<command>", 0, 7, file="<command>", line=1, column=1,
+            end_line=2, end_column=5, start_offset=0, end_offset=7)
 
 
 def test_convert_lone_cr_in_a_file_does_not_end_a_line():
