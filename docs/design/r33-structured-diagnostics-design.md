@@ -551,10 +551,10 @@ not CLI program errors and C§6 governs only the program modes. `-p` passes the
 | Situation | Behaviour |
 |---|---|
 | Unknown code, or a param that fails validation | Report under the phase's unclassified code, with the message unchanged and no params. The error is never dropped. A Phase 3 unit test enumerates producers, so this cannot happen without a red test |
-| `str(exc)` raises while reporting | **DF2** (§12) |
+| `str(exc)` raises while reporting | Keep the original code, params and span; `message` is the rendering failure's own message (A7, DF2). A RED test pins this with the `numeric-resource-limit` path |
 | Writing to stderr fails | Unchanged from today: a broken pipe is quiet, other write errors propagate. The exit status is unchanged |
 | Span conversion fails (no unit, positions `-1`, or a position out of range) | `span` is absent. Never invented |
-| JSON serialisation fails | Not expected: every value is typed by construction and lone surrogates are escaped (§5.2). If `json.dumps` still raises, that is a bug, reported under DF2's rule. JSON mode never falls back to human text (C§7.2) |
+| JSON serialisation fails | Not expected: every value is typed by construction and lone surrogates are escaped (§5.2). If `json.dumps` still raises, that is a bug, reported under A7's rule. JSON mode never falls back to human text (C§7.2) |
 | Exception refuses attributes | Reported unclassified with no span |
 | `GeniaQuietBrokenPipe` | Unchanged: never reported, exit 0 (V) |
 
@@ -723,16 +723,10 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   number, `stage_text` is `run`, the name the CLI help gives the wrapper step
   (`stdin |> lines |> <stage_expr> |> run`), and `mode` and `received` are as for any stage. The
   host-internal name `_pipe_run` never reaches the record.
-- **DF2. A message that cannot be rendered (needs a contract amendment).**
-  - **The case:** today `f"Error: {e}"` raising inside the CLI's `except` would escape as a Python
-    traceback. Since #1418, every known path raises at construction instead (V: the
-    `PatternOutcomeError` lazy `__str__` catches it), so this should not happen.
-  - **Why it is an amendment:** reporting the new failure in place of the original would drop the
-    original, which C§10.1 forbids, and linking the two is a `during` relation, which R33 does not
-    produce.
-  - **Recommendation:** keep the original record's code and params, and set its message to the
-    rendering failure's own message (for example `numeric-resource-limit`). The original is never
-    dropped, and #1441 later adds the `during` link.
+- **DF2. A message that cannot be rendered (decided 2026-12-23, contract amendment A7).** The
+  record keeps the original error's code, params and span, and `message` is the rendering
+  failure's own message, for example `numeric-resource-limit`. The original is never dropped
+  (C§10.1). #1441 later adds the `during` link to the rendering failure.
 - **DF3. MCP offsets and REPL text (decided 2026-12-23).** MCP `offset` values stay byte-identical
   through `legacy_offset` (§4.1). REPL parse messages follow C§4.2, as they share `str(exc)`.
 - **DF4. Option abbreviation `--d`.**
