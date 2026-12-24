@@ -438,8 +438,8 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   class Genia exposes to its Genia name, and returns `value` only for a foreign host object. The
   message keeps `_runtime_type_name`'s text, byte-identical (DF5, decided).
 
-  **The helper's names (V for the classes, P for the names, pending maintainer approval under
-  DF5).** These runtime classes reach `_runtime_type_name`'s class-name fallback today. Each
+  **The helper's names (V for the classes, P for the names, approved under DF5 on
+  2026-12-24).** These runtime classes reach `_runtime_type_name`'s class-name fallback today. Each
   name follows the existing lower-case, hyphenated convention (`model-provider`,
   `declassification-authority`):
 
@@ -885,7 +885,8 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   byte-identical, and give the param its name from a separate helper (§4.3). The helper covers
   every runtime value class Genia exposes, a unit test enumerates them, and the fixed fallback
   `value` is reached only by a foreign host object. Removing class names from the messages
-  themselves belongs with inherited host text in #1443.
+  themselves belongs with inherited host text in #1443. The class-to-name table in §4.3 was
+  approved as proposed on 2026-12-24.
 
 - **DF6. `arguments` when the arguments cannot be rendered (decided 2026-12-24).** In the §4.2
   construction path, the `no_case` record keeps its code, `function` and `arity`, and its message
