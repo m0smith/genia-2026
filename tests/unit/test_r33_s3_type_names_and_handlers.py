@@ -236,7 +236,8 @@ def test_retagged_cases_are_listed_in_the_cpp_gap_and_carry_the_tag():
     from tools.spec_runner.loader import discover_specs
 
     gaps = json.loads((REPO_ROOT / "spec" / "known_host_gaps.json").read_text(encoding="utf-8"))
-    listed = {name for gap in gaps["gaps"] if gap["capability"] == "diagnostic_locations"
+    listed = {name for gap in gaps["gaps"]
+              if gap["capability"] == "diagnostic_locations" and gap["affected_host"] == "cpp"
               for name in gap["affected_tests"]}
     assert len(S3_RETAGGED) == 70
     assert S3_RETAGGED <= listed

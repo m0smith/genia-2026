@@ -575,3 +575,127 @@ def test_lone_carriage_return_does_not_end_a_line(tmp_path: Path):
     (tmp_path / "cr.genia").write_bytes(b"x = 1\rnope\n")
     record = _record(["cr.genia"], cwd=tmp_path)
     assert record["span"] == _span("cr.genia", 1, 7, 1, 11, 6, 10)
+
+
+# --- GREEN review of #1451 (Codex, OpenClaw) -------------------------------------------------
+
+
+def test_note_span_never_replaces_the_error_when_existing_metadata_is_malformed():
+    """An exception class carrying a non-span `__genia_span__` must not break annotation."""
+    from genia import diagnostics
+    from genia.lexer import SourceSpan
+
+    class Fault(Exception):
+        """A host error whose class happens to define the span attribute."""
+
+        __genia_span__ = "host metadata"
+
+    units = diagnostics.SourceUnits()
+    units.register_text("<command>", "boom()", display="<command>", user=True)
+    error = Fault("original")
+    diagnostics.note_span(error, SourceSpan("<command>", 1, 1, 1, 6, 0, 6), units)
+    assert str(error) == "original"
+    diag = diagnostics.build(error, units=units)
+    assert diag.message == "original"
+
+
+def test_note_span_ignores_a_span_that_is_not_a_source_span():
+    from genia import diagnostics
+
+    units = diagnostics.SourceUnits()
+    units.register_text("<command>", "x", display="<command>", user=True)
+    error = RuntimeError("original")
+    diagnostics.note_span(error, "not a span", units)  # type: ignore[arg-type]
+    assert diagnostics.build(error, units=units).message == "original"
+
+
+def test_genia_type_name_is_total():
+    """`received` is computed on the failure path, so it must never raise (falls back)."""
+    from genia import diagnostics
+
+    class Hostile:
+        """A foreign object whose class lookup raises."""
+
+        @property
+        def __class__(self):  # noqa: D401 - deliberately hostile
+            """Raise on any class inspection."""
+            raise RuntimeError("no class for you")
+
+    assert diagnostics.genia_type_name(Hostile()) == "value"
+
+
+def test_pipeline_tail_stage_cause_points_at_the_stage_not_the_outer_call():
+    """C§5.1 row 3: `g(x) = x |> f` called from `h(x) = g(x)`; both spans are the `f` stage."""
+    source = "f(0) = 1\ng(x) = x |> f\nh(x) = g(x)\nh(2)"
+    record = _record(["-c", source])
+    stage = _command_span(source, "f", occurrence=3)
+    assert record["code"] == "genia.pipeline.stage_failed"
+    assert record["span"] == stage
+    assert record["related"][0]["code"] == "genia.match.no_case"
+    assert record["related"][0]["span"] == stage
+
+
+def test_preserved_host_stage_error_reports_the_stage_span():
+    """A preserved error (not wrapped) still gets the innermost user-source span: the stage."""
+    source = 'import python.json as j\n"!" |> j.loads'
+    record = _record(["-c", source])
+    assert record["message"].startswith("python.json/loads invalid JSON:")
+    assert record["span"] == _command_span(source, "j.loads")
+
+
+def test_extend_with_an_undefined_alias_reports_the_alias():
+    source = "extend missing.get(x) = x"
+    record = _record(["-c", source])
+    assert record["code"] == "genia.name.undefined"
+    assert record["params"] == {"name": "missing"}
+    assert record["span"] == _command_span(source, "missing")
+
+
+def test_use_with_an_undefined_contribution_alias_reports_that_alias(tmp_path: Path):
+    (tmp_path / "base.genia").write_text("open f(0) = 1\n", encoding="utf-8")
+    (tmp_path / "main.genia").write_text(
+        "import base\nuse f from base with missing\nf(0)\n", encoding="utf-8")
+    record = _record(["main.genia"], cwd=tmp_path)
+    assert record["code"] == "genia.name.undefined"
+    assert record["params"] == {"name": "missing"}
+    assert record["span"] == _span("main.genia", 2, 22, 2, 29, 33, 40)
+
+
+def test_explicit_pipe_run_keeps_its_spelling_in_stage_text():
+    """Only the `-p` wrapper's own `_pipe_run` is shown as `run` (DF1)."""
+    record = _record(["-c", "1 |> _pipe_run"])
+    assert "at _pipe_run [" in record["message"]
+    assert record["params"]["stage_text"] == "_pipe_run"
+
+
+def test_entry_symlink_loop_is_a_load_failure_without_a_span(tmp_path: Path):
+    loop = tmp_path / "loop.genia"
+    try:
+        loop.symlink_to(loop)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    record = _record(["loop.genia"], cwd=tmp_path)
+    assert record["code"] == "genia.load.unclassified"
+    assert "span" not in record
+
+
+def test_recursion_error_while_rendering_arguments_is_not_converted(monkeypatch):
+    """Design §1: only a rendering failure such as the numeric limit becomes A7's message."""
+    import genia.evaluator as evaluator
+    from genia.callable import _no_case_error
+
+    def overflow(args):
+        """Fail the way an unbounded recursion would."""
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(evaluator, "_format_args_for_diagnostic", overflow)
+    with pytest.raises(RecursionError):
+        _no_case_error(lambda rendered: rendered, function="f", args=(1,))
+
+
+def test_grouped_callee_stage_message_is_unchanged():
+    """The wider call span must not change the stage text or line in today's message."""
+    source = "[1] |> (nope)(1)"
+    record = _record(["-c", source])
+    assert record["message"].startswith("pipeline stage 1 failed in Value mode at ")
+    assert "[<command>:1]" in record["message"]
