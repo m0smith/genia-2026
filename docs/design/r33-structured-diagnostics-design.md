@@ -2,7 +2,7 @@
 
 **Status: DRAFT for maintainer review (#1277).** It is not accepted. The accepted contract,
 [`r33-structured-diagnostics-contract.md`](r33-structured-diagnostics-contract.md) at
-`642b20c0`, is the design boundary and is not reopened. It covers P1–P7, A1–A6, the corrections and
+`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary and is not reopened. It covers P1–P7, A1–A6, the corrections and
 R1–R14, all on [#1276](https://github.com/m0smith/genia-2026/issues/1276). This document adds no
 public behaviour, contains no executable tests and changes no normative document. `GENIA_STATE.md`
 remains the authority for implemented behaviour.
@@ -42,7 +42,7 @@ human line and the JSON line come from that one record (C§10.6).
 class Diagnostic:
     code: str
     message: str
-    params: tuple[tuple[str, object], ...]   # ordered as the registry lists them
+    params: tuple[tuple[str, object], ...]   # ordered as the registry lists them; may be empty
     span: DiagnosticSpan | None              # omitted from JSON when None (C§3)
     help: tuple[str, ...] = ()               # omitted when empty
     related: tuple[RelatedEntry, ...] = ()   # omitted when empty
@@ -50,8 +50,9 @@ class Diagnostic:
     severity: str = "error"
 ```
 
-`None`, empty tuples and `0` are Python-internal markers for "absent". The JSON projection never
-writes `null` (C§10.3). `RelatedEntry` adds `relation` and `of` to the same fields, without `help`
+`None`, an empty `help` or `related` and a `related_truncated` of `0` are Python-internal markers
+for "absent". `params` is the exception: C§3 makes it always present, so an empty tuple is written
+as `{}`. The JSON projection never writes `null` (C§10.3). `RelatedEntry` adds `relation` and `of` to the same fields, without `help`
 or nested `related`.
 
 `DiagnosticSpan` has `file`, `line`, `column`, `end_line`, `end_column`, `start_offset` and
@@ -160,7 +161,10 @@ When a source string is about to be lexed, the host registers a `SourceUnit` und
 | `user_range` | For `<pipe>` only: the translated `[start, end)` range of the user's text inside the wrapper |
 | `shift` | For `<pipe>` only: the user text's starting index in the wrapper, subtracted from positions |
 
-**Reading (P).** Each source read changes in one place. The file is decoded with `newline=""`,
+**Reading (P).** Each source read changes in one place. The file is opened with
+`open(path, encoding="utf-8", newline="")`, not `Path.read_text(newline=)`, which needs Python
+3.13 while the package supports 3.10 (V: `requires-python = ">=3.10"`). Package resources use the
+same through their opened stream. That decoding
 which gives `original`. The text that is lexed is computed from `original` with the same
 translation Python applies (`\r\n` → `\n`, then lone `\r` → `\n`). So the lexed text, and
 therefore evaluation, string literal values and existing messages, are byte-identical to today.
@@ -182,14 +186,18 @@ The read sites are:
   `<genia>/std/prelude/flow.genia`.
 - **`-c` / `-p`:** `<command>` / `<pipe>`.
 
-The table is process-wide and keyed by load key. Entries are small apart from `original`, and a
-key is registered at most once, because the loaders already cache by key. Concurrent registration
-uses the existing `_BINDING_LOCK`.
+**Scope.** The table lives on the runtime root `Env` (`root.source_units`), so each program run
+has its own, and in-process runs, tests and the MCP worker never share entries. A unit is
+registered on **every** lex and overwrites any earlier entry with the same key. That matters for
+`<pipe>`, which is lexed twice: `_validate_pipe_mode_expr` lexes the user's text alone (shift 0),
+then `run_source` lexes the wrapper (with its shift). A validation failure is reported before the
+wrapper is lexed, so each span is converted against the unit it came from. Library loads share
+their root, under the existing `_BINDING_LOCK`.
 
 ### 3.3 Converting a parser span (P)
 
 `diagnostics.convert(span: SourceSpan) -> DiagnosticSpan | None`:
-1. Look up the unit by `span.filename`. With no unit, or with `user` false, return `None`.
+1. Look up the unit by `span.filename` in the reporting run's `root.source_units`. With no unit, or with `user` false, return `None`.
 2. From the parser span, recover translated start and end positions. The parser keeps them
    (below). Make the end exclusive. For `<pipe>`, return `None` unless the span lies inside
    `user_range`, then subtract `shift`.
@@ -227,12 +235,17 @@ except Exception as exc:
     raise
 ```
 
+The same `try/except` wraps `Evaluator.eval_tail`, because tail positions reach `eval_call` and
+`eval_pipeline` directly without passing through `eval` (V: `eval_tail`, evaluator.py about line
+965). Phase 4 lists every other direct `self.eval_*` call that bypasses `eval` and either routes it
+through `eval` or wraps it the same way. A RED case covers a tail-position call in a function body
+and in a `case` arm.
+
 `note_span` sets `__genia_span__` only when it is absent **and** the span's unit is user source.
 Inner `eval` frames run their `except` first, so the innermost user-source node wins. Library
 nodes are skipped, so the first user-source node outside the library call wins (the C§5.1 table,
-row 2). **V:** Python 3.11+ `try` costs nothing on the no-exception path, so the hot path only
-pays an attribute lookup when an exception passes. Phase 4 measures this with the existing
-performance tests.
+row 2). **V:** on Python 3.11+ a `try` costs nothing on the no-exception path; on 3.10 it costs one
+setup instruction per `eval`. Phase 4 measures both with the existing performance tests.
 
 **C§5.1 rows that the hook does not reach on its own:**
 
@@ -256,12 +269,20 @@ re-tagged by the first user-source frame. It applies the same way to every code 
 - `expected`, a tuple of rendered items;
 - `found`, a rendered token, `"end of input"`, or absent;
 - `incomplete`;
-- the source span.
+- the source span;
+- `legacy_offset`: the position today's message embeds as ` at N`, or absent where today's
+  message has none (DF3, decided).
 
 All 91 raise sites change from `SyntaxError(...)` to a small family of constructors (§4.1.2).
 `GeniaSyntaxError` stays a `SyntaxError`, so every existing catch still works. For the parse
-protocol, the adapter reports `type: GeniaSyntaxError`'s base name: Phase 4 sets `type` to
-`SyntaxError` explicitly for this class, so hosts and old cases see no change (§8.1).
+protocol, the adapter would report `type(e).__name__`, which is now `GeniaSyntaxError`, so Phase 4
+sets `type` to `SyntaxError` explicitly for this class. Hosts and old cases see no change (§8.1).
+
+**MCP offsets stay exactly as they are (DF3, decided).** `hosts/python/mcp_parse_capability.py`
+and `hosts/python/mcp_worker.py` read the MCP `offset` from the message with ` at (\d+)$` (V).
+Dropping ` at N` would make every offset absent. Both switch to `legacy_offset`, so each MCP
+`offset` value, including the cases where it is absent today, is byte-identical. This keeps the
+MCP envelope unchanged (C§10.7), and the R28 MCP conformance tests keep passing unchanged.
 
 **Seeding.** Its constructor tags the exception `genia.parse.syntax` with the params. A plain
 `SyntaxError` raised elsewhere, for example by host interop, carries no seed. It becomes its
@@ -285,12 +306,17 @@ phase's unclassified code. No code is ever inferred from the class name alone.
 
   In `found`, a variable-kind token renders as its source text, quoted (`"5"`), except `EOF`,
   which is `end of input`.
-- **Message templates:**
-  - `Expected X, found Y`;
-  - `Expected one of X, Y, found Z`;
-  - `Unexpected Y`.
+- **Message templates (C§4.2).** When `found` is present, the message is built from the fields
+  and nothing else:
+  - `Expected X, found Y` with one expected item;
+  - `Expected one of X, Y, found Z` with several, joined by `, `;
+  - `Unexpected Y` with none.
 
-  `Expected` lists the `expected` items joined by `, `, with no `or`.
+  No context words are added, so `import 5` gives `Expected identifier, found "5"`.
+- **When an error is "about one token" (P).** It is when the check's only complaint is that this
+  token was not wanted. Then `found` is set and the template applies. When the message gives a
+  reason in words, such as `cannot use reserved literal "nil" as a parameter`, it is about the
+  construct: `found` is absent, the words stay, and the span is still on the token (Appendix A).
 
 #### 4.1.2 Constructors (P)
 
@@ -298,14 +324,15 @@ phase's unclassified code. No code is ever inferred from the class name alone.
 |---|---|---|---|---|
 | `expected(tok, items)` | A check named what it wanted | `tok` | `tok` is `EOF` | `tok`. At `EOF` it is zero-width at the end |
 | `unexpected(tok)` | No specific expectation | `tok` | `tok` is `EOF` | Same |
-| `unclosed(opener)` | An open construct at end of input (R3) | absent | `true` | From the opener to the end of input |
+| `unclosed(opener, expected)` | An open construct at end of input (R3) | absent | `true` | From the opener to the end of input. `expected` is the closer the failing check named, when it named one |
 | `unterminated(kind, start)` | An unterminated string, triple-quoted string, glob or shell stage (R3) | absent | `true` | From `start` to the end of input |
-| `invalid(message, span, tok=None)` | Every other rejection. The message is in words | `tok` when the error is about that one token | `false` | `span` as listed in Appendix A |
+| `invalid(message, span)` | Every other rejection. The message is in words | absent | `false` | `span` as listed in Appendix A |
 
 **Open constructs (R3).** `Parser.__init__` makes one pass over the tokens with a bracket stack.
 It records each opener whose closer never appears. When `expected` or `unexpected` is about to
 raise at `EOF`, and some opener at or before the current position is unmatched, the parser raises
-`unclosed(innermost unmatched opener)` instead. So `f(1` and `(1 +` both give `Unclosed "("`.
+`unclosed(innermost unmatched opener, …)` instead. `expected` is carried over from an `expected`
+check and absent from an `unexpected` one. So `f(1` and `(1 +` both give `Unclosed "("`.
 `x = 1 +` has no open construct, so it stays `Unexpected end of input`.
 
 **V (probes on main):**
@@ -318,8 +345,7 @@ raise at `EOF`, and some opener at or before the current position is unmatched, 
 | `import 5` | `import expected a module name identifier, got '5' (NUMBER) at 7` |
 
 **Lexer open constructs.** An unterminated ordinary string is today's `Unexpected character '"'`
-at lexer.py:249. The lexer recognises it when the character is a quote, so the message becomes
-`Unterminated string`. The other `Unterminated …` sites already know their start.
+at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site is reached only after a quote, so its message becomes `Unterminated string`. The other `Unterminated …` sites already know their start.
 
 **Appendix A** lists all 91 sites with the new message, `found`, span and reachability.
 
@@ -329,15 +355,16 @@ at lexer.py:249. The lexer recognises it when the character is a quote, so the m
 |---|---|---|
 | `genia.name.undefined` | environment.py:669, 695, 944, 983 | `name` |
 | `genia.match.no_function` | callable.py:443, 516, 1044, 1952 | `function`, `arity`, `available` as a list built from the same data `_available_text` joins |
-| `genia.match.no_case`, named | callable.py:480, 825, 1068; evaluator.py:961 | `function`, `arity`, `arguments` (the same `_format_args_for_diagnostic` string the message embeds) |
-| `genia.match.no_case`, anonymous | evaluator.py:963, 1551 | `arity`, `arguments` |
+| `genia.match.no_case`, named | callable.py:480, 825, 1068; evaluator.py:961 (`eval_case_expr` with a function name, which is how `case` bodies of named functions report) | `function`, `arity`, `arguments` (the same `_format_args_for_diagnostic` string the message embeds) |
+| `genia.match.no_case`, anonymous | evaluator.py:963 (`eval_case_expr` without a name, the `case` expression site), 1551 | `arity`, `arguments` |
 | `genia.match.no_case`, plain lambda (R14) | evaluator.py:1541, 1543 | `arity`, `expected_arity`, `at_least` (`False` at 1541, `True` at 1543) |
 
 - **`arguments` is computed once.** The message and the param use the same rendered string, so
   the two cannot disagree. It is inherited text under R11. A protected value renders as
   `<protected>`, as today (V: `f([token])` gives `… with arguments [[<protected>]]`).
-- **`available` keeps today's order.** The list is built from the group's arities in the same order
-  `_available_text` prints them, each item as `name/arity`.
+- **`available` keeps today's order and spelling.** The list is built by the same expression
+  `_available_text` joins (V: callable.py about line 445), so each item is exactly what the message
+  shows: `name/arity`, or `name/arity+` for a varargs shape.
 - **`OpenFunctionNoMatchingFunctionError` and `OpenFunctionNoMatchingCaseError`** (callable.py,
   about lines 1035 and 1056) are tagged in their constructors, so their subclass behaviour is kept.
 
@@ -349,7 +376,8 @@ at lexer.py:249. The lexer recognises it when the character is a quote, so the m
 - `mode`: `_pipeline_stage_mode` without its trailing ` mode`, giving `Value`, `Flow` or
   `Explicit bridge` (V);
 - `stage_text`: `_render_pipeline_stage(node)`;
-- `received`: `_runtime_type_name(stage_input)`.
+- `received`: `_runtime_type_name(stage_input)`, the same function the message uses. It is the
+  C§4.8 type-name source for R33, so the param and the message agree.
 
 It also sets `__genia_span__` to the stage node's span (C§4.5). The inner exception stays as
 `__cause__` (V: `raise wrapped from exc`), and §2.3 builds the `cause` entry from it. A preserved
@@ -358,21 +386,25 @@ code. `_deferred_stage_error` goes through the same function, so tail stages are
 way.
 
 **Pipe mode (`-p`):**
-- **`_format_pipe_mode_error` returns `(message, help_lines)`.** Every branch already builds its
-  lines separately, as a `parts` list or as two f-strings, so this is a mechanical change and
-  nothing is split from joined text. The human path prints `Error: {message}`, then the `-->` line
-  (§5.1), then each help line. That is today's text with the location line inserted (R5).
+- **`_format_pipe_mode_error` returns `(message, help_lines)`.** Today it returns one string
+  (V: errors.py). Branches that build separate lines, a `parts` list joined with `\n` or an f-string
+  ending in `\n`, return those later lines as `help`. Guidance a branch appends **on the same
+  line**, such as `f"{detail}. Use -c/--command …"` or the `received some` branch, stays in
+  `message`, so no text is split out of a line. The human path prints `Error: {message}`, then the
+  `-->` line (§5.1), then each help line. That is today's text with the location line inserted
+  (R5).
 - **Spans.** Only nodes inside `user_range` are user source (§3.2). So a failure in the user's
   stage gets a span inside the `-p` text, and a failure in `stdin`, `lines` or `_pipe_run` gets
   none (R5).
 - **Wrong-shaped text.** `_validate_pipe_mode_expr` raises its three `ValueError`s tagged
   `genia.parse.unclassified` (R5), with `__genia_phase__ = "parse"`.
   - The `stdin` and `run` cases carry the span of the offending `Var` node.
-    `_scan_pipe_mode_reserved_usage` returns the first such node instead of a bool.
+    `_scan_pipe_mode_reserved_usage` returns the first such node for each name instead of its
+    `(bool, bool)` pair (V).
   - The several-statements case carries the span of the second statement.
-- **Wrapper-stage failures.** Some pipe-mode failures are a `genia.pipeline.stage_failed` for the
-  wrapper's own `_pipe_run` stage, such as "Pipe mode stage must produce a flow". Design finding
-  **DF1** (§12) applies to these.
+- **Wrapper-stage failures.** A failure of the wrapper's own `_pipe_run` stage, such as "Pipe mode
+  stage must produce a flow", gets the code it would get anywhere else (C§5, R5):
+  `genia.pipeline.stage_failed`, with its `cause`. Its params are design finding **DF1** (§12).
 
 ### 4.4 Usage errors (C§4.6) (P)
 
@@ -419,8 +451,12 @@ Output is deterministic: the order is fixed, and no `set` or `dict` iteration or
 
 **Values.** Param values are Python `int`, `str`, `bool` or `list[str]` by construction (§2.2).
 `bool` is checked before `int`, so `at_least` is `true`, not `1`. A value of any other type
-cannot get past validation. So the serialiser never sees a runtime value, and serialisation
-cannot fail on content (§7).
+cannot get past validation. So the serialiser never sees a runtime value.
+
+**Lone surrogates (V).** Text from argv or a path can hold lone surrogates (Python's
+`surrogateescape`), which have no UTF-8 form. The projection writes each one as a JSON `\uDCxx`
+escape, the only form JSON has for it. That is one of "the escapes JSON requires" (C§7.2), it is
+deterministic, and the line can then always be encoded.
 
 ### 5.3 Framing (R9) (P)
 
@@ -460,12 +496,22 @@ valid.
 3. **The selected mode.** If it is the REPL, `--test` or `--debug-stdio`, and either option was
    given, that is a usage error (P4, R8, point 5), in the selected format.
 
+**Choosing the format when parsing stops.** JSON is selected exactly when `ns.error_format`
+equals `"json"` at that moment. Any other value, including a bad one, selects human.
+
+**Abbreviations (V).** argparse accepts unique prefixes (`allow_abbrev` defaults to true). Today
+`--d` means `--debug-stdio`; once `--diagnostic-related-limit` exists, `--d` is ambiguous and
+becomes a usage error. This is design finding **DF4** (§12).
+
 **Space form and `--`.** argparse provides the space form. It stops at `--` before the parser
 sees anything (V: `terminator_index` handling), so options after `--` are program data (R8,
 point 2).
 
-**`serve` and `test` subcommands.** These are handled before the main parser (V). They never see
-these options, and their usage errors stay human (R8, point 4).
+**`serve` and `test` subcommands.** These are handled before the main parser (V). They never
+accept these options, and their usage errors stay human (R8, point 4). **V:** today
+`genia test --error-format=json` has exactly one argument after `test`, so it tries to run a file
+with that name. Each subcommand's own parser therefore rejects a file argument that begins with
+`--error-format` or `--diagnostic-related-limit` as a human usage error (C§7.1, P4).
 
 ### 6.2 Usage errors in either format (C§4.6, R8) (P)
 
@@ -483,7 +529,7 @@ raised later by `_select_execution_mode` (`parser.error(...)`) see the complete 
 - **Human:** `parser.print_usage(sys.stderr)`, then `f"{prog}: error: {message}\n"`, then exit 2.
   This is argparse's own `error` body, so the output is byte-identical (V: CPython `argparse`
   `ArgumentParser.error`).
-- **JSON:** one line with `genia.cli.usage`, `message = f"error: {message}"` and no params or span.
+- **JSON:** one line with `genia.cli.usage`, `message = f"error: {message}"` , `params: {}` and no span.
   It is written to `sys.stderr`, since no runtime sink exists yet, and the process exits 2.
 
 ### 6.3 The reporter (P)
@@ -505,8 +551,9 @@ not CLI program errors and C§6 governs only the program modes. `-p` passes the
 |---|---|
 | Unknown code, or a param that fails validation | Report under the phase's unclassified code, with the message unchanged and no params. The error is never dropped. A Phase 3 unit test enumerates producers, so this cannot happen without a red test |
 | `str(exc)` raises while reporting | **DF2** (§12) |
+| Writing to stderr fails | Unchanged from today: a broken pipe is quiet, other write errors propagate. The exit status is unchanged |
 | Span conversion fails (no unit, positions `-1`, or a position out of range) | `span` is absent. Never invented |
-| JSON serialisation fails | Impossible by construction (§5.2). As a defence, the reporter falls back to the human rendering of the same record, so the error is still reported, and exits with the same status |
+| JSON serialisation fails | Not expected: every value is typed by construction and lone surrogates are escaped (§5.2). If `json.dumps` still raises, that is a bug, reported under DF2's rule. JSON mode never falls back to human text (C§7.2) |
 | Exception refuses attributes | Reported unclassified with no span |
 | `GeniaQuietBrokenPipe` | Unchanged: never reported, exit 0 (V) |
 
@@ -577,8 +624,9 @@ Run as `genia uni.genia`, today it prints `Error: Undefined name: nope` (V).
 
 **Parser failure.**
 - `genia -c 'f(1'` prints `Error: Unclosed "("` and `  --> <command>:1:2`.
-- JSON params are `{"expected":[")"],"incomplete":true}`, with no `found` (R3). `expected` is
-  listed because the failing check named `")"`.
+- JSON params are `{"expected":["\")\""],"incomplete":true}`, with no `found` (R3). The item is
+  the token rendering `")"`, so it is quoted inside the JSON string. `expected` is listed because
+  the failing check named the closer.
 - The span runs from offset 1 to 3, the end of input.
 
 **Type misuse.** `genia -c '1 + "a"'` is not an error today (V). It prints
@@ -598,7 +646,7 @@ values are unchanged (C§10.7), so neither renderer is involved.
 **Unknown host exception.** `genia missing.genia` prints
 `Error: [Errno 2] No such file or directory: 'missing.genia'` (V).
 - Human output is unchanged, with no location line (unclassified).
-- JSON is `{"schema":"genia.diagnostic.v1","code":"genia.load.unclassified","severity":"error","message":"[Errno 2] No such file or directory: 'missing.genia'"}`.
+- JSON is `{"schema":"genia.diagnostic.v1","code":"genia.load.unclassified","severity":"error","message":"[Errno 2] No such file or directory: 'missing.genia'","params":{}}`.
 - The message is inherited host text (R11), and the program file has no span (C§5.1).
 
 **Pipeline with a cause.** `genia -c '[1, 2] |> map((x) -> x + nope)'` prints
@@ -608,7 +656,10 @@ values are unchanged (C§10.7), so neither renderer is involved.
 - JSON adds `"related":[{"relation":"cause","of":0,"code":"genia.name.undefined","message":"Undefined name: nope","params":{"name":"nope"},"span":{…the nope reference…}}]`.
 
 **Absent location.** In `genia -p 'collect'`, the stage returns a list, and the failure is
-`_pipe_run`'s, in the wrapper. No span, and no location line. Its code depends on DF1.
+`_pipe_run`'s, in the wrapper (V: `Error: Pipe mode stage must produce a flow; received list. Use
+-c/--command when you want a final value such as …`). The whole line is `message`, because the
+guidance is on the same line, so there is no `help`. No span and no location line. The code is
+`genia.pipeline.stage_failed`, with params per DF1.
 
 ## 10. Phase 3 RED obligations (P)
 
@@ -625,60 +676,76 @@ where an observable CLI or parse result exists, and the rest are unit tests.
    - a padded shell stage;
    - zero-width spans at end of input;
    - `-p` offsets inside the user's text.
-4. **Parse:** every reachable Appendix A site as a shared case. Unreachable sites get unit tests.
+4. **Parse:** every reachable Appendix A site as a shared case, with its message built per §4.1.1. Unreachable sites get unit tests.
    Also each R3 open construct, a kind name in `expected`, and the migrated 32 parse files and at
-   least 6 changed `spec/error` cases.
+   least 6 changed `spec/error` cases. One check confirms that `spec/error` and `spec/parse`
+   agree on each parse message (C§14). MCP `offset` values are unchanged for every parse probe in
+   the R28 MCP tests, plus `f(1`, `x = 1 +`, `"abc` and `import 5` (DF3).
 5. **No-match:** a pattern miss, an arity miss, an anonymous pattern lambda (R12), both plain
    lambda messages (R14, including the existing `r30-map2-arity.yaml`), and `available` order.
-6. **Pipeline:** the cause entry, `Explicit bridge` mode, a tail-stage failure, a preserved error
+6. **Protected values:** a no-match whose arguments hold a protected value, nested in a list,
+   asserting the sentinel is absent from both renderings (C§9).
+7. **Pipeline:** the cause entry, `Explicit bridge` mode, a tail-stage failure, a preserved error
    (no wrap), and limit 0.
-7. **Pipe mode:** a failure in the user text, a wrapper failure, each wrong-shape message with its
+8. **Pipe mode:** a failure in the user text, a wrapper failure, each wrong-shape message with its
    span, and guidance as `help`.
-8. **CLI:**
+9. **CLI:**
    - the R8 cases: last wins both ways, the space form, after `--`, P4 for each excluded mode, and
      `serve` and `test` staying human;
    - usage errors byte-identical in human mode and as JSON;
-   - the related-limit validation, including `+5` and `1_0`.
-9. **Framing:** the four R9 byte cases.
-10. **Unchanged:** the remaining exact-stderr cases pass untouched. The REPL output is unchanged.
+   - the related-limit validation, including `+5` and `1_0`;
+   - `genia test --error-format=json` and `genia serve --error-format=json` as human usage errors;
+   - a lone surrogate in a path, in JSON mode.
+10. **Framing:** the four R9 byte cases.
+11. **Unchanged:** the remaining exact-stderr cases pass untouched. REPL output is unchanged
+    except for parse messages, which follow C§4.2 there too (DF3, decided).
 
 ## 11. Implementation slices (P)
 
-Each slice is a RED commit, then a GREEN commit citing it, in its own PR. The order is S1, then
-S2, then S3, with S4 able to run alongside S3 after S1.
+Each slice is a RED commit, then a GREEN commit citing it, in its own PR. The slices land strictly
+in order, S1, S2, S3, S4, because each one uses the previous one: S2 uses S1's model, S3 uses S2's
+reporter, and S4 uses S2's reporter and S3's `-->` line, `diagnostic_locations` and gap entry.
 
 | Slice | Content | Visible change |
 |---|---|---|
 | **S1 Model** | `diagnostics.py` (record, registry, `tag`, `note_span`, `build`, both renderers), source units and newline mapping, `SourceSpan` positions, `Token.end` | None. Unit tests only |
 | **S2 CLI** | The two options, usage errors through `_GeniaArgumentParser`, the reporter, sink framing. Every error is unclassified until S3 and S4 tag producers | New options. Default output unchanged |
 | **S3 Runtime producers** | Phase tagging, the span hook, `TailCall.span`, names, matches, pipeline and pipe mode with `help`, the `-->` line, `diagnostic_locations`, and the C++ gap | About 84 exact-stderr cases gain the location line (C§14) |
-| **S4 Parse** | `GeniaSyntaxError` and constructors at all 91 sites, open constructs, kind names, the protocol `diagnostic` key, the parse case migration, `diagnostics_json`, and the C++ gap | Parse messages change (C§4.2). At least 6 more cases gain the location line |
+| **S4 Parse** | `GeniaSyntaxError` and constructors at all 91 sites, open constructs, kind names, `legacy_offset` and the two MCP readers, the protocol `diagnostic` key, the parse case migration, `diagnostics_json`, and its C++ gap | Parse messages change (C§4.2). At least 6 more cases gain the location line |
 
 Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is accepted (D4).
 
 ## 12. Findings needing a maintainer decision
 
-- **DF1. Pipe-mode wrapper-stage failures.**
+- **DF1. Params for a pipe-mode wrapper-stage failure.**
   - **The case:** when `_pipe_run` fails, for example because the user's stage returned a list,
-    the exception is a `genia.pipeline.stage_failed` for the wrapper's stage 4. `stage_text` would
-    be `_pipe_run`, a host-internal name, and `_format_pipe_mode_error` replaces the message
-    entirely ("Pipe mode stage must produce a flow; …").
-  - **The question:** R5 says "today's message, normal code", but what the normal code is here
-    isn't settled.
-  - **Recommendation:** report the inner failure's code and params, with the pipe-mode message, no
-    span and no related entry. So it is `genia.eval.unclassified` for `run expected a flow`, and
-    `_pipe_run` never appears in params.
-- **DF2. A message that cannot be rendered.**
+    the exception is a `genia.pipeline.stage_failed` for the wrapper's last stage, with a `cause`.
+    That is the code it would get anywhere else (C§5, R5), so the code is settled.
+  - **The open question:** its params. `_render_pipeline_stage` would give `stage_text` as
+    `_pipe_run`, a host-internal name, and `_format_pipe_mode_error` replaces the whole message,
+    so the stage number and text no longer appear in it.
+  - **Recommendation:** `stage` is the evaluator's stage number, as for any stage, and
+    `stage_text` is `run`, the name the CLI's own help gives the wrapper
+    (`stdin |> lines |> <stage_expr> |> run`). `mode` and `received` are as for any stage. No
+    host-internal name reaches the record.
+- **DF2. A message that cannot be rendered (needs a contract amendment).**
   - **The case:** today `f"Error: {e}"` raising inside the CLI's `except` would escape as a Python
     traceback. Since #1418, every known path raises at construction instead (V: the
     `PatternOutcomeError` lazy `__str__` catches it), so this should not happen.
-  - **Recommendation:** if `str(exc)` still raises, report that new failure in place of the
-    original, by the same rules, and exit 1. Linking the two with `during` is #1441's job.
-- **DF3. MCP and REPL message text.** The parse message change (C§4.2) also changes the text that
-  the MCP parse and run tools return, and what the REPL prints, because both use `str(exc)`. The
-  MCP envelope is unchanged (C§10.7).
-  - **Recommendation:** accept this as part of the parse migration. The S4 docs list both, and
-    any MCP fixture asserting parse text is updated in S4's RED commit.
+  - **Why it is an amendment:** reporting the new failure in place of the original would drop the
+    original, which C§10.1 forbids, and linking the two is a `during` relation, which R33 does not
+    produce.
+  - **Recommendation:** keep the original record's code and params, and set its message to the
+    rendering failure's own message (for example `numeric-resource-limit`). The original is never
+    dropped, and #1441 later adds the `during` link.
+- **DF3. MCP offsets and REPL text (decided 2026-12-23).** MCP `offset` values stay byte-identical
+  through `legacy_offset` (§4.1). REPL parse messages follow C§4.2, as they share `str(exc)`.
+- **DF4. Option abbreviation `--d`.**
+  - **The case:** argparse accepts unique prefixes. `--d` means `--debug-stdio` today, and becomes
+    ambiguous once `--diagnostic-related-limit` exists, so it would turn into a usage error.
+  - **Recommendation:** accept this. Abbreviations are argparse behaviour that Genia never
+    documented, and every documented spelling keeps working. The alternative, turning off
+    abbreviations entirely, breaks every prefix at once.
 
 ## 13. Exclusions
 
@@ -719,51 +786,51 @@ Line numbers are on `main` `aa6197fa` (V; 91 sites, 62 parser, 16 lexer, 4 lower
 | Site | Today (shape) | New message | Ctor | Span | Reach |
 |---|---|---|---|---|---|
 | parser.py:159 | `Expected RPAREN, got EOF` | `Expected ")", found end of input`, or `Unclosed "("` when an opener is open; with a token: `Expected ")", found "x"` | expected / unclosed | T, E or O | V |
-| parser.py:185 | `… cannot use reserved literal 'nil' as a parameter` | `{context} cannot use reserved literal "nil" as a parameter` | invalid, tok | T | R |
-| parser.py:187 | `… cannot use '_' as a parameter name` | `{context} cannot use "_" as a parameter name` | invalid, tok | T | R |
-| parser.py:293 | `… can only have one rest parameter` | `{context} can only have one rest parameter` | invalid, tok | T (second `..`) | R |
-| parser.py:296 | `Invalid … rest parameter token 'x' (KIND)` | `Expected identifier after "..", found "x"` | expected | T | R |
-| parser.py:302 | `… rest parameter must be final` | `{context} rest parameter must be final` | invalid, tok | T (the comma) | R |
+| parser.py:185 | `… cannot use reserved literal 'nil' as a parameter` | `{context} cannot use reserved literal "nil" as a parameter` | invalid | T | R |
+| parser.py:187 | `… cannot use '_' as a parameter name` | `{context} cannot use "_" as a parameter name` | invalid | T | R |
+| parser.py:293 | `… can only have one rest parameter` | `{context} can only have one rest parameter` | invalid | T (second `..`) | R |
+| parser.py:296 | `Invalid … rest parameter token 'x' (KIND)` | `Expected identifier, found "x"` | expected | T | R |
+| parser.py:302 | `… rest parameter must be final` | `{context} rest parameter must be final` | invalid | T (the comma) | R |
 | parser.py:307 | `Invalid … parameter token 'x' (KIND)` | `Expected one of identifier, "..", found "x"` | expected | T | R |
 | parser.py:328 | `Lambda can only have one rest parameter` | unchanged | invalid | N (second rest) | R |
 | parser.py:340 | `Lambda rest parameter must be final` | unchanged | invalid | N (rest parameter) | R |
-| parser.py:375 | `Prefix annotations must be followed by …, got 'x' (KIND)` | `Prefix annotations must be followed by a top-level function definition or simple-name assignment, found "x"` | invalid, tok | T | R |
+| parser.py:375 | `Prefix annotations must be followed by …, got 'x' (KIND)` | `Prefix annotations must be followed by a top-level function definition or simple-name assignment` | invalid | T | R |
 | parser.py:395 | `Format constructor requires call syntax: Format("...")` | unchanged | invalid | N (`Format`) | R |
 | parser.py:397, 798, 903, 1371 | `Assignment target must be a simple name` | unchanged | invalid | N (the target) | V (fixture `error-eval-assignment-target`) |
-| parser.py:406 | `import expected a module name identifier, got '5' (NUMBER)` | `Expected a module name, found "5"`, with `expected: [identifier]` | expected | T | V |
-| parser.py:417 | `import as expected an alias identifier, got …` | `Expected an alias name, found "x"`, with `expected: [identifier]` | expected | T | R |
-| parser.py:471 | `Function definition cannot use reserved parameter 'nil'` | `Function definition cannot use reserved parameter "nil"` | invalid, tok | T | R |
+| parser.py:406 | `import expected a module name identifier, got '5' (NUMBER)` | `Expected identifier, found "5"` | expected | T | V |
+| parser.py:417 | `import as expected an alias identifier, got …` | `Expected identifier, found "x"` | expected | T | R |
+| parser.py:471 | `Function definition cannot use reserved parameter 'nil'` | `Function definition cannot use reserved parameter "nil"` | invalid | T | R |
 | parser.py:474 | `Function declaration target must be a simple name` | unchanged | invalid | N (the target) | R |
-| parser.py:478 | `pattern/guard function headers cannot use ->` | unchanged | invalid, tok | T (`->`) | R |
+| parser.py:478 | `pattern/guard function headers cannot use ->` | unchanged | invalid | T (`->`) | R |
 | parser.py:499 | `pattern/guard function header cannot have a grouped case body` | unchanged | invalid | N (the body opener) | R |
 | parser.py:521 | `mixed-function-declaration-operators` | unchanged (an existing reason code; changing it is out of scope) | invalid | N (second operator) | R |
-| parser.py:539 | `pattern expected a name identifier, got …` | `Expected a pattern name, found "x"`, with `expected: [identifier]` | expected | T | R |
+| parser.py:539 | `pattern expected a name identifier, got …` | `Expected identifier, found "x"` | expected | T | R |
 | parser.py:547, 552 | `named pattern {name} expects exactly one parameter` | unchanged | invalid | N (the parameter list) | R |
 | parser.py:676 | `open clause with a grouped case body cannot also have a header guard` | unchanged, minus the position | invalid | N (the guard) | R |
 | parser.py:680 | `open clause with a grouped case body requires plain identifier parameters (dispatch belongs in the case arms)` | unchanged, minus the position | invalid | N (the parameters) | R |
 | parser.py:686 | `open-function-header-capture: 'x' is a header name of 'f' and is not bound in this clause` | `open-function-header-capture: "x" is a header name of "f" and is not bound in this clause` | invalid | N (the capture use) | V (fixture `error-r20-open-grouped-header-capture`) |
-| parser.py:707 | `open-function-redeclaration: 'f' is already declared open in this module` | `open-function-redeclaration: "f" is already declared open in this module` | invalid, tok | T (the name) | R |
-| parser.py:722 | `extend target must be spelled alias.name` | unchanged, minus the position | invalid, tok | T | R |
-| parser.py:739 | `use ... from expected a module alias identifier, got …` | `Expected a module alias, found "x"`, with `expected: [identifier]` | expected | T | R |
+| parser.py:707 | `open-function-redeclaration: 'f' is already declared open in this module` | `open-function-redeclaration: "f" is already declared open in this module` | invalid | T (the name) | R |
+| parser.py:722 | `extend target must be spelled alias.name` | unchanged, minus the position | invalid | T | R |
+| parser.py:739 | `use ... from expected a module alias identifier, got …` | `Expected identifier, found "x"` | expected | T | R |
 | parser.py:744 | `use ... from X expected 'with'` | `Expected "with", found "x"` | expected | T | R |
-| parser.py:752 | `use ... with expected a contribution module alias, got …` | `Expected a contribution module alias, found "x"`, with `expected: [identifier]` | expected | T | R |
-| parser.py:768 | `Annotation expected a name identifier, got …` | `Expected an annotation name, found "x"`, with `expected: [identifier]` | expected | T | R |
-| parser.py:772 | `Annotation @x expected a value expression, got …` | `Annotation @x expected a value expression, found "y"` | invalid, tok | T | R |
-| parser.py:784 | `Annotation @x must end at a newline before its target, got …` | `Expected end of line after annotation @x, found "y"`, with `expected: [end of line]` | expected | T | R |
+| parser.py:752 | `use ... with expected a contribution module alias, got …` | `Expected identifier, found "x"` | expected | T | R |
+| parser.py:768 | `Annotation expected a name identifier, got …` | `Expected identifier, found "x"` | expected | T | R |
+| parser.py:772 | `Annotation @x expected a value expression, got …` | `Annotation @x expected a value expression` | invalid | T | R |
+| parser.py:784 | `Annotation @x must end at a newline before its target, got …` | `Expected end of line, found "y"` | expected | T | R |
 | parser.py:895 | `Case expression must be final in a block` | unchanged | invalid | N (the case expression) | R |
-| parser.py:1033, 1051 | `some(...)` / `err(...) pattern expects at most 2 inner patterns` | unchanged, minus the position | invalid, tok | T (the third-item comma) | R |
-| parser.py:1040 | `err(...) pattern expects 1 or 2 inner patterns` | unchanged, minus the position | invalid, tok | T | R |
+| parser.py:1033, 1051 | `some(...)` / `err(...) pattern expects at most 2 inner patterns` | unchanged, minus the position | invalid | T (the third-item comma) | R |
+| parser.py:1040 | `err(...) pattern expects 1 or 2 inner patterns` | unchanged, minus the position | invalid | T | R |
 | parser.py:1060, 1064 | `named pattern X expects exactly one pattern argument` | unchanged | invalid | N (the argument list) | R |
 | parser.py:1077 | `..rest must be the final item in a list pattern` | unchanged | invalid | N (the rest item) | V (fixture `error-parse-bad-rest-pattern`) |
-| parser.py:1089 | `Invalid pattern token 'x' (KIND)` | `Unexpected "x" in pattern` | unexpected | T | R |
-| parser.py:1112 | `none(...) reason pattern expects a literal, symbol label, or _` | unchanged, minus the position | invalid, tok | T | R |
-| parser.py:1118, 1129 | `none(...) pattern expects 1 or 2` / `at most 2 inner patterns` | unchanged, minus the position | invalid, tok | T | R |
-| parser.py:1137, 1148 | `none(...) expects 1 or 2` / `at most 2 arguments` | unchanged, minus the position | invalid, tok | T | R |
+| parser.py:1089 | `Invalid pattern token 'x' (KIND)` | `Unexpected "x"` | unexpected | T | R |
+| parser.py:1112 | `none(...) reason pattern expects a literal, symbol label, or _` | unchanged, minus the position | invalid | T | R |
+| parser.py:1118, 1129 | `none(...) pattern expects 1 or 2` / `at most 2 inner patterns` | unchanged, minus the position | invalid | T | R |
+| parser.py:1137, 1148 | `none(...) expects 1 or 2` / `at most 2 arguments` | unchanged, minus the position | invalid | T | R |
 | parser.py:1243 | `Unexpected token 'x' (KIND)` | `Unexpected "x"`, `Unexpected end of input`, or `Unclosed "("` when an opener is open | unexpected / unclosed | T, E or O | V |
-| parser.py:1257 | `named access requires an identifier after '.'` | `Expected identifier after ".", found "x"` (or `found end of input`) | expected | T or E | V (`person.`) |
-| parser.py:1300 | `Invalid map key token 'x' (KIND)` | `Unexpected "x" as a map key` | unexpected | T | R |
-| parser.py:1344 | `Map pattern shorthand is only allowed for identifier keys` | unchanged, minus the position | invalid, tok | T (the key) | R |
-| parser.py:1350 | `Invalid map pattern key token 'x' (KIND)` | `Unexpected "x" as a map pattern key` | unexpected | T | R |
+| parser.py:1257 | `named access requires an identifier after '.'` | `Expected identifier, found "x"`, or `Expected identifier, found end of input` | expected | T or E | V (`person.`) |
+| parser.py:1300 | `Invalid map key token 'x' (KIND)` | `Unexpected "x"` | unexpected | T | R |
+| parser.py:1344 | `Map pattern shorthand is only allowed for identifier keys` | unchanged, minus the position | invalid | T (the key) | R |
+| parser.py:1350 | `Invalid map pattern key token 'x' (KIND)` | `Unexpected "x"` | unexpected | T | R |
 | parser.py:1379, 1383 | `{name}(...) expects exactly one argument` | unchanged | invalid | N (the call) | R |
 | parser.py:1410, 1416, 1422 | `delay`, `unquote`, `unquote_splicing(...) expects exactly one argument` | unchanged | invalid | N (the call) | R |
 | parser.py:1412, 1418, 1424 | `… does not accept spread arguments` | unchanged | invalid | N (the spread argument) | R |
@@ -791,5 +858,10 @@ Line numbers are on `main` `aa6197fa` (V; 91 sites, 62 parser, 16 lexer, 4 lower
   Python quoting change, as the mechanical rules say.
 - **`mixed-function-declaration-operators`** is an existing reason-code-style message. Renaming it
   would be a behaviour change outside this contract, so it stays.
-- **`expected` items** are listed only where the row shows them. Other `invalid` rows carry
-  `expected: []` and say what is wrong in words (A2).
+- **`expected` and `found`** appear only on `expected`, `unexpected` and `unclosed` rows, and
+  those messages are built from the fields with no added words (C§4.2). `invalid` rows have no
+  `found` and no `expected`; their message says in words what is wrong (A2), and their span is
+  still on the token or node shown.
+- **Context lost by the templates.** Messages such as today's `import expected a module name
+  identifier` become `Expected identifier, found "5"`. The span still points at the token, so the
+  location line shows where. This follows C§4.2's template rule as written.
