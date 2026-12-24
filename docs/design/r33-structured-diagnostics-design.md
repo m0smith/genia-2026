@@ -2,8 +2,8 @@
 
 **Status: DRAFT for maintainer review (#1277).** It is not accepted. The accepted contract,
 [`r33-structured-diagnostics-contract.md`](r33-structured-diagnostics-contract.md) at
-`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary and is not reopened. It covers P1–P7, A1–A6, the corrections and
-R1–R14, all on [#1276](https://github.com/m0smith/genia-2026/issues/1276). This document adds no
+`642b20c0` (merged to `main` as `0561ff6c`), is the design boundary. It covers P1–P7, A1–A6, the corrections and
+R1–R14, plus amendment A7 from this design's DF2, all on [#1276](https://github.com/m0smith/genia-2026/issues/1276). This document adds no
 public behaviour, contains no executable tests and changes no normative document. `GENIA_STATE.md`
 remains the authority for implemented behaviour.
 
@@ -502,7 +502,7 @@ equals `"json"` at that moment. Any other value, including a bad one, selects hu
 
 **Abbreviations (V).** argparse accepts unique prefixes (`allow_abbrev` defaults to true). Today
 `--d` means `--debug-stdio`; once `--diagnostic-related-limit` exists, `--d` is ambiguous and
-becomes a usage error. This is design finding **DF4** (§12).
+becomes a usage error. This is accepted (DF4, decided, §12).
 
 **Space form and `--`.** argparse provides the space form. It stops at `--` before the parser
 sees anything (V: `terminator_index` handling), so options after `--` are program data (R8,
@@ -716,7 +716,7 @@ reporter, and S4 uses S2's reporter and S3's `-->` line, `diagnostic_locations` 
 
 Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is accepted (D4).
 
-## 12. Findings needing a maintainer decision
+## 12. Design findings and their decisions
 
 - **DF1. Params for a pipe-mode wrapper-stage failure (decided 2026-12-23).** The code is
   `genia.pipeline.stage_failed` with its `cause` (C§5, R5). `stage` is the evaluator's stage
@@ -729,12 +729,10 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   (C§10.1). #1441 later adds the `during` link to the rendering failure.
 - **DF3. MCP offsets and REPL text (decided 2026-12-23).** MCP `offset` values stay byte-identical
   through `legacy_offset` (§4.1). REPL parse messages follow C§4.2, as they share `str(exc)`.
-- **DF4. Option abbreviation `--d`.**
-  - **The case:** argparse accepts unique prefixes. `--d` means `--debug-stdio` today, and becomes
-    ambiguous once `--diagnostic-related-limit` exists, so it would turn into a usage error.
-  - **Recommendation:** accept this. Abbreviations are argparse behaviour that Genia never
-    documented, and every documented spelling keeps working. The alternative, turning off
-    abbreviations entirely, breaks every prefix at once.
+- **DF4. Option abbreviation `--d` (decided 2026-12-24).** argparse accepts unique prefixes, so
+  `--d` means `--debug-stdio` today. Once `--diagnostic-related-limit` exists, `--d` is ambiguous
+  and becomes a usage error. This is accepted, and nothing else changes: abbreviations stay
+  enabled, and every documented spelling keeps working. Genia never documented abbreviations.
 
 ## 13. Exclusions
 
