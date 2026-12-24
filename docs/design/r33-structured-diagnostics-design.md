@@ -28,14 +28,24 @@ human line and the JSON line come from that one record (C§10.6).
 
 **Nothing else changes shape (V):**
 - Exceptions keep their Python classes (`TypeError`, `NameError`, `RuntimeError`, `SyntaxError`).
-  Code that catches them by class keeps working. The one exception is the A7 construction path
-  (§4.2): a no-match whose arguments cannot be rendered now raises the no-match error, with the
-  `NumericResourceLimitError` as its `__cause__`, where it raised the limit error before. The
-  no-match error keeps its usual class: `RuntimeError` for an ordinary function, and
-  `OpenFunctionNoMatchingCaseError` (a `TypeError`, V: callable.py about line 887) for an open
-  function, whose constructor renders the arguments and so takes the same `try`. RED pins both.
-  Phase 4 lists every `except NumericResourceLimitError` that can surround a call and confirms
-  none depends on the old class.
+  Code that catches them by class keeps working.
+
+**One deliberate class change (P).** On the A7 construction path (§4.2), a no-match whose
+arguments cannot be rendered now raises the no-match error, with the `NumericResourceLimitError`
+as its `__cause__`, where it raised the limit error before. The no-match error keeps its usual
+class: `RuntimeError` for an ordinary function, and `OpenFunctionNoMatchingCaseError` (a
+`TypeError`, V: callable.py about line 887) for an open function, whose constructor renders the
+arguments and so takes the same `try`. `NumericResourceLimitError` subclasses `Exception`
+(V: numeric_runtime.py), so the change matters to handlers that catch one class and not the other:
+- **`except NumericResourceLimitError` (V):** only `PatternOutcomeError.__str__`
+  (pattern_match.py, around `repr`) and `json_stringify` (builtins.py about line 5314). Neither
+  surrounds a user call, so neither is affected.
+- **`except RuntimeError` (V):** only the host bridge (host_bridge.py about line 241), which
+  re-raises it. A callback failure that was wrapped as `… raised NumericResourceLimitError: …` now
+  passes through as the no-match error.
+- **`except TypeError` (V: 36 sites):** these matter for the open-function path. A Phase 3
+  obligation lists each one that can surround a user call, with its expected behaviour.
+
 - Outcome values, validation maps (`diagnostic_error`, `collect_validated`), lifecycle results and
   the MCP envelope are untouched (C§10.7). The record exists only in the CLI reporter and the
   parse protocol (§8.1). No Genia value can reach a record, so no runtime map is ever serialised.
@@ -366,9 +376,8 @@ phase's unclassified code. No code is ever inferred from the class name alone.
 | `invalid(message, span, *, incomplete)` | Every other rejection. The message is in words | absent | Given by the site: in the parser, whether the token it was looking at is `EOF`; for tokenless sites, see below | `span` as listed in Appendix A |
 
 **`incomplete` at tokenless sites.** Lexer, lowering, pattern, numeric and evaluator sites have no
-`EOF` token to look at. A lexer site passes `true` exactly when the rejected text reaches the end
-of input and more text could have completed it. In Appendix A that is only lexer.py:159: `1e`
-gives `true` and `1ex` gives `false`. Every other lexer site, and every lowering, pattern, numeric
+`EOF` token to look at. Only lexer.py:159 can pass `true`: exactly when nothing follows the `e` or
+`E` except an optional `+` or `-`. So `1e` and `1e+` give `true`, and `1ex` gives `false`. Every other lexer site, and every lowering, pattern, numeric
 and evaluator site, passes `false`, because each sees a complete construct.
 
 **Open constructs (R3).** `Parser.__init__` makes one pass over the tokens with a bracket stack.
@@ -420,7 +429,8 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   `f(0) = 1` then `f(p(10, 14))`, with `p` squaring 14 times, prints only
   `Error: numeric-resource-limit` today), the no-match error is never created. Each `no_case` site
   therefore renders the arguments inside a `try`. On failure it raises the `no_case` error with
-  `message` set to the rendering failure's message, keeping `function` and `arity`. `arguments`
+  `message` set to the rendering failure's message, keeping every param except `arguments` (so
+  `function` only for a named function, R12). `arguments`
   cannot be computed, since it is the text that failed to render, so it is left out (C§4.4; DF6,
   decided; #1445 revisits it). The rendering failure is its
   `__cause__`. The human first line stays byte-identical to today.
@@ -662,7 +672,7 @@ not CLI program errors and C§6 governs only the program modes. `-p` passes the
 | Situation | Behaviour |
 |---|---|
 | Unknown code, or a param that fails validation | Report under the phase's unclassified code, with the message unchanged and no params. The error is never dropped. A Phase 3 unit test enumerates producers, so this cannot happen without a red test |
-| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code, `function` and `arity`, and `message` is the rendering failure's message (§4.2, A7). `arguments` is left out (DF6, decided). A shared case pins it with the `numeric-resource-limit` path |
+| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code and every param except `arguments`, and `message` is the rendering failure's message (§4.2, A7). `arguments` is left out (DF6, decided). A shared case pins it with the `numeric-resource-limit` path |
 | `str(exc)` raises while reporting | Keep every other field of the record, params included; `message` is the rendering failure's own message (A7, DF2). No current producer reaches this (V: `PatternOutcomeError.__str__` already catches the limit), so a unit test pins it with a tagged stub exception whose `__str__` raises `RuntimeError("boom")`: human `Error: boom` plus the code's location line, and JSON `"message":"boom"` with the stub's code, params and span |
 | Writing to stderr fails | Unchanged from today: a broken pipe is quiet, other write errors propagate. The exit status is unchanged |
 | Span conversion fails (no unit, positions `-1`, or a position out of range) | `span` is absent. Never invented |
@@ -833,7 +843,10 @@ where an observable CLI or parse result exists, and the rest are unit tests.
    `genia.match.no_case`, params `{"function":"f","arity":1}` (DF6) and the span of `f(p(10, 14))`.
    The report-time stub of §7 is a unit test whose seed already carries `arguments`, asserting it
    is kept.
-   Names: `missing(1)` reports the `missing` reference, not the call (§4.2).
+   Names: `missing(1)` reports the `missing` reference, not the call (§4.2). The open-function
+   version of the unrenderable case raises `OpenFunctionNoMatchingCaseError` with the limit error
+   as `__cause__`. The §1 list of `except TypeError` handlers that can surround a user call is
+   committed with RED, one test for each.
 6. **Protected values:** a no-match whose arguments hold a protected value, nested in a list,
    asserting the sentinel is absent from both renderings (C§9).
 7. **Pipeline:** the cause entry, `Explicit bridge` mode, a tail-stage failure, a preserved error
