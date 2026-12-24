@@ -500,8 +500,8 @@ def _report_usage_error(error: _UsageError, *, json_mode: bool) -> None:
         except BrokenPipeError:
             pass
         raise SystemExit(2)
-    error.parser.print_usage(sys.stderr)
-    error.parser.exit(2, f"{error.parser.prog}: error: {error.message}\n")
+    # argparse's own `error` body, so the bytes match whatever this Python's argparse prints.
+    argparse.ArgumentParser.error(error.parser, error.message)
 
 
 def _diagnostic_option_name(argument: str) -> str | None:
@@ -533,13 +533,17 @@ def _check_diagnostic_options(args: argparse.Namespace, parser: argparse.Argumen
     limit = args.diagnostic_related_limit
     if limit is None:
         return 16
-    if re.fullmatch(r"[0-9]+", limit) is None or int(limit) > _RELATED_LIMIT_MAX:
+    # Leading zeroes are stripped and the length bounded before int(), which refuses very
+    # long digit strings (CPython's conversion limit).
+    digits = limit.lstrip("0") or "0"
+    if (re.fullmatch(r"[0-9]+", limit) is None or len(digits) > len(str(_RELATED_LIMIT_MAX))
+            or int(digits) > _RELATED_LIMIT_MAX):
         raise _UsageError(
             parser,
             f"argument --diagnostic-related-limit: invalid value: '{limit}' "
             f"(expected an integer from 0 to {_RELATED_LIMIT_MAX})",
         )
-    return int(limit)
+    return int(digits)
 
 
 def _check_mode_accepts_diagnostic_options(
@@ -795,7 +799,11 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         except GeniaQuietBrokenPipe:
             return 0
         except Exception as e:  # noqa: BLE001
-            _report_error(env, e, mode, message=_format_pipe_mode_error(e, stage_expr=mode.source))
+            try:
+                pipe_message = _format_pipe_mode_error(e, stage_expr=mode.source)
+            except Exception:  # noqa: BLE001 - an unrenderable message falls back to A7
+                pipe_message = None
+            _report_error(env, e, mode, message=pipe_message)
             return 1
 
     if mode.kind == "command":

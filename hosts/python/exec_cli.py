@@ -34,6 +34,9 @@ def exec_cli(spec) -> dict:
         }
         if fixtures not in fixture_modules:
             raise ValueError(f"unsupported CLI fixtures: {fixtures!r}")
+        if trailing_args:
+            # The fixture helpers take no program arguments; reject instead of dropping them.
+            raise ValueError("CLI fixtures do not support input.argv")
         argv = [
             sys.executable,
             "-m",
