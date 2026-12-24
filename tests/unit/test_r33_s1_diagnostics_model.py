@@ -458,3 +458,18 @@ def test_make_rejects_a_tuple_where_a_list_of_strings_is_required():
     diag = D().make("genia.match.no_function", "m",
                     {"function": "f", "arity": 2, "available": ("f/1",)})
     assert diag.code == "genia.eval.unclassified"
+
+
+def test_note_phase_sets_the_phase_only_when_absent():
+    exc = OSError("cannot read")
+    assert D().note_phase(exc, "load") is exc
+    D().note_phase(exc, "eval")  # an outer boundary does not override the inner one
+    assert D().build(exc, units=D().SourceUnits(), related_limit=16).code == (
+        "genia.load.unclassified")
+
+
+def test_note_phase_survives_an_exception_refusing_attributes():
+    exc = _RefusesAttributes("locked")
+    assert D().note_phase(exc, "load") is exc
+    assert D().build(exc, units=D().SourceUnits(), related_limit=16).code == (
+        "genia.eval.unclassified")

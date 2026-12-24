@@ -342,12 +342,27 @@ def test_note_span_treats_pipe_wrapper_positions_as_not_user_source():
 
 def test_convert_newline_token_of_a_crlf_in_command_text():
     # The lexer skips "\r" and emits NEWLINE for "\n" at [2, 3). The "\r" is not a column
-    # (C§5), so the line end starts at column 2, like the "\r" itself.
+    # (C§5), and a position on the "\n" of a "\r\n" maps to its "\r", as it does for a
+    # file, so the line end covers the whole "\r\n" from column 2.
     source = "a\r\nb"
     newline = [tok for tok in lex(source) if tok.kind == "NEWLINE"][0]
     assert (newline.pos, newline.end) == (2, 3)
     _expect(_command(source), "<command>", 2, 3, file="<command>", line=1, column=2,
-            end_line=2, end_column=1, start_offset=2, end_offset=3)
+            end_line=2, end_column=1, start_offset=1, end_offset=3)
+
+
+def test_same_crlf_text_gives_the_same_span_from_a_file_and_from_command_text():
+    source = "x =\r\n"
+    command = _command(source)
+    command_newline = [tok for tok in lex(source) if tok.kind == "NEWLINE"][0]
+    units = D().SourceUnits()
+    lexed = units.register_file("/abs/x.genia", source, display="<command>", user=True)
+    file_newline = [tok for tok in lex(lexed) if tok.kind == "NEWLINE"][0]
+    from_command = D().convert(
+        _span("<command>", command_newline.pos, command_newline.end), command)
+    from_file = D().convert(_span("/abs/x.genia", file_newline.pos, file_newline.end), units)
+    assert from_command == from_file
+    assert (from_file.start_offset, from_file.end_offset, from_file.column) == (3, 5, 4)
 
 
 def test_note_span_with_unknown_positions_does_not_block_a_known_span():
