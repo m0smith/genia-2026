@@ -28,7 +28,7 @@ human line and the JSON line come from that one record (C§10.6).
 
 **Nothing else changes shape (V):**
 - Exceptions keep their Python classes (`TypeError`, `NameError`, `RuntimeError`, `SyntaxError`).
-  Code that catches them by class keeps working.
+  Code that catches them by class keeps working, outside the A7 construction path below.
 
 **One deliberate class change (P).** On the A7 construction path (§4.2), a no-match whose
 arguments cannot be rendered now raises the no-match error, with the `NumericResourceLimitError`
@@ -43,7 +43,7 @@ arguments and so takes the same `try`. `NumericResourceLimitError` subclasses `E
 - **`except RuntimeError` (V):** only the host bridge (host_bridge.py about line 241), which
   re-raises it. A callback failure that was wrapped as `… raised NumericResourceLimitError: …` now
   passes through as the no-match error.
-- **`except TypeError` (V: 36 sites):** these matter for the open-function path. A Phase 3
+- **`except TypeError` (V: 37 clauses name it, the host bridge's included):** these matter for the open-function path. A Phase 3
   obligation lists each one that can surround a user call, with its expected behaviour.
 
 - Outcome values, validation maps (`diagnostic_error`, `collect_validated`), lifecycle results and
