@@ -416,8 +416,8 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   `Error: numeric-resource-limit` today), the no-match error is never created. Each `no_case` site
   therefore renders the arguments inside a `try`. On failure it raises the `no_case` error with
   `message` set to the rendering failure's message, keeping `function` and `arity`. `arguments`
-  cannot be computed, since it is the text that failed to render; how the record handles that is
-  **DF6** (§12). The rendering failure is its
+  cannot be computed, since it is the text that failed to render, so it is left out (C§4.4; DF6,
+  decided; #1445 revisits it). The rendering failure is its
   `__cause__`. The human first line stays byte-identical to today.
 - **`OpenFunctionNoMatchingFunctionError` and `OpenFunctionNoMatchingCaseError`** (callable.py,
   about lines 1035 and 1056) are tagged in their constructors, so their subclass behaviour is kept.
@@ -648,7 +648,7 @@ not CLI program errors and C§6 governs only the program modes. `-p` passes the
 | Situation | Behaviour |
 |---|---|
 | Unknown code, or a param that fails validation | Report under the phase's unclassified code, with the message unchanged and no params. The error is never dropped. A Phase 3 unit test enumerates producers, so this cannot happen without a red test |
-| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code, `function` and `arity`, and `message` is the rendering failure's message (§4.2, A7). Whether `arguments` is left out is **DF6** (§12). A shared case pins it with the `numeric-resource-limit` path |
+| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code, `function` and `arity`, and `message` is the rendering failure's message (§4.2, A7). `arguments` is left out (DF6, decided). A shared case pins it with the `numeric-resource-limit` path |
 | `str(exc)` raises while reporting | Keep every other field of the record, params included; `message` is the rendering failure's own message (A7, DF2). No current producer reaches this (V: `PatternOutcomeError.__str__` already catches the limit), so a unit test pins it with a tagged stub exception whose `__str__` raises `RuntimeError("boom")`: human `Error: boom` plus the code's location line, and JSON `"message":"boom"` with the stub's code, params and span |
 | Writing to stderr fails | Unchanged from today: a broken pipe is quiet, other write errors propagate. The exit status is unchanged |
 | Span conversion fails (no unit, positions `-1`, or a position out of range) | `span` is absent. Never invented |
@@ -887,12 +887,12 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   `value` is reached only by a foreign host object. Removing class names from the messages
   themselves belongs with inherited host text in #1443.
 
-- **DF6. `arguments` when the arguments cannot be rendered (open).** In the §4.2 construction
-  path, the `no_case` record keeps its code, `function` and `arity`, and its message is the
-  rendering failure's. `arguments` is the very text that failed to render, so it has no value.
-  Options: leave it out, as C§4.4's "only when the message shows the arguments" already allows;
-  or substitute a fixed marker. To be presented to the maintainer. A report-time failure (§7)
-  keeps `arguments`, because the record already had it.
+- **DF6. `arguments` when the arguments cannot be rendered (decided 2026-12-24).** In the §4.2
+  construction path, the `no_case` record keeps its code, `function` and `arity`, and its message
+  is the rendering failure's. `arguments` is left out, because it is the text that failed to
+  render and C§4.4 includes it only when the message shows the arguments. A report-time failure
+  (§7) keeps `arguments`, because the record already had it. The result is still confusing, so
+  #1445 revisits it, for example with a bounded argument rendering.
 
 ## 13. Exclusions
 
