@@ -549,3 +549,52 @@ def write_json_line(stream: Any, line: str, *, at_line_start: bool) -> None:
         flush()
     buffer.write(text.encode("utf-8"))
     buffer.flush()
+
+
+# --- Genia type names for `received` (design §4.3, DF5) -------------------------------------
+
+# Names `_runtime_type_name` already gives explicitly; anything else it returns is a host
+# class name (its fallback), which C§4.8 keeps out of params.
+_GENIA_TYPE_NAMES = frozenset({
+    "none", "err", "bool", "int", "decimal", "rational", "float", "symbol", "string", "list",
+    "map", "named-pattern", "flow", "rng", "ref", "process", "sink", "bytes", "zip_entry",
+    "python_handle", "pair", "stdin", "format", "represented", "protected",
+    "declassification-authority", "config-provider", "model-provider", "index-handle",
+    "function", "meta_env", "promise",
+})
+
+# Runtime value classes that reach `_runtime_type_name`'s class-name fallback (DF5 table).
+_CLASS_TYPE_NAMES = {
+    "GeniaCell": "cell",
+    "GeniaSheet": "sheet",
+    "GeniaSeq": "seq",
+    "ModuleValue": "module",
+    "GeniaLifecycleScope": "lifecycle-scope",
+    "GeniaProcessCapability": "process-capability",
+    "GeniaOpenContributionUnit": "open-contribution",
+    "GeniaEmbedProvider": "embed-provider",
+    "GeniaIndexProvider": "index-provider",
+    "GeniaRerankProvider": "rerank-provider",
+    "GeniaRetrieveProvider": "retrieve-provider",
+}
+
+
+def genia_type_name(value: Any) -> str:
+    """The Genia type name of a runtime value, never a host class name (C§4.8, DF5).
+
+    It agrees with `_runtime_type_name` wherever that gives a Genia name, names the other
+    runtime classes Genia exposes, and gives `value` for a foreign host object. Option values
+    are named recursively, as `some(cell)`.
+    """
+    from .values import GeniaOptionSome, _runtime_type_name
+
+    if isinstance(value, GeniaOptionSome):
+        return f"some({genia_type_name(value.value)})"
+    name = _runtime_type_name(value)
+    if name in _GENIA_TYPE_NAMES:
+        return name
+    for cls in type(value).__mro__:
+        mapped = _CLASS_TYPE_NAMES.get(cls.__name__)
+        if mapped is not None:
+            return mapped
+    return "value"

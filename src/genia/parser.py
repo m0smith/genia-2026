@@ -734,6 +734,7 @@ class Parser:
         return OpenExtendDef(alias, target_name, clauses, span=span)
 
     def _try_parse_use_stmt(self, use_tok: Token) -> OpenUseDef | None:
+        """Parse `use name from alias with units`, keeping the `from` target's span (C§4.3)."""
         if not self.at("IDENT"):
             return None
         name_tok = self.eat("IDENT")
@@ -765,7 +766,8 @@ class Parser:
                 break
             self.skip_newlines()
         span = self.merge_spans(self.span_for_tokens(use_tok, use_tok), self.span_for_tokens(last_tok, last_tok))
-        return OpenUseDef(name_tok.text, base_alias_tok.text, name_tok.text, contribution_aliases, span=span)
+        return OpenUseDef(name_tok.text, base_alias_tok.text, name_tok.text, contribution_aliases, span=span,
+                          target_span=self.span_for_tokens(base_alias_tok, base_alias_tok))
 
     def parse_prefix_annotations(self) -> list[Annotation]:
         annotations: list[Annotation] = []
@@ -1158,6 +1160,8 @@ class Parser:
         return NoneOption(reason, context, span=self.span_for_tokens(none_tok, end))
 
     def parse_expr(self, min_prec: int = 0) -> Node:
+        """Parse an expression by precedence; a call on a parenthesized callee spans its `(`."""
+        prefix_start = self.peek()
         left = self.parse_prefix()
         while True:
             tok = self.peek()
@@ -1170,6 +1174,13 @@ class Parser:
                     break
             if tok.kind == "LPAREN":
                 left = self.finish_call(left)
+                # R33 (C§4.4): a call on a parenthesized callee spans from the grouping `(`, so
+                # the call expression's span is balanced.
+                span = getattr(left, "span", None)
+                if (prefix_start.kind == "LPAREN" and isinstance(left, Call) and span is not None
+                        and span.start_pos > prefix_start.pos):
+                    left.span = self.merge_spans(
+                        self.span_for_tokens(prefix_start, prefix_start), span)
                 continue
             prec = PRECEDENCE.get(tok.kind)
             if prec is None or prec < min_prec:

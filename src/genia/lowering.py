@@ -432,6 +432,7 @@ def lower_node(node: Node) -> IrNode:
             node.target_name,
             list(node.contribution_module_aliases),
             span=node.span,
+            target_span=node.target_span,
         )
     if isinstance(node, ShellStage):
         return IrShellStage(node.command, span=node.span)

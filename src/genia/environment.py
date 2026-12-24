@@ -14,6 +14,20 @@ from .closed_publication import _PublicationTransaction, _publication_admitted
 from .values import GeniaMap, ModuleValue, _merge_metadata_maps
 
 
+def _note_load(exc: BaseException) -> BaseException:
+    """Tag `exc` with the `load` phase unless an inner boundary set one (R33 design §2.4)."""
+    from .diagnostics import note_phase
+
+    return note_phase(exc, "load")
+
+
+def _undefined_name(name: str) -> NameError:
+    """The undefined-name error, tagged `genia.name.undefined` (R33 C§4.3)."""
+    from .diagnostics import tag
+
+    return tag(NameError(f"Undefined name: {name}"), "genia.name.undefined", name=name)
+
+
 def _interpreter_runtime() -> Any:
     for module_name in ("__main__", "genia.interpreter", "src.genia.interpreter"):
         module = sys.modules.get(module_name)
@@ -194,7 +208,11 @@ def _declared_prelude_names(path: str) -> frozenset[str]:
     )
 
     runtime = _interpreter_runtime()
-    source, key = runtime._load_source_from_path(path)
+    try:
+        source, key = runtime._load_source_from_path(path)
+    except Exception as exc:
+        _note_load(exc)  # a library file that cannot be read (R33 C§5.1)
+        raise
     names: set[str] = set()
     for node in runtime.Parser(runtime.lex(source), source=source, filename=key).parse_program():
         while isinstance(node, AnnotatedNode):
@@ -335,6 +353,16 @@ class Env:
         while env.parent is not None:
             env = env.parent
         return env
+
+    def source_units(self) -> Any:
+        """The run's source-unit table (R33 design §3.2), owned by the runtime root."""
+        root = self.root()
+        units = root.__dict__.get("_source_units")
+        if units is None:
+            from .diagnostics import SourceUnits
+
+            units = root.__dict__.setdefault("_source_units", SourceUnits())
+        return units
 
     def runtime_scope(self) -> "Env":
         """Return the existing structural root owning runtime state; never allocate."""
@@ -666,7 +694,7 @@ class Env:
                 return root.internal_values[name]
             if root.try_autoload(name, 0) and name in root.values:
                 return root.values[name]
-        raise NameError(f"Undefined name: {name}")
+        raise _undefined_name(name)
 
     def get(self, name: str) -> Any:
         """Resolve a lexical name, guarding private reservations while any are open."""
@@ -692,7 +720,7 @@ class Env:
             return root.internal_values[name]
         if root.try_autoload(name, 0) and name in root.values:
             return root.values[name]
-        raise NameError(f"Undefined name: {name}")
+        raise _undefined_name(name)
 
     def set(
         self,
@@ -941,7 +969,7 @@ class Env:
             metadata = self.binding_metadata.get(name, GeniaMap())
             if _LIBRARY_LOADS.unchanged(epoch):
                 return metadata
-        raise NameError(f"Undefined name: {name}")
+        raise _undefined_name(name)
 
     def merge_binding_metadata(
         self, name: str, metadata: GeniaMap, *, declaration: "DeclarationTicket | None" = None,
@@ -980,7 +1008,7 @@ class Env:
                         value.metadata = merged
                     return
                 if env.parent is None:
-                    raise NameError(f"Undefined name: {name}")
+                    raise _undefined_name(name)
                 env = env.parent
 
     def register_autoload(self, name: str, arity: int, path: str, *, trusted: bool = False) -> None:
@@ -1014,7 +1042,11 @@ class Env:
             if path is None:
                 return False
 
-        source, key = runtime._load_source_from_path(path)
+        try:
+            source, key = runtime._load_source_from_path(path)
+        except Exception as exc:
+            _note_load(exc)
+            raise
 
         if key in root.loaded_files:
             return True
@@ -1024,7 +1056,7 @@ class Env:
                 return True
             # Only this thread can be loading now, so this is a real cycle.
             if key in root.loading_files:
-                raise RuntimeError(f"Autoload cycle detected while loading {key}")
+                raise _note_load(RuntimeError(f"Autoload cycle detected while loading {key}"))
 
             try:
                 root.loading_files.add(key)
@@ -1042,16 +1074,39 @@ class Env:
                 root.loading_files.discard(key)
 
     def resolve_module_source(self, module_name: str, requester_filename: str | None = None) -> tuple[str, str, bool]:
-        runtime = _interpreter_runtime()
+        """Find and read `module_name`, returning its text to lex, load key and trust.
 
-        candidates: list[Path] = []
+        A user module found on disk is registered as a user source unit with its C§5 display
+        name (R33 design §3.2); a failure to find or read it is tagged `load`.
+        """
+        try:
+            return self._resolve_module_source(module_name, requester_filename)
+        except Exception as exc:
+            _note_load(exc)
+            raise
+
+    def _resolve_module_source(self, module_name: str, requester_filename: str | None) -> tuple[str, str, bool]:
+        """Find `module_name` next to the importer, then in the base directory, then packaged."""
+        runtime = _interpreter_runtime()
+        from . import diagnostics
+
+        units = self.source_units()
+        file_name = f"{module_name}.genia"
+        candidates: list[tuple[Path, str]] = []
         if requester_filename and requester_filename not in {"<memory>", "<command>"}:
             requester = Path(requester_filename)
-            candidates.append((requester.parent / f"{module_name}.genia").resolve())
-        candidates.append((runtime.BASE_DIR / f"{module_name}.genia").resolve())
-        for path in candidates:
+            importer = units.get(requester_filename)
+            importer_dir = (
+                str(Path(importer.display).parent).replace("\\", "/") if importer is not None else None
+            )
+            display = file_name if importer_dir in (None, ".", "") else f"{importer_dir}/{file_name}"
+            candidates.append(((requester.parent / file_name).resolve(), display))
+        candidates.append(((runtime.BASE_DIR / file_name).resolve(), file_name))
+        for path, display in candidates:
             if path.is_file():
-                return path.read_text(encoding="utf-8"), str(path), False
+                source = units.register_file(
+                    str(path), diagnostics.read_source(path), display=display, user=True)
+                return source, str(path), False
         packaged = runtime._resolve_packaged_module(module_name)
         if packaged is not None:
             source, key = packaged
@@ -1078,7 +1133,7 @@ class Env:
             if module_name in root.loaded_modules:
                 return root.loaded_modules[module_name]
             if module_name in root.loading_modules:
-                raise RuntimeError(f"Module import cycle detected while loading {module_name}")
+                raise _note_load(RuntimeError(f"Module import cycle detected while loading {module_name}"))
         host_module = module_name == "python" or module_name.startswith("python.")
         if not host_module:
             source, key, trusted = root.resolve_module_source(module_name, requester_filename)
@@ -1087,7 +1142,7 @@ class Env:
             if module_name in root.loaded_modules:
                 return root.loaded_modules[module_name]
             if module_name in root.loading_modules:
-                raise RuntimeError(f"Module import cycle detected while loading {module_name}")
+                raise _note_load(RuntimeError(f"Module import cycle detected while loading {module_name}"))
             root.loading_modules.add(module_name)
         try:
             if host_module:

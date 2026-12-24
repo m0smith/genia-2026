@@ -306,6 +306,8 @@ class OpenUseDef(Node):
     target_name: str
     contribution_module_aliases: list[str]
     span: SourceSpan | None = None
+    # R33 (C§4.3): the `from` target as written, for an undefined-name span.
+    target_span: SourceSpan | None = None
 
 
 @dataclass

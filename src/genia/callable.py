@@ -440,13 +440,17 @@ class GeniaFunctionGroup:
             return eligible
         if not raise_missing:
             return None
-        raise TypeError(f"No matching function: {name}/{arity}. Available: {self._available_text(name)}")
+        raise _no_function_error(name, arity, self._available_items(name))
+
+    def _available_items(self, name: str) -> list[str]:
+        """The `Available:` items: arity-sorted for legacy-shaped groups, shape-sorted otherwise."""
+        if self.is_simple:
+            return [f"{name}/{n}" for n in self.sorted_arities()]
+        return [f"{name}/{n}{'+' if kind == 'varargs' else ''}" for kind, n in self.shapes()]
 
     def _available_text(self, name: str) -> str:
-        """The `Available:` list: arity-sorted for legacy-shaped groups, shape-sorted otherwise."""
-        if self.is_simple:
-            return ", ".join(f"{name}/{n}" for n in self.sorted_arities())
-        return ", ".join(f"{name}/{n}{'+' if kind == 'varargs' else ''}" for kind, n in self.shapes())
+        """The `Available:` list as the message shows it."""
+        return ", ".join(self._available_items(name))
 
     def _dispatch_once(
         self,
@@ -465,10 +469,6 @@ class GeniaFunctionGroup:
         """
         arity = len(args)
         stratum = self.stratum(arity, label)
-        if __package__ in (None, ""):
-            from genia.evaluator import _format_args_for_diagnostic
-        else:
-            from .evaluator import _format_args_for_diagnostic
         for record in stratum:
             if not _is_pattern_record(record):
                 return TailCall(record, args)
@@ -476,8 +476,9 @@ class GeniaFunctionGroup:
             if result is not _CLAUSE_MISS:
                 return result
         name = label if label is not None else self.name
-        raise RuntimeError(
-            f"No matching case for function {name}/{arity} with arguments {_format_args_for_diagnostic(args)}"
+        raise _no_case_error(
+            lambda rendered: f"No matching case for function {name}/{arity} with arguments {rendered}",
+            function=name, args=args,
         )
 
     def __call__(self, *args: Any) -> Any:
@@ -512,8 +513,7 @@ class GeniaFunctionGroup:
                 for candidate in sorted(vararg_matches, key=lambda fn: fn.arity)
             )
             raise TypeError(f"Ambiguous function resolution: {self.name}/{arity}. Matching varargs: {candidates}")
-        available = ", ".join(f"{self.name}/{n}" for n in self.sorted_arities())
-        raise TypeError(f"No matching function: {self.name}/{arity}. Available: {available}")
+        raise _no_function_error(self.name, arity, [f"{self.name}/{n}" for n in self.sorted_arities()])
 
 
 class GeniaClosedFunction(GeniaFunctionGroup):
@@ -762,6 +762,50 @@ class GeniaClosedFunctionRecord(GeniaFunction):
         return repr(self.closed)
 
 
+def _no_case_error(
+    make_message: Callable[[str], str],
+    *,
+    function: str | None,
+    args: tuple[Any, ...] | list[Any],
+    error: type = RuntimeError,
+) -> Exception:
+    """The no-match error for a pattern miss, tagged `genia.match.no_case` (R33 C§4.4).
+
+    The arguments are rendered once, for both the message and the `arguments` param. When that
+    rendering itself fails (A7, e.g. `numeric-resource-limit`), the error keeps the code and
+    every other param, its message is the rendering failure's message, and the failure is its
+    `__cause__` (design §4.2, DF6).
+    """
+    if __package__ in (None, ""):
+        from genia import diagnostics
+        from genia.evaluator import _format_args_for_diagnostic
+    else:
+        from . import diagnostics
+        from .evaluator import _format_args_for_diagnostic
+    try:
+        rendered = _format_args_for_diagnostic(args)
+    except Exception as failure:  # noqa: BLE001 - A7: report the rendering failure's message
+        exc = error(diagnostics._message(failure))
+        exc.__cause__ = failure
+        return diagnostics.tag(exc, "genia.match.no_case", function=function, arity=len(args))
+    return diagnostics.tag(
+        error(make_message(rendered)), "genia.match.no_case",
+        function=function, arity=len(args), arguments=rendered,
+    )
+
+
+def _no_function_error(name: str, arity: int, available: list[str]) -> TypeError:
+    """The arity-miss error for a named function, tagged `genia.match.no_function` (C§4.4)."""
+    if __package__ in (None, ""):
+        from genia.diagnostics import tag
+    else:
+        from .diagnostics import tag
+    return tag(
+        TypeError(f"No matching function: {name}/{arity}. Available: {', '.join(available)}"),
+        "genia.match.no_function", function=name, arity=arity, available=list(available),
+    )
+
+
 @dataclass
 class TailCall:
     """Deferred callee/argument tuple for the next trampoline iteration.
@@ -774,6 +818,10 @@ class TailCall:
     fn: Any
     args: tuple[Any, ...]
     stage_error: Callable[[Exception], Exception] | None = None
+    # R33 (design §3.4, C§5.1 row 3): the call expression this tail call was written as, and
+    # the run's source units, so a failure after the stage returned reports that call.
+    span: Any = None
+    units: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -802,6 +850,8 @@ def eval_with_tco(
     current_fn = fn
     current_args = args
     stage_error = None
+    tail_span = None
+    tail_units = None
 
     try:
         while True:
@@ -817,13 +867,13 @@ def eval_with_tco(
                     raise TypeError(f"{current_fn.name} expected at least {current_fn.arity} args, got {len(current_args)}")
                 result = _run_pattern_record(current_fn, current_args, debug_hooks, debug_mode)
                 if result is _CLAUSE_MISS:
-                    if __package__ in (None, ""):
-                        from genia.evaluator import _format_args_for_diagnostic
-                    else:
-                        from .evaluator import _format_args_for_diagnostic
-                    raise RuntimeError(
-                        f"No matching case for function {current_fn.name}/{len(current_args)} "
-                        f"with arguments {_format_args_for_diagnostic(current_args)}"
+                    miss_name, miss_arity = current_fn.name, len(current_args)
+                    raise _no_case_error(
+                        lambda rendered: (
+                            f"No matching case for function {miss_name}/{miss_arity} "
+                            f"with arguments {rendered}"
+                        ),
+                        function=miss_name, args=current_args,
                     )
             elif isinstance(current_fn, GeniaFunction):
                 if current_fn.rest_param is None:
@@ -860,9 +910,17 @@ def eval_with_tco(
                 current_args = result.args
                 if result.stage_error is not None:
                     stage_error = result.stage_error
+                if result.span is not None:
+                    tail_span, tail_units = result.span, result.units
                 continue
             return result
-    except Exception as error:  # noqa: BLE001 - only adds stage text
+    except Exception as error:  # noqa: BLE001 - only adds stage text and the tail span
+        if tail_span is not None and tail_units is not None:
+            if __package__ in (None, ""):
+                from genia.diagnostics import note_span
+            else:
+                from .diagnostics import note_span
+            note_span(error, tail_span, tail_units)
         if stage_error is None:
             raise
         reported = stage_error(error)
@@ -1042,15 +1100,18 @@ class OpenFunctionNoMatchingFunctionError(OpenFunctionError):
         format, fixed shapes first (`Available: f/1, f/2+`)."""
         module_id, name = interface_key
         text = f"No matching function: {name}/{call_arity}"
+        items = [f"{name}/{n}{'+' if kind == 'varargs' else ''}" for kind, n in sorted(available or [])]
         if available:
-            listed = ", ".join(
-                f"{name}/{n}{'+' if kind == 'varargs' else ''}" for kind, n in sorted(available)
-            )
-            text += f". Available: {listed}"
+            text += f". Available: {', '.join(items)}"
         super().__init__(text)
         self.interface_key = interface_key
         self.call_arity = call_arity
         self.available = list(available or [])
+        if __package__ in (None, ""):
+            from genia.diagnostics import tag
+        else:
+            from .diagnostics import tag
+        tag(self, "genia.match.no_function", function=name, arity=call_arity, available=items)
 
 
 class OpenFunctionNoMatchingCaseError(OpenFunctionError):
@@ -1061,14 +1122,25 @@ class OpenFunctionNoMatchingCaseError(OpenFunctionError):
         Arguments are used for text, not retained as an exception attribute."""
         module_id, name = interface_key
         if __package__ in (None, ""):
+            from genia import diagnostics
             from genia.evaluator import _format_args_for_diagnostic
         else:
+            from . import diagnostics
             from .evaluator import _format_args_for_diagnostic
-        super().__init__(
-            f"No matching case for function {name}/{call_arity} with arguments {_format_args_for_diagnostic(args)}"
-        )
+        try:
+            rendered = _format_args_for_diagnostic(args)
+        except Exception as failure:  # noqa: BLE001 - A7 (R33 design §4.2)
+            super().__init__(diagnostics._message(failure))
+            self.__cause__ = failure
+            params = {"function": name, "arity": call_arity}
+        else:
+            super().__init__(
+                f"No matching case for function {name}/{call_arity} with arguments {rendered}"
+            )
+            params = {"function": name, "arity": call_arity, "arguments": rendered}
         self.interface_key = interface_key
         self.call_arity = call_arity
+        diagnostics.tag(self, "genia.match.no_case", **params)
 
 
 _collect_pattern_binders = collect_pattern_binders
@@ -1948,8 +2020,7 @@ def invoke_callable(
 
         if target is None:
             callee = callee_node.name if isinstance(callee_node, IrVar) else fn.name
-            available = ", ".join(f"{callee}/{n}" for n in fn.sorted_arities())
-            raise TypeError(f"No matching function: {callee}/{arity}. Available: {available}")
+            raise _no_function_error(callee, arity, [f"{callee}/{n}" for n in fn.sorted_arities()])
 
         if isinstance(target, GeniaFunction) and tail_position:
             return TailCall(target, tuple(args))
