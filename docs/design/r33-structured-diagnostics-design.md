@@ -40,9 +40,10 @@ arguments and so takes the same `try`. `NumericResourceLimitError` subclasses `E
 - **`except NumericResourceLimitError` (V):** only `PatternOutcomeError.__str__`
   (pattern_match.py, around `repr`) and `json_stringify` (builtins.py about line 5314). Neither
   surrounds a user call, so neither is affected.
-- **`except RuntimeError` (V):** only the host bridge (host_bridge.py about line 241), which
-  re-raises it. A callback failure that was wrapped as `… raised NumericResourceLimitError: …` now
-  passes through as the no-match error.
+- **`except RuntimeError` (V):** only the host bridge (host_bridge.py about line 241, in
+  `_wrap_python_host_callable`), which re-raises it. Its `try` only converts arguments and calls a
+  Python host function (file, `len`, `str` and JSON helpers), none of which calls a Genia
+  function, so no no-match error can arise inside it and it is not affected.
 - **`except TypeError` (V: 37 clauses name it, the host bridge's included):** these matter for the open-function path. A Phase 3
   obligation lists each one that can surround a user call, with its expected behaviour.
 
@@ -916,7 +917,8 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   approved as proposed on 2026-12-24.
 
 - **DF6. `arguments` when the arguments cannot be rendered (decided 2026-12-24).** In the §4.2
-  construction path, the `no_case` record keeps its code and every param except `arguments`, and its message
+  construction path, the `no_case` record keeps its code and every param except `arguments` (here
+  `function` when the function is named, and `arity`), and its message
   is the rendering failure's. `arguments` is left out, because it is the text that failed to
   render and C§4.4 includes it only when the message shows the arguments. A report-time failure
   (§7) keeps `arguments`, because the record already had it. The result is still confusing, so
