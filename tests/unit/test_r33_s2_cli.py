@@ -35,6 +35,7 @@ def _run(args: list, *, stdin: bytes | None = None, env_extra: dict | None = Non
     env["PYTHONPATH"] = os.pathsep.join(
         [str(REPO_ROOT / "src"), *([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])])
     env.pop("PYTHONIOENCODING", None)
+    env["PYTHONUTF8"] = "1"  # a fixed child locale; a test may still set PYTHONIOENCODING
     env.update(env_extra or {})
     argv = [sys.executable, "-c", "from genia.interpreter import _main; raise SystemExit(_main())",
             *args]
@@ -158,8 +159,23 @@ def test_options_after_double_dash_are_program_data():
 
 
 def test_last_related_limit_wins():
-    result = _run(["-c", "1", "--diagnostic-related-limit=x", "--diagnostic-related-limit=3"])
-    assert (result.returncode, result.stdout, result.stderr) == (0, b"1\n", b"")
+    result = _run(["-c", "argv()", "--diagnostic-related-limit=x", "--diagnostic-related-limit=3"])
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"[]\n", b"")
+
+
+@pytest.mark.parametrize("options", [
+    ["--error-format=human"],
+    ["--error-format", "human"],
+    ["--error-format=json"],
+    ["--error-format=bad", "--error-format=human"],
+    ["--diagnostic-related-limit=3"],
+    ["--diagnostic-related-limit", "0"],
+    ["--error-format=json", "--diagnostic-related-limit=256", "a"],
+])
+def test_valid_options_are_consumed_not_passed_to_the_program(options):
+    result = _run(["-c", "argv()", *options])
+    expected = b'["a"]\n' if options[-1] == "a" else b"[]\n"
+    assert (result.returncode, result.stdout, result.stderr) == (0, expected, b"")
 
 
 # --- Usage errors in either format (C§4.6) ----------------------------------------------------
@@ -212,7 +228,7 @@ def test_invalid_error_format_after_json_is_still_human():
 
 
 @pytest.mark.parametrize("value", ["+5", "1_0", " 5", "5 ", "-1", "257", "", "abc", "1.0",
-                                   "٣"])
+                                   "٣", "5\n"])
 def test_invalid_related_limit_is_a_usage_error_in_the_selected_format(value):
     message = f"argument --diagnostic-related-limit: invalid value: '{value}' {LIMIT_HELP}"
     human = _run(["-c", "1", f"--diagnostic-related-limit={value}"])
@@ -223,12 +239,19 @@ def test_invalid_related_limit_is_a_usage_error_in_the_selected_format(value):
 
 @pytest.mark.parametrize("value", ["0", "16", "256", "007"])
 def test_valid_related_limits_are_accepted(value):
-    result = _run(["-c", "1", "--diagnostic-related-limit", value])
-    assert (result.returncode, result.stdout, result.stderr) == (0, b"1\n", b"")
+    result = _run(["-c", "argv()", "--diagnostic-related-limit", value])
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"[]\n", b"")
 
 
 def test_invalid_format_is_checked_before_the_related_limit():
     result = _run(["-c", "1", "--error-format=bad", "--diagnostic-related-limit=+5"])
+    assert result.stderr == _human_usage(
+        "argument --error-format: invalid choice: 'bad' (choose from human, json)")
+
+
+def test_invalid_format_is_checked_before_the_mode():
+    result = _run(["--error-format=bad", "--debug-stdio"])
+    assert result.returncode == 2
     assert result.stderr == _human_usage(
         "argument --error-format: invalid choice: 'bad' (choose from human, json)")
 
@@ -254,6 +277,12 @@ def test_options_with_the_repl_are_a_usage_error(option):
         assert result.stderr == _usage_line(f"error: {message}")
     else:
         assert result.stderr == _human_usage(message)
+
+
+def test_with_both_options_the_repl_error_names_error_format():
+    result = _run(["--diagnostic-related-limit=3", "--error-format=json"])
+    assert result.returncode == 2
+    assert result.stderr == _usage_line("error: --error-format cannot be used with the REPL")
 
 
 @pytest.mark.parametrize("mode", ["--test", "--debug-stdio"])
@@ -297,6 +326,16 @@ def test_lone_surrogate_in_a_usage_message_is_escaped_in_json():
     assert record["message"] == (
         "error: expected a source file path when not using -c/--command or -p/--pipe; "
         "got option-like argument '-\udcff'")
+
+
+def test_lone_surrogate_in_a_path_is_escaped_in_a_runtime_record(tmp_path: Path):
+    result = _run([b"\xff.genia", b"--error-format=json"], cwd=tmp_path)
+    assert result.returncode == 1
+    assert b"\\udcff" in result.stderr
+    record = _only_json_record(result.stderr)
+    # The host's own text quotes the path with repr, so the surrogate arrives as the six
+    # characters `\udcff` (inherited text, R11); the line must still encode.
+    assert record["message"] == "[Errno 2] No such file or directory: '\\udcff.genia'"
 
 
 def test_json_lines_are_utf8_whatever_the_stderr_encoding(tmp_path: Path):

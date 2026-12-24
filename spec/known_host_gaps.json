@@ -473,7 +473,7 @@
     },
     {
       "capability": "diagnostics_json",
-      "reason": "R33 structured diagnostics (the JSON error format and the diagnostic CLI options) ship on the Python reference host first; the C++ host implements them in C5 (maintainer decision 2026-12-20: host releases are separate).",
+      "reason": "R33 structured diagnostics (the JSON error format and the diagnostic CLI options) ship on the Python reference host first; the C++ host implements them in host milestone C5 (#1280, under the C++ roadmap #1018; maintainer decision 2026-12-20: host releases are separate). The gap schema has no host_milestone field, so the milestone is recorded here.",
       "tracking_issue": "m0smith/genia-2026#1280",
       "affected_host": "cpp",
       "affected_tests": ["r33-cli-error-format-invalid-human", "r33-cli-error-format-invalid-then-valid", "r33-cli-error-format-last-wins-human", "r33-cli-error-format-space-form", "r33-cli-json-usage-bad-related-limit", "r33-cli-json-usage-not-allowed", "r33-cli-options-after-double-dash-are-data", "r33-cli-related-limit-accepted-in-human"],

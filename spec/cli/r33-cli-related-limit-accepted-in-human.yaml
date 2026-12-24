@@ -1,16 +1,16 @@
 id: r33-cli-related-limit-accepted-in-human
 name: r33-cli-related-limit-accepted-in-human
 category: cli
-description: "A valid --diagnostic-related-limit is accepted, with no effect, in human mode (C§7.1)."
+description: "A valid --diagnostic-related-limit is accepted and consumed, with no effect, in human mode (C§7.1)."
 requires: [diagnostics_json]
 input:
-  source: "1 / 0"
+  source: "argv()"
   file: null
-  command: "1 / 0"
+  command: "argv()"
   stdin: ""
   argv: ["--diagnostic-related-limit=0"]
   debug_stdio: false
 expected:
-  stdout: ""
-  stderr: "Error: exact division by zero"
-  exit_code: 1
+  stdout: "[]"
+  stderr: ""
+  exit_code: 0
