@@ -28,7 +28,11 @@ human line and the JSON line come from that one record (C§10.6).
 
 **Nothing else changes shape (V):**
 - Exceptions keep their Python classes (`TypeError`, `NameError`, `RuntimeError`, `SyntaxError`).
-  Code that catches them by class keeps working.
+  Code that catches them by class keeps working. The one exception is the A7 construction path
+  (§4.2): a no-match whose arguments cannot be rendered now raises the no-match `RuntimeError`,
+  with the `NumericResourceLimitError` as its `__cause__`, where it raised the limit error before.
+  Phase 4 lists every `except NumericResourceLimitError` that can surround a call and confirms
+  none depends on the old class.
 - Outcome values, validation maps (`diagnostic_error`, `collect_validated`), lifecycle results and
   the MCP envelope are untouched (C§10.7). The record exists only in the CLI reporter and the
   parse protocol (§8.1). No Genia value can reach a record, so no runtime map is ever serialised.
@@ -191,10 +195,10 @@ The read sites are:
 **Scope.** The table is a `SourceUnits` object, and whoever lexes owns one:
 - **A program run:** on its runtime root `Env` (`root.source_units`), so each run has its own,
   and in-process runs and tests never share entries. The reporter passes it to `build`.
-- **Parsing outside a run:** the parse adapter and the MCP worker's parse step create no `Env`
-  (V: `parse_and_normalize`, `mcp_worker.execute_source`). Each makes its own `SourceUnits`,
-  registers its one source as a user unit under the filename it parses with (`<memory>` for the
-  adapter, `<command>` for the worker) and passes that table to `build` (§8.1). A unit is
+- **Parsing outside a run:** the parse adapter creates no `Env` (V: `parse_and_normalize`). It
+  makes its own `SourceUnits`, registers its one source as a user unit under the filename it
+  parses with (`<memory>`), and passes that table to `build` (§8.1). The MCP worker's parse step
+  builds no record: it reads only `legacy_offset` (§4.1), so it needs no table. A unit is
 registered on **every** lex and overwrites any earlier entry with the same key. That matters for
 `<pipe>`, which is lexed twice: `_validate_pipe_mode_expr` lexes the user's text alone (shift 0),
 then `run_source` lexes the wrapper (with its shift). A validation failure is reported before the
@@ -304,7 +308,12 @@ unchanged.
   itself. Its reply is `syntax_error` exactly when today's would be: for `SyntaxError` and
   `GeniaSyntaxError`, whose adapter `type` is `SyntaxError`. Any other exception still gives
   `internal_error`. No offset passes through the parse protocol, so the `spec/parse` runner sees
-  no new key apart from `diagnostic`. This keeps the
+  no new key apart from `diagnostic`.
+- **Test seam (V).** `test_any_other_failure_is_internal_error_without_host_text`
+  (tests/unit/test_r28_mcp_parse_capability.py) patches `parse_and_normalize` on the capability
+  module to force an internal failure. Phase 4 moves that patch to `parse_or_raise`, the name
+  `parse_source` then calls, and keeps both assertions: the reply is `internal_error`, and no host
+  text escapes. This keeps the
 MCP envelope unchanged (C§10.7), and the R28 MCP conformance tests keep passing unchanged.
 
 **Seeding.** Its constructor tags the exception `genia.parse.syntax` with the params. A plain
@@ -349,7 +358,13 @@ phase's unclassified code. No code is ever inferred from the class name alone.
 | `unexpected(tok)` | No specific expectation | `tok` | `tok` is `EOF` | Same |
 | `unclosed(opener, expected)` | An open construct at end of input (R3) | absent | `true` | From the opener to the end of input. `expected` is the closer the failing check named, when it named one |
 | `unterminated(kind, start)` | An unterminated string, triple-quoted string, glob or shell stage (R3) | absent | `true` | From `start` to the end of input |
-| `invalid(message, tok, span)` | Every other rejection. The message is in words | absent | `tok` is `EOF` | `span` as listed in Appendix A. `tok` is the token the site was looking at |
+| `invalid(message, span, *, incomplete)` | Every other rejection. The message is in words | absent | Given by the site: in the parser, whether the token it was looking at is `EOF`; for tokenless sites, see below | `span` as listed in Appendix A |
+
+**`incomplete` at tokenless sites.** Lexer, lowering, pattern, numeric and evaluator sites have no
+`EOF` token to look at. A lexer site passes `true` exactly when the rejected text reaches the end
+of input and more text could have completed it. In Appendix A that is only lexer.py:159: `1e`
+gives `true` and `1ex` gives `false`. Every other lexer site, and every lowering, pattern, numeric
+and evaluator site, passes `false`, because each sees a complete construct.
 
 **Open constructs (R3).** `Parser.__init__` makes one pass over the tokens with a bracket stack.
 It records each opener whose closer never appears. When `expected` or `unexpected` is about to
@@ -400,8 +415,9 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   `f(0) = 1` then `f(p(10, 14))`, with `p` squaring 14 times, prints only
   `Error: numeric-resource-limit` today), the no-match error is never created. Each `no_case` site
   therefore renders the arguments inside a `try`. On failure it raises the `no_case` error with
-  `message` set to the rendering failure's message and **without `arguments`**, because that param
-  is present only when the message shows the arguments (C§4.4). The rendering failure is its
+  `message` set to the rendering failure's message, keeping `function` and `arity`. `arguments`
+  cannot be computed, since it is the text that failed to render; how the record handles that is
+  **DF6** (§12). The rendering failure is its
   `__cause__`. The human first line stays byte-identical to today.
 - **`OpenFunctionNoMatchingFunctionError` and `OpenFunctionNoMatchingCaseError`** (callable.py,
   about lines 1035 and 1056) are tagged in their constructors, so their subclass behaviour is kept.
@@ -421,6 +437,28 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
   returns `_runtime_type_name`'s answer when that is a Genia name, maps every other runtime value
   class Genia exposes to its Genia name, and returns `value` only for a foreign host object. The
   message keeps `_runtime_type_name`'s text, byte-identical (DF5, decided).
+
+  **The helper's names (V for the classes, P for the names, pending maintainer approval under
+  DF5).** These runtime classes reach `_runtime_type_name`'s class-name fallback today. Each
+  name follows the existing lower-case, hyphenated convention (`model-provider`,
+  `declassification-authority`):
+
+  | Class | `received` |
+  |---|---|
+  | `GeniaCell` | `cell` |
+  | `GeniaSheet` | `sheet` |
+  | `GeniaSeq` | `seq` |
+  | `ModuleValue` | `module` |
+  | `GeniaLifecycleScope` | `lifecycle-scope` |
+  | `GeniaProcessCapability` | `process-capability` |
+  | `GeniaOpenContributionUnit` | `open-contribution` |
+  | `GeniaEmbedProvider`, `GeniaIndexProvider`, `GeniaRerankProvider`, `GeniaRetrieveProvider` | `embed-provider`, `index-provider`, `rerank-provider`, `retrieve-provider` |
+  | anything else, e.g. a Python `tuple` or `dict` | `value` |
+
+  Callable classes already give `function`. Every other class keeps `_runtime_type_name`'s
+  answer. The unit test enumerates the classes in `genia.values`, `genia.callable`,
+  `genia.retrieval`, `genia.model`, `genia.sheet`, `genia.evaluator`, `genia.lifecycle_runtime`
+  and `genia.process_capability`, and fails if one reaches `value`.
 
 It also sets `__genia_span__` to the stage node's span (C§4.5). The inner exception stays as
 `__cause__` (V: `raise wrapped from exc`), and §2.3 builds the `cause` entry from it. A preserved
@@ -472,11 +510,13 @@ Every other raise site is untouched and gets its phase's unclassified code with 
 ### 5.1 Human (C§6) (P)
 
 `render_human(diag, exc)` returns the lines to write:
-1. **The first line,** `Error: {message}`, using the record's `message`. `str(exc)` is never
-   called again here, so a rendering failure cannot repeat (A7):
-   - for every code except `genia.parse.syntax`, `message` is `str(exc)`, so the line is
-     byte-identical to today;
-   - for parse errors, `str(exc)` is the new §4.1 text.
+1. **The first line,** `Error: {message}`, using the message `build` put in the record (§2.3).
+   `str(exc)` is never called again here, so a rendering failure cannot repeat (A7). That message
+   is already final:
+   - `str(exc)` for most codes, so the line is byte-identical to today;
+   - the new §4.1 text for parse errors;
+   - the `_format_pipe_mode_error` first line in `-p` mode (§4.3);
+   - the rendering failure's message under A7 (§7).
 2. **The location line,** `  --> {file}:{line}:{column}`, only for the C§4.2–C§4.5 codes, and only
    when the span is known.
 3. **Each `help` line.**
@@ -506,12 +546,14 @@ escape, the only form JSON has for it. That is one of "the escapes JSON requires
 deterministic, and the line can then always be encoded.
 
 **UTF-8 bytes (P).** `json.dumps` returns text, and `sys.stderr` encodes with the locale, which
-may not be UTF-8. So once JSON mode is selected, the CLI calls
-`sys.stderr.reconfigure(encoding="utf-8", errors="strict")` when `sys.stderr` supports it. That
-happens before the program runs, or before a usage error is written. Every JSON line, and program
-output written to stderr in that run, is then UTF-8. Lone surrogates are already escaped, so
-`strict` cannot fail on a diagnostic. Human mode is unchanged. An in-process stream without
-`reconfigure`, as in unit tests, is written as text.
+may not be UTF-8. Reconfiguring `sys.stderr` would also change how the program's own stderr writes
+behave (V: `write(stderr, "\udcff")` exits 0 today and would raise under `errors="strict"`), and
+C§7.2 keeps exit status the same in both formats. So only diagnostic lines are encoded:
+`diagnostics.write_json_line(stream, line)` flushes the text stream, writes
+`line.encode("utf-8")` (with the R9 framing `\n` before it when needed) to `stream.buffer`, and
+flushes that. Lone surrogates are already escaped, so the encode cannot fail. A stream without
+`buffer`, as in unit tests, gets the text. The sink path (§5.3) and the usage-error path (§6.2)
+both call it. Program writes, and everything in human mode, are unchanged.
 
 ### 5.3 Framing (R9) (P)
 
@@ -606,8 +648,8 @@ not CLI program errors and C§6 governs only the program modes. `-p` passes the
 | Situation | Behaviour |
 |---|---|
 | Unknown code, or a param that fails validation | Report under the phase's unclassified code, with the message unchanged and no params. The error is never dropped. A Phase 3 unit test enumerates producers, so this cannot happen without a red test |
-| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code and the params the message still shows, and `message` is the rendering failure's message (§4.2, A7). A shared case pins it with the `numeric-resource-limit` path |
-| `str(exc)` raises while reporting | Keep every other field of the record; `message` is the rendering failure's own message (A7, DF2). No current producer reaches this (V: `PatternOutcomeError.__str__` already catches the limit), so a unit test pins it with a tagged stub exception whose `__str__` raises `RuntimeError("boom")`: human `Error: boom` plus the code's location line, and JSON `"message":"boom"` with the stub's code, params and span |
+| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code, `function` and `arity`, and `message` is the rendering failure's message (§4.2, A7). Whether `arguments` is left out is **DF6** (§12). A shared case pins it with the `numeric-resource-limit` path |
+| `str(exc)` raises while reporting | Keep every other field of the record, params included; `message` is the rendering failure's own message (A7, DF2). No current producer reaches this (V: `PatternOutcomeError.__str__` already catches the limit), so a unit test pins it with a tagged stub exception whose `__str__` raises `RuntimeError("boom")`: human `Error: boom` plus the code's location line, and JSON `"message":"boom"` with the stub's code, params and span |
 | Writing to stderr fails | Unchanged from today: a broken pipe is quiet, other write errors propagate. The exit status is unchanged |
 | Span conversion fails (no unit, positions `-1`, or a position out of range) | `span` is absent. Never invented |
 | JSON serialisation fails | Unreachable by construction: every value is typed (§2.2) and lone surrogates are escaped (§5.2), and RED obligation 2 pins both. A7 does not cover it, and this design adds no fallback. JSON mode never falls back to human text (C§7.2) |
@@ -666,9 +708,23 @@ fixed (§5.2), so a JSON-mode case is an exact-stderr case with `argv` carrying
 **Pipe mode needs a runner change (P).** Today a pipe-mode case cannot carry `argv`: the loader
 rejects it (tools/spec_runner/loader.py, "cli pipe mode requires input.argv to be empty"), the
 shared request builder sends only `["-p", command]` (host_executor.py, `_cli_argv`), and the
-Python CLI adapter drops trailing arguments on its pipe path (hosts/python/exec_cli.py). Slice S2
-lifts all three: pipe mode accepts `argv`, and both builders append it after the command, as
-command mode does. Existing pipe cases have empty `argv`, so they are unchanged.
+Python CLI adapter drops trailing arguments on its pipe path (hosts/python/exec_cli.py), and the
+Python protocol adapter rebuilds a `-p` request with `argv=[]` (hosts/python/protocol_adapter.py,
+about line 119). Slice S2 changes all four: pipe mode accepts `argv`, both builders append it
+after the command, as command mode does, and the protocol adapter keeps `argv[2:]`. A RED
+protocol round trip pins `-p collect --error-format=json`. Existing pipe cases have empty `argv`,
+so they are unchanged.
+
+**What a shared case cannot express (V).**
+- **An empty `-p` stage.** The loader and both builders treat an empty `command` as absent
+  (loader.py, `has_command`), so `-p ''` becomes the REPL or no mode. It is a host unit test that
+  runs the CLI as a subprocess.
+- **Exact bytes.** Both CLI comparison paths normalise newlines and strip trailing newlines
+  (host_executor.py, `_outcome_to_actual_result`; hosts/python/adapter.py). A shared case checks
+  the content. The R9 framing cases, the final LF and the UTF-8 encoding are host unit tests that
+  compare the raw subprocess bytes.
+- **A per-case environment.** `exec_cli` has none, so the non-UTF-8 locale case is a host unit
+  test as well.
 
 ## 9. Walkthroughs (#1277 verification) (V for today's text, P for the result)
 
@@ -757,16 +813,20 @@ where an observable CLI or parse result exists, and the rest are unit tests.
    the R28 MCP tests, plus `f(1`, `x = 1 +`, `"abc` and `import 5` (DF3).
 5. **No-match:** a pattern miss, an arity miss, an anonymous pattern lambda (R12), both plain
    lambda messages (R14, including the existing `r30-map2-arity.yaml`), `available` order, and an
-   argument that cannot be rendered (§4.2, A7). That case gives human `Error: numeric-resource-limit`
-   plus `  --> <command>:4:1`, and JSON code `genia.match.no_case`, params
-   `{"function":"f","arity":1}` and the call span. The report-time stub of §7 is a unit test.
+   argument that cannot be rendered (§4.2, A7). The program is
+   `genia -c $'p(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(0) = 1\nf(p(10, 14))'`. It gives human
+   `Error: numeric-resource-limit` plus `  --> <command>:4:1`, and JSON code
+   `genia.match.no_case`, params `{"function":"f","arity":1}` (DF6) and the span of `f(p(10, 14))`.
+   The report-time stub of §7 is a unit test whose seed already carries `arguments`, asserting it
+   is kept.
    Names: `missing(1)` reports the `missing` reference, not the call (§4.2).
 6. **Protected values:** a no-match whose arguments hold a protected value, nested in a list,
    asserting the sentinel is absent from both renderings (C§9).
 7. **Pipeline:** the cause entry, `Explicit bridge` mode, a tail-stage failure, a preserved error
    (no wrap), and limit 0.
 8. **Pipe mode:** a failure in the user text, the §9 wrapper failure byte for byte (DF1), each
-   wrong-shape message with its span, including `-p ''` (no span) and `-p 'x = 1'`, guidance as
+   wrong-shape message with its span, including `-p ''` (no span, a host unit test, §8.3) and
+   `-p 'x = 1'`, guidance as
    `help`, and JSON cases through the S2 runner change (§8.3).
    `received` for a cell and a sheet stage input, with the message unchanged, and the helper's
    enumerated class list (DF5).
@@ -778,9 +838,10 @@ where an observable CLI or parse result exists, and the rest are unit tests.
    - `genia test --error-format=json` and `genia serve --error-format=json` as human usage errors;
    - a lone surrogate in a path, in JSON mode;
    - a non-ASCII message in JSON mode with stderr's locale encoding not UTF-8
-     (`PYTHONIOENCODING=latin-1`), asserting UTF-8 bytes (§5.2);
+     (`PYTHONIOENCODING=latin-1`), asserting UTF-8 bytes (§5.2), as a host unit test (§8.3), and
+     `write(stderr, "\udcff")` still exiting 0 in both formats;
    - `genia test --error-formatting.genia` still treated as a file name.
-10. **Framing:** the four R9 byte cases.
+10. **Framing:** the four R9 byte cases, as raw-byte host unit tests (§8.3).
 11. **Unchanged:** the remaining exact-stderr cases pass untouched. REPL output is unchanged
     except for parse messages, which follow C§4.2 there too (DF3, decided).
 
@@ -825,6 +886,13 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   every runtime value class Genia exposes, a unit test enumerates them, and the fixed fallback
   `value` is reached only by a foreign host object. Removing class names from the messages
   themselves belongs with inherited host text in #1443.
+
+- **DF6. `arguments` when the arguments cannot be rendered (open).** In the §4.2 construction
+  path, the `no_case` record keeps its code, `function` and `arity`, and its message is the
+  rendering failure's. `arguments` is the very text that failed to render, so it has no value.
+  Options: leave it out, as C§4.4's "only when the message shows the arguments" already allows;
+  or substitute a fixed marker. To be presented to the maintainer. A report-time failure (§7)
+  keeps `arguments`, because the record already had it.
 
 ## 13. Exclusions
 

@@ -458,8 +458,7 @@ Error: <message>
    or merged. If the error's message itself cannot be rendered, the diagnostic keeps every other
    field of the original record (code, params, span, and `help` and `related` when present), and
    its `message` is the rendering failure's own message, for example `numeric-resource-limit`
-   (A7). A param whose presence depends on what the message shows, such as `arguments` (§4.4),
-   follows the substituted message. Linking the two failures with `during` is #1441.
+   (A7). Linking the two failures with `during` is #1441.
 2. Every diagnostic has a code from §4. An error that is not classified gets its phase's
    unclassified code; it is never left out.
 3. No field of a diagnostic, related entry or span is ever `null`. A field without a value is
