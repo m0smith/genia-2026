@@ -1,0 +1,16 @@
+id: r33-cli-error-format-invalid-human
+name: r33-cli-error-format-invalid-human
+category: cli
+description: "A final --error-format value other than human or json is a usage error in human form (C§7.1)."
+requires: [diagnostics_json]
+input:
+  source: "1"
+  file: null
+  command: "1"
+  stdin: ""
+  argv: ["--error-format=bad"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "usage: genia [-h] [-V] [-c COMMAND | -p PIPE] [--debug-stdio]\ngenia: error: argument --error-format: invalid choice: 'bad' (choose from human, json)"
+  exit_code: 2

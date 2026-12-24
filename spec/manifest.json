@@ -99,7 +99,8 @@
     "default_open_functions",
     "closed_functions",
     "sheet_values",
-    "sheet_relational"
+    "sheet_relational",
+    "diagnostics_json"
   ],
   "shared_prelude_paths": [
     "src/genia/std/prelude"

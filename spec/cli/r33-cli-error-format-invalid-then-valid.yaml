@@ -1,0 +1,16 @@
+id: r33-cli-error-format-invalid-then-valid
+name: r33-cli-error-format-invalid-then-valid
+category: cli
+description: "An invalid --error-format followed by a valid one is accepted, because only the last value is checked (R8)."
+requires: [diagnostics_json]
+input:
+  source: "1"
+  file: null
+  command: "1"
+  stdin: ""
+  argv: ["--error-format=bad", "--error-format=human"]
+  debug_stdio: false
+expected:
+  stdout: "1"
+  stderr: ""
+  exit_code: 0

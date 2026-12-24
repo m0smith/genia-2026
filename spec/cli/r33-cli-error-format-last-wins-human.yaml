@@ -1,0 +1,16 @@
+id: r33-cli-error-format-last-wins-human
+name: r33-cli-error-format-last-wins-human
+category: cli
+description: "The last --error-format wins: json then human reports in human form, unchanged (R8)."
+requires: [diagnostics_json]
+input:
+  source: "1 / 0"
+  file: null
+  command: "1 / 0"
+  stdin: ""
+  argv: ["--error-format=json", "--error-format=human"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "Error: exact division by zero"
+  exit_code: 1

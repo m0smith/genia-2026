@@ -1,0 +1,16 @@
+id: r33-cli-error-format-space-form
+name: r33-cli-error-format-space-form
+category: cli
+description: "The space form --error-format human is accepted (C§7.1)."
+requires: [diagnostics_json]
+input:
+  source: "1 / 0"
+  file: null
+  command: "1 / 0"
+  stdin: ""
+  argv: ["--error-format", "human"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "Error: exact division by zero"
+  exit_code: 1

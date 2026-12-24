@@ -43,8 +43,9 @@ _PARTIAL_CAPABILITIES = frozenset({"shared_spec_runner"})
 # Previously, issue #1269 (Slice C) staged
 # ``default_open_functions`` at RED and issue #1250 (Slice E2.4) staged
 # ``closed_functions`` the same way; each was removed once every gated case
-# passed through this adapter.
-_VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset()
+# passed through this adapter. R33 slice S2 (issue #1279) stages
+# ``diagnostics_json`` at RED; GREEN removes it.
+_VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset({"diagnostics_json"})
 
 
 def _python_claimed_capabilities() -> dict[str, str]:
