@@ -936,7 +936,9 @@ The following are out of scope for this design:
 - REPL JSON;
 - `during` producers (#1441, F4);
 - argument-error migration (C§4.8);
-- inherited-text fixes (#1443).
+- inherited-text fixes (#1443);
+- the definition site of an anonymous lambda or function in a no-match record. R33 reports the
+  user's call site only; #1446 follows up (maintainer decision 2026-12-24).
 
 ## Appendix A. Syntax-error sites (C§4.2, R3, R7)
 
