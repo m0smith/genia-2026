@@ -43,7 +43,8 @@ _PARTIAL_CAPABILITIES = frozenset({"shared_spec_runner"})
 # Previously, issue #1269 (Slice C) staged
 # ``default_open_functions`` at RED and issue #1250 (Slice E2.4) staged
 # ``closed_functions`` the same way; each was removed once every gated case
-# passed through this adapter.
+# passed through this adapter. R33 slice S2 (issue #1279) staged
+# ``diagnostics_json`` at RED and removed it at GREEN.
 _VOCABULARY_ONLY_CAPABILITIES: frozenset[str] = frozenset()
 
 
@@ -119,7 +120,7 @@ def _spec_for_operation(operation: str, input_payload: dict[str, Any]) -> Simple
         if argv[0] == "-p":
             return SimpleNamespace(
                 category="cli", file=None, command=argv[1], test=None,
-                stdin=stdin, debug_stdio=False, argv=[], fixtures=(),
+                stdin=stdin, debug_stdio=False, argv=argv[2:], fixtures=(),
             )
         return SimpleNamespace(
             category="cli", file=argv[0], command=None, test=None,

@@ -527,3 +527,25 @@ def render_json(diag: Diagnostic) -> str:
         obj["related_truncated"] = diag.related_truncated
     line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return _LONE_SURROGATE_RE.sub(lambda match: f"\\u{ord(match.group()):04x}", line)
+
+
+def write_json_line(stream: Any, line: str, *, at_line_start: bool) -> None:
+    """Write one diagnostic line to `stream` as UTF-8, starting it on a fresh line (C§7.2, R9).
+
+    The text layer is flushed first so the line follows earlier program output. The framing
+    newline (only when `at_line_start` is false), the line and its final `\\n` are encoded as
+    UTF-8 onto `stream.buffer`, whatever the stream's own encoding; lone surrogates are already
+    escaped by `render_json`, so the encode cannot fail. A stream without `buffer` gets text.
+    """
+    text = ("" if at_line_start else "\n") + line + "\n"
+    flush = getattr(stream, "flush", None)
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        stream.write(text)
+        if flush is not None:
+            flush()
+        return
+    if flush is not None:
+        flush()
+    buffer.write(text.encode("utf-8"))
+    buffer.flush()

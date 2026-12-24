@@ -1,0 +1,16 @@
+id: r33-cli-json-usage-bad-related-limit
+name: r33-cli-json-usage-bad-related-limit
+category: cli
+description: "An invalid --diagnostic-related-limit is a usage error in the selected format; '+5' is not accepted (C§8, R8)."
+requires: [diagnostics_json]
+input:
+  source: "1"
+  file: null
+  command: "1"
+  stdin: ""
+  argv: ["--error-format=json", "--diagnostic-related-limit=+5"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.cli.usage\",\"severity\":\"error\",\"message\":\"error: argument --diagnostic-related-limit: invalid value: '+5' (expected an integer from 0 to 256)\",\"params\":{}}"
+  exit_code: 2

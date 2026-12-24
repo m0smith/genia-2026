@@ -1,0 +1,16 @@
+id: r33-cli-error-format-space-form
+name: r33-cli-error-format-space-form
+category: cli
+description: "The space form --error-format human is accepted and consumed, not passed to the program (C§7.1, R8)."
+requires: [diagnostics_json]
+input:
+  source: "argv()"
+  file: null
+  command: "argv()"
+  stdin: ""
+  argv: ["--error-format", "human"]
+  debug_stdio: false
+expected:
+  stdout: "[]"
+  stderr: ""
+  exit_code: 0

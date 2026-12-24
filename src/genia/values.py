@@ -1044,6 +1044,8 @@ class GeniaFlow:
 
 
 class GeniaOutputSink:
+    """A runtime output sink (stdout or stderr) writing to a stream or a writer callback."""
+
     def __init__(
         self,
         name: str,
@@ -1052,12 +1054,17 @@ class GeniaOutputSink:
         writer: Callable[[str], Any] | None = None,
         swallow_broken_pipe: bool = False,
     ):
+        """Create the sink; `swallow_broken_pipe` makes a broken pipe a silent no-op."""
         self.name = name
         self._stream = stream
         self._writer = writer
         self._swallow_broken_pipe = swallow_broken_pipe
+        # R33 (C§7.2, R9): whether the last non-empty write through this sink ended a line.
+        # Only the runtime stderr sink's value is read, before a JSON diagnostic line.
+        self.at_line_start = True
 
     def write_text(self, text: str) -> None:
+        """Write `text`, tracking whether it ended a line; an empty write changes nothing."""
         try:
             if self._writer is not None:
                 self._writer(text)
@@ -1069,6 +1076,22 @@ class GeniaOutputSink:
             if self._swallow_broken_pipe:
                 return
             raise GeniaQuietBrokenPipe() from None
+        if text:
+            self.at_line_start = text.endswith("\n")
+
+    def write_diagnostic_line(self, line: str) -> None:
+        """Write one JSON diagnostic line, framed to start a line, as UTF-8 (design §5.3)."""
+        from .diagnostics import write_json_line
+
+        if self._stream is None:
+            raise RuntimeError(f"{self.name} sink is not configured")
+        try:
+            write_json_line(self._stream, line, at_line_start=self.at_line_start)
+        except BrokenPipeError:
+            if self._swallow_broken_pipe:
+                return
+            raise GeniaQuietBrokenPipe() from None
+        self.at_line_start = True
 
     def flush(self) -> None:
         try:

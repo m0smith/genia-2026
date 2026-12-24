@@ -1,0 +1,16 @@
+id: r33-cli-options-after-double-dash-are-data
+name: r33-cli-options-after-double-dash-are-data
+category: cli
+description: "Options after -- are program data, never Genia options (R8)."
+requires: [diagnostics_json]
+input:
+  source: "print argv()"
+  file: null
+  command: "print argv()"
+  stdin: ""
+  argv: ["--", "--error-format=json", "--diagnostic-related-limit=x"]
+  debug_stdio: false
+expected:
+  stdout: "[\"--error-format=json\", \"--diagnostic-related-limit=x\"]"
+  stderr: ""
+  exit_code: 0

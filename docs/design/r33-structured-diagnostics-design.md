@@ -721,7 +721,9 @@ entry path as given and P1's embedded text.
 
 ### 8.2 Capabilities and gaps (P)
 
-`spec/manifest.json` `optional_capabilities` gains two entries. Python declares both, and C++
+`spec/manifest.json` `optional_capabilities` gains two entries. `diagnostics_json` arrives in S2,
+with the first JSON CLI cases, and `diagnostic_locations` in S3 (maintainer decision 2026-12-24,
+#1279). Python declares both, and C++
 declares neither until C5:
 - `diagnostic_locations`: exact-stderr cases that now include the `-->` line;
 - `diagnostics_json`: JSON-mode CLI cases, and parse cases asserting `code`.
@@ -894,9 +896,9 @@ reporter, and S4 uses S2's reporter and S3's `-->` line, `diagnostic_locations` 
 | Slice | Content | Visible change |
 |---|---|---|
 | **S1 Model** | `diagnostics.py` (record, registry, `tag`, `note_span`, `build`, both renderers), source units and newline mapping, `SourceSpan` positions, `Token.end` | None. Unit tests only |
-| **S2 CLI** | The two options, usage errors through `_GeniaArgumentParser`, the reporter, sink framing, the UTF-8 stderr boundary, the pipe-mode `argv` runner change (§8.3). Every error is unclassified until S3 and S4 tag producers | New options. Default output unchanged |
+| **S2 CLI** | The two options, usage errors through `_GeniaArgumentParser`, the reporter, sink framing, the UTF-8 stderr boundary, the pipe-mode `argv` runner change (§8.3), `diagnostics_json` and its C++ gap. Every error is unclassified until S3 and S4 tag producers | New options. Default output unchanged |
 | **S3 Runtime producers** | Phase tagging, the span hook, `TailCall.span`, names, matches, pipeline and pipe mode with `help`, the `-->` line, `diagnostic_locations`, and the C++ gap | About 84 exact-stderr cases gain the location line (C§14) |
-| **S4 Parse** | `GeniaSyntaxError` and constructors at all 91 sites, open constructs, kind names, `legacy_offset` and the two MCP readers, the protocol `diagnostic` key, the parse case migration, `diagnostics_json`, and its C++ gap | Parse messages change (C§4.2). At least 6 more cases gain the location line |
+| **S4 Parse** | `GeniaSyntaxError` and constructors at all 91 sites, open constructs, kind names, `legacy_offset` and the two MCP readers, the protocol `diagnostic` key, the parse case migration under `diagnostics_json`, added to its C++ gap | Parse messages change (C§4.2). At least 6 more cases gain the location line |
 
 Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is accepted (D4).
 

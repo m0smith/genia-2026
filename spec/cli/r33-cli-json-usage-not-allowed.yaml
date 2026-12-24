@@ -1,0 +1,16 @@
+id: r33-cli-json-usage-not-allowed
+name: r33-cli-json-usage-not-allowed
+category: cli
+description: "A usage error is one genia.cli.usage JSON line when the main parser accepted --error-format=json (C§4.6, C§7.1)."
+requires: [diagnostics_json]
+input:
+  source: "1"
+  file: null
+  command: "1"
+  stdin: ""
+  argv: ["--error-format=json", "-p", "2"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.cli.usage\",\"severity\":\"error\",\"message\":\"error: argument -p/--pipe: not allowed with argument -c/--command\",\"params\":{}}"
+  exit_code: 2

@@ -52,6 +52,7 @@ class HostCaseResult:
 
 
 def _cli_argv(spec: LoadedSpec) -> list[str]:
+    """The CLI argv for a case: its mode flag and source, then the case argv (pipe mode too)."""
     if spec.test:
         return ["--test", spec.test]
     if spec.file:
@@ -59,7 +60,7 @@ def _cli_argv(spec: LoadedSpec) -> list[str]:
     if spec.command and not spec.stdin:
         return ["-c", spec.command, *spec.argv]
     if spec.command:
-        return ["-p", spec.command]
+        return ["-p", spec.command, *spec.argv]
     if spec.stdin:
         # REPL mode: bare invocation, no mode flags (docs/design/r26-cpp-repl-contract.md).
         return []

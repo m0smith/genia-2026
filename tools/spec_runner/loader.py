@@ -332,9 +332,7 @@ def _validate_input(category: str, input_data: dict[str, Any]) -> None:
     if has_command:
         if input_data["source"] != command_value:
             raise ValueError("cli pipe mode requires input.source to match input.command")
-        if input_data["argv"]:
-            raise ValueError("cli pipe mode requires input.argv to be empty")
-        return  # pipe mode (command + stdin)
+        return  # pipe mode (command + stdin); argv follows the stage (R33 design 8.3)
 
     if has_stdin:
         # REPL mode: no file/command/test selects a persistent-session
