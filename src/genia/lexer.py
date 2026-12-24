@@ -112,6 +112,8 @@ def _is_identifier_part(ch: str) -> bool:
 
 @dataclass
 class Token:
+    """One lexed token: its kind, raw source text and code-point start position."""
+
     kind: str
     text: str
     pos: int
@@ -128,6 +130,8 @@ class Token:
 
 @dataclass(frozen=True)
 class SourceSpan:
+    """A parser span: 1-based line/column with an inclusive end, plus translated positions."""
+
     filename: str
     line: int
     column: int
@@ -140,6 +144,7 @@ class SourceSpan:
 
 
 def lex(source: str) -> list[Token]:
+    """Split `source` into tokens ending with `EOF`; raise `SyntaxError` on a lexical error."""
     tokens: list[Token] = []
     pos = 0
     length = len(source)

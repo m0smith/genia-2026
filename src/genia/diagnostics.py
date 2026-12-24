@@ -150,6 +150,7 @@ class SourceUnits:
     """
 
     def __init__(self) -> None:
+        """Start an empty table."""
         self._units: dict[str, SourceUnit] = {}
 
     def register_file(self, key: str, original: str, *, display: str, user: bool) -> str:
@@ -180,6 +181,7 @@ class SourceUnits:
         return text
 
     def get(self, key: str) -> Optional[SourceUnit]:
+        """The unit registered under `key`, or None."""
         return self._units.get(key)
 
 
@@ -187,6 +189,7 @@ _NEWLINE_RE = re.compile(r"\r\n|\r")
 
 
 def _translate_newlines(original: str) -> tuple[str, tuple[int, ...]]:
+    """Universal-newline translation of `original`, with the translated CRLF positions."""
     if "\r" not in original:
         return original, ()
     parts: list[str] = []
@@ -231,6 +234,7 @@ def _user_positions(span: SourceSpan, units: SourceUnits) -> Optional[tuple[Sour
 
 
 def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
+    """Whether `span` is a known position in user source (C§5.1)."""
     # Recording and conversion share one rule. A span without known positions is not a
     # usable location (C§10.5), so it never blocks a later known span.
     return span is not None and _user_positions(span, units) is not None
@@ -250,6 +254,7 @@ def _original_offset(unit: SourceUnit, position: int) -> int:
 
 
 def _line_column(line_ends: list[int], offset: int) -> tuple[int, int]:
+    """The C§5 1-based line and column of an original offset, given the `\\n` positions."""
     # C§5: `\n` ends a line (a `\r\n` ends at its `\n`); a lone `\r` does not. Offsets never
     # sit on the `\n` of a `\r\n` (`_original_offset`), so its `\r` is never a column.
     index = bisect_right(line_ends, offset - 1)
@@ -330,6 +335,7 @@ def note_span(exc: BaseException, span: Optional[SourceSpan], units: SourceUnits
 
 
 def _valid_value(value: Any, kind: Any) -> bool:
+    """Whether `value` has the registry type `kind`; a bool is never an int."""
     if kind is bool:
         return type(value) is bool
     if kind is int:
@@ -342,6 +348,7 @@ def _valid_value(value: Any, kind: Any) -> bool:
 
 
 def _validated_params(code: str, params: dict[str, Any]) -> Optional[Params]:
+    """`params` in registry order for `code`, or None when they fail validation."""
     schema = REGISTRY.get(code)
     if schema is None:
         return None
@@ -363,6 +370,7 @@ def _validated_params(code: str, params: dict[str, Any]) -> Optional[Params]:
 
 
 def _phase(phase: Any) -> str:
+    """`phase` when it is a known phase, otherwise `eval`."""
     return phase if phase in PHASES else "eval"
 
 
@@ -393,6 +401,7 @@ def make(
 
 
 def _message(exc: BaseException) -> str:
+    """`str(exc)`, or under A7 the message of the failure that rendering raised."""
     try:
         return str(exc)
     except Exception as failure:  # noqa: BLE001 - A7: keep the record, use the failure's text
@@ -400,6 +409,7 @@ def _message(exc: BaseException) -> str:
 
 
 def _seed_parts(exc: BaseException) -> tuple[Optional[tuple[str, dict[str, Any]]], str, Any]:
+    """The seed, phase and raw span recorded on `exc`, tolerating attribute failures."""
     try:
         seed = getattr(exc, _SEED_ATTR, None)
         phase = getattr(exc, _PHASE_ATTR, "eval")
@@ -410,6 +420,7 @@ def _seed_parts(exc: BaseException) -> tuple[Optional[tuple[str, dict[str, Any]]
 
 
 def _record(exc: BaseException, units: SourceUnits) -> Diagnostic:
+    """The record for `exc` alone: code, params, message and span, without related."""
     seed, phase, raw_span = _seed_parts(exc)
     message = _message(exc)
     span = convert(raw_span, units) if isinstance(raw_span, SourceSpan) else None
@@ -458,6 +469,7 @@ def render_human(diag: Diagnostic) -> list[str]:
 
 
 def _span_object(span: DiagnosticSpan) -> dict[str, Any]:
+    """The JSON object for a span, in C§5 member order."""
     return {
         "file": span.file,
         "line": span.line,
@@ -470,10 +482,12 @@ def _span_object(span: DiagnosticSpan) -> dict[str, Any]:
 
 
 def _params_object(params: Params) -> dict[str, Any]:
+    """The JSON object for params, in registry order, with lists for list values."""
     return {name: list(value) if isinstance(value, tuple) else value for name, value in params}
 
 
 def _related_object(entry: RelatedEntry) -> dict[str, Any]:
+    """The JSON object for a related entry: `relation` and `of`, then the record order."""
     obj: dict[str, Any] = {
         "relation": entry.relation,
         "of": entry.of,

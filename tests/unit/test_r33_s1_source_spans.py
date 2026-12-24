@@ -23,14 +23,17 @@ PIPE_PREFIX = "stdin |> lines |> "
 
 
 def D():
+    """Import `genia.diagnostics` lazily so each test fails on its own before S1."""
     return importlib.import_module("genia.diagnostics")
 
 
 def _span(filename: str, start: int, end: int) -> SourceSpan:
+    """A parser span with only translated positions set."""
     return SourceSpan(filename, 1, 1, 1, 1, start_pos=start, end_pos=end)
 
 
 def _command(text: str):
+    """A table holding `text` as the `<command>` unit."""
     units = D().SourceUnits()
     units.register_text("<command>", text, display="<command>", user=True)
     return units
@@ -38,6 +41,7 @@ def _command(text: str):
 
 def _expect(units, filename, start, end, *, file, line, column, end_line, end_column,
             start_offset, end_offset):
+    """Assert that converting the span gives exactly the given C§5 span."""
     assert D().convert(_span(filename, start, end), units) == D().DiagnosticSpan(
         file=file, line=line, column=column, end_line=end_line, end_column=end_column,
         start_offset=start_offset, end_offset=end_offset,
@@ -284,6 +288,7 @@ def test_convert_returns_none_without_a_unit_for_library_units_or_unknown_positi
 
 
 def _library_and_user():
+    """A table with a user `<command>` unit and a library file unit."""
     units = _command("f(1)")
     units.register_file("/pkg/lib.genia", "g(x) = x\n", display="<genia>/lib.genia", user=False)
     return units

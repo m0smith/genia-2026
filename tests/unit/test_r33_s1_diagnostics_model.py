@@ -25,10 +25,12 @@ SCHEMA = "genia.diagnostic.v1"
 
 
 def D():
+    """Import `genia.diagnostics` lazily so each test fails on its own before S1."""
     return importlib.import_module("genia.diagnostics")
 
 
 def _units_command(text: str):
+    """A table holding `text` as the `<command>` unit."""
     units = D().SourceUnits()
     lexed = units.register_text("<command>", text, display="<command>", user=True)
     assert lexed == text
@@ -36,6 +38,7 @@ def _units_command(text: str):
 
 
 def _span(filename: str, start: int, end: int) -> SourceSpan:
+    """A parser span with only translated positions set."""
     # Parser line/column values are irrelevant to conversion (design §3.3): only the
     # translated positions are used.
     return SourceSpan(filename, 1, 1, 1, 1, start_pos=start, end_pos=end)
@@ -201,7 +204,10 @@ def test_build_never_reads_prose_to_choose_a_code():
 
 
 class _RefusesAttributes(Exception):
+    """An exception that refuses every attribute write."""
+
     def __setattr__(self, name, value):
+        """Refuse the write."""
         raise AttributeError(name)
 
 
@@ -428,9 +434,12 @@ def test_human_help_lines_follow_the_location_line_and_related_is_never_printed(
 
 
 class _Unrenderable(RuntimeError):
+    """An exception whose message cannot be rendered, counting the attempts."""
+
     calls = 0
 
     def __str__(self):
+        """Count the call and fail to render."""
         type(self).calls += 1
         raise RuntimeError("boom")
 

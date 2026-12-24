@@ -135,6 +135,7 @@ class Parser:
         return line_idx + 1, pos - line_start + 1
 
     def span_for_tokens(self, start_tok: Token, end_tok: Token) -> SourceSpan:
+        """Span from `start_tok` to `end_tok`: inclusive line/column, exclusive positions."""
         end_pos = end_tok.pos + max(len(end_tok.text) - 1, 0)
         line, col = self._line_col(start_tok.pos)
         end_line, end_col = self._line_col(end_pos)
@@ -144,6 +145,7 @@ class Parser:
         )
 
     def merge_spans(self, start: SourceSpan | None, end: SourceSpan | None) -> SourceSpan | None:
+        """Span from the start of `start` to the end of `end`; either may be missing."""
         if start is None:
             return end
         if end is None:
