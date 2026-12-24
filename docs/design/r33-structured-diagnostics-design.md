@@ -417,7 +417,10 @@ at lexer.py:201, where `STRING_RE` fails to match after a quote (V). That site i
 - `received`: the stage input's type name. Today's message uses `_runtime_type_name`, which falls
   back to the Python class name for values it does not map (V: `cell(1) |> nope` gives
   `stage received GeniaCell`; `sheet([])` gives `GeniaSheet`). C§4.8 forbids host names in this
-  param. How to resolve that is **DF5** (§12), still open.
+  param, so `received` comes from a separate helper, `diagnostics.genia_type_name(value)`. It
+  returns `_runtime_type_name`'s answer when that is a Genia name, maps every other runtime value
+  class Genia exposes to its Genia name, and returns `value` only for a foreign host object. The
+  message keeps `_runtime_type_name`'s text, byte-identical (DF5, decided).
 
 It also sets `__genia_span__` to the stage node's span (C§4.5). The inner exception stays as
 `__cause__` (V: `raise wrapped from exc`), and §2.3 builds the `cause` entry from it. A preserved
@@ -765,6 +768,8 @@ where an observable CLI or parse result exists, and the rest are unit tests.
 8. **Pipe mode:** a failure in the user text, the §9 wrapper failure byte for byte (DF1), each
    wrong-shape message with its span, including `-p ''` (no span) and `-p 'x = 1'`, guidance as
    `help`, and JSON cases through the S2 runner change (§8.3).
+   `received` for a cell and a sheet stage input, with the message unchanged, and the helper's
+   enumerated class list (DF5).
 9. **CLI:**
    - the R8 cases: last wins both ways, the space form, after `--`, P4 for each excluded mode, and
      `serve` and `test` staying human;
@@ -812,21 +817,14 @@ Docs (#1282) and the audit (#1283) follow S4. F4 can start after this design is 
   and becomes a usage error. This is accepted, and nothing else changes: abbreviations stay
   enabled, and every documented spelling keeps working. Genia never documented abbreviations.
 
-- **DF5. Host class names in `received` (open).**
-  - **The case:** `_runtime_type_name` returns the Python class name for runtime values it does
-    not map. `cell(1) |> nope` prints `stage received GeniaCell` today, and `sheet([])` gives
-    `GeniaSheet` (V). C§4.5 makes `received` a Genia type name, and C§4.8 forbids host names
-    there. The pipeline message itself is inherited text (R11), unchanged.
-  - **Options:** (a) map the missing runtime classes to Genia type names in `_runtime_type_name`,
-    which also changes those messages, about 200 argument sites included; (b) keep the message,
-    and give `received` a mapped name, omitting it when there is none, which needs an amendment
-    because `received` is always present; (c) keep the message and give `received` a mapped name
-    from a separate helper, with a fixed fallback such as `value`.
-  - **Recommendation:** (c). It keeps every message byte-identical, as C§4.5 requires, and
-    gives the param a portable name. The helper maps every runtime value class Genia exposes
-    (`cell`, `sheet` and the others `_runtime_type_name` misses), with a unit test enumerating
-    them, so the fallback is reached only by a foreign host object. Removing the class names
-    from the messages themselves belongs with inherited host text in #1443.
+- **DF5. Host class names in `received` (decided 2026-12-24).** `_runtime_type_name` returns
+  the Python class name for runtime values it does not map: `cell(1) |> nope` prints
+  `stage received GeniaCell` today, and `sheet([])` gives `GeniaSheet` (V). C§4.5 makes
+  `received` a Genia type name, and C§4.8 forbids host names there. Decision: keep every message
+  byte-identical, and give the param its name from a separate helper (§4.3). The helper covers
+  every runtime value class Genia exposes, a unit test enumerates them, and the fixed fallback
+  `value` is reached only by a foreign host object. Removing class names from the messages
+  themselves belongs with inherited host text in #1443.
 
 ## 13. Exclusions
 
