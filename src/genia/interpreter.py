@@ -239,8 +239,12 @@ def run_source(
     return _normalize_absence(result)
 
 
-def _scan_pipe_mode_reserved_usage(node: Node, bound_names: set[str]) -> tuple[bool, bool]:
-    """Return whether unbound stdin/run identifiers appear in a pipe stage expression."""
+def _scan_pipe_mode_reserved_usage(node: Node, bound_names: set[str]) -> tuple[Any, Any]:
+    """Find unbound `stdin`/`run` identifiers in a pipe stage expression.
+
+    Returns a pair (stdin, run): each is the first offending `Var` (so its span can be
+    reported, R33 design §4.3), or a falsy value when that name is not used unbound.
+    """
     if isinstance(node, Var):
         # R33 (design §4.3): the offending Var itself, so its span can be reported.
         return (
@@ -315,7 +319,8 @@ def _pattern_bound_names(pattern: Node) -> set[str]:
     return set()
 
 
-def _scan_pipe_mode_reserved_usage_value(value: Any, bound_names: set[str]) -> tuple[bool, bool]:
+def _scan_pipe_mode_reserved_usage_value(value: Any, bound_names: set[str]) -> tuple[Any, Any]:
+    """`_scan_pipe_mode_reserved_usage` for a node field: a node, a sequence, or a leaf."""
     if isinstance(value, Node):
         return _scan_pipe_mode_reserved_usage(value, bound_names)
     if isinstance(value, (list, tuple)):
@@ -382,9 +387,11 @@ def _read_entry_source(env: Env, program_path: str) -> tuple[str, str]:
     The unit's display name is the path as given (C§5); the key stays the resolved path. A
     failure to read the file is tagged `load` and has no span (C§5.1).
     """
-    key = str(Path(program_path).resolve())
+    # Read first, then resolve, both inside the load boundary: a path that cannot be opened
+    # or resolved (e.g. a symlink loop) is a load failure with the open's own error class.
     try:
         original = diagnostics.read_source(program_path)
+        key = str(Path(program_path).resolve())
     except Exception as exc:
         diagnostics.note_phase(exc, "load")
         raise

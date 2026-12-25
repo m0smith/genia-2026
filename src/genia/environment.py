@@ -1079,14 +1079,33 @@ class Env:
         A user module found on disk is registered as a user source unit with its C§5 display
         name (R33 design §3.2); a failure to find or read it is tagged `load`.
         """
+        source, key, trusted, unit = self._resolve_module_for_load(module_name, requester_filename)
+        if unit is not None:
+            self.source_units().add(key, unit)
+        return source, key, trusted
+
+    def _resolve_module_for_load(
+        self, module_name: str, requester_filename: str | None
+    ) -> tuple[str, str, bool, Any]:
+        """`resolve_module_source` without registering: also returns the unit to register.
+
+        `load_module` registers the unit only once its attempt is reserved, so a losing
+        concurrent attempt never replaces the text the winning load's diagnostics use.
+        """
         try:
             return self._resolve_module_source(module_name, requester_filename)
         except Exception as exc:
             _note_load(exc)
             raise
 
-    def _resolve_module_source(self, module_name: str, requester_filename: str | None) -> tuple[str, str, bool]:
-        """Find `module_name` next to the importer, then in the base directory, then packaged."""
+    def _resolve_module_source(
+        self, module_name: str, requester_filename: str | None
+    ) -> tuple[str, str, bool, Any]:
+        """Find `module_name` next to the importer, then in the base directory, then packaged.
+
+        Returns the text to lex, load key, trust and the user source unit to register (None
+        for a packaged module, which is not user source).
+        """
         runtime = _interpreter_runtime()
         from . import diagnostics
 
@@ -1104,13 +1123,13 @@ class Env:
         candidates.append(((runtime.BASE_DIR / file_name).resolve(), file_name))
         for path, display in candidates:
             if path.is_file():
-                source = units.register_file(
-                    str(path), diagnostics.read_source(path), display=display, user=True)
-                return source, str(path), False
+                source, unit = diagnostics.file_unit(
+                    diagnostics.read_source(path), display=display, user=True)
+                return source, str(path), False, unit
         packaged = runtime._resolve_packaged_module(module_name)
         if packaged is not None:
             source, key = packaged
-            return source, key, True
+            return source, key, True, None
         raise FileNotFoundError(f"Module not found: {module_name}")
 
     def load_module(self, module_name: str, requester_filename: str | None = None) -> ModuleValue:
@@ -1135,8 +1154,9 @@ class Env:
             if module_name in root.loading_modules:
                 raise _note_load(RuntimeError(f"Module import cycle detected while loading {module_name}"))
         host_module = module_name == "python" or module_name.startswith("python.")
+        unit = None
         if not host_module:
-            source, key, trusted = root.resolve_module_source(module_name, requester_filename)
+            source, key, trusted, unit = root._resolve_module_for_load(module_name, requester_filename)
         with _BINDING_LOCK:
             # Resolution is outside the lock; recheck before reserving this attempt.
             if module_name in root.loaded_modules:
@@ -1144,6 +1164,9 @@ class Env:
             if module_name in root.loading_modules:
                 raise _note_load(RuntimeError(f"Module import cycle detected while loading {module_name}"))
             root.loading_modules.add(module_name)
+            if unit is not None:
+                # R33: registered only by the reserved attempt (GREEN review of #1451).
+                root.source_units().add(key, unit)
         try:
             if host_module:
                 module_value = runtime._build_python_host_module(root, module_name)

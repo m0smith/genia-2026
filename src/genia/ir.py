@@ -269,6 +269,8 @@ class IrOpenContribution(IrNode):
     target_name: str
     clauses: list[IrCaseClause]
     span: SourceSpan | None = None
+    # R33 (C§4.3): where the module alias is written. Location metadata only.
+    target_span: SourceSpan | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -281,8 +283,10 @@ class IrOpenUse(IrNode):
     target_name: str
     contribution_module_aliases: list[str]
     span: SourceSpan | None = None
-    # R33 (C§4.3): the `from` target as written, for an undefined-name span.
-    target_span: SourceSpan | None = None
+    # R33 (C§4.3): where the `from` target and each `with` alias are written. Location
+    # metadata only.
+    target_span: SourceSpan | None = field(default=None, compare=False)
+    contribution_spans: tuple[SourceSpan, ...] = field(default=(), compare=False)
 
 
 @dataclass

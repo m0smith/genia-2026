@@ -628,7 +628,7 @@ def test_pipeline_tail_stage_cause_points_at_the_stage_not_the_outer_call():
     """C§5.1 row 3: `g(x) = x |> f` called from `h(x) = g(x)`; both spans are the `f` stage."""
     source = "f(0) = 1\ng(x) = x |> f\nh(x) = g(x)\nh(2)"
     record = _record(["-c", source])
-    stage = _command_span(source, "f", occurrence=3)
+    stage = _command_span(source, "f", occurrence=2)
     assert record["code"] == "genia.pipeline.stage_failed"
     assert record["span"] == stage
     assert record["related"][0]["code"] == "genia.match.no_case"
@@ -699,3 +699,40 @@ def test_grouped_callee_stage_message_is_unchanged():
     record = _record(["-c", source])
     assert record["message"].startswith("pipeline stage 1 failed in Value mode at ")
     assert "[<command>:1]" in record["message"]
+
+
+def test_alias_locations_stay_out_of_structural_keys_and_equality():
+    """The R20 alias locations are metadata: keys and equality ignore them (Codex 5)."""
+    from genia.lexer import lex
+    from genia.lowering import lower_program
+    from genia.parser import Parser
+    from genia.structural_key import structural_key
+
+    def lowered(source):
+        """The lowered IR for `source`."""
+        return lower_program(Parser(lex(source), source=source).parse_program())
+
+    import dataclasses
+
+    nodes = lowered("use f from base with ext\nextend base.f(0) = 1")
+    assert nodes[0].target_span is not None and nodes[0].contribution_spans
+    assert nodes[1].target_span is not None
+    for node in nodes:
+        cleared = dataclasses.replace(node, target_span=None)
+        if hasattr(node, "contribution_spans"):
+            cleared = dataclasses.replace(cleared, contribution_spans=())
+        assert cleared == node
+        assert structural_key(cleared, {}) == structural_key(node, {})
+
+
+def test_a_losing_module_attempt_registers_no_source_unit(tmp_path: Path):
+    """Only the reserved load attempt registers its unit (Codex 7)."""
+    from genia.interpreter import make_global_env
+
+    (tmp_path / "m.genia").write_text("x = 1\n", encoding="utf-8")
+    env = make_global_env()
+    root = env.root()
+    root.loading_modules.add("m")
+    with pytest.raises(RuntimeError, match="import cycle"):
+        env.load_module("m", str(tmp_path / "main.genia"))
+    assert root.source_units().get(str((tmp_path / "m.genia").resolve())) is None

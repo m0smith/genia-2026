@@ -1015,7 +1015,7 @@ class Evaluator:
         result = self.invoke_callable(fn, args, tail_position=tail_position, callee_node=node.fn)
         if tail_position and isinstance(result, TailCall) and result.span is None:
             result.span = node.span
-            result.units = self.env.source_units()
+            result.span_env = self.env
         return result
 
     def _pipeline_stage_name(self, node: IrNode) -> str | None:
@@ -1128,6 +1128,10 @@ class Evaluator:
         An unreadable preservation marker is treated as absent. Inspect the
         actual exception type without invoking its attribute hooks.
         """
+        # A host or library stage fails without a user-source frame of its own: the stage is
+        # the user-source node that led into it (C§5.1). Recorded before the preservation
+        # checks, so a preserved error gets it too; an inner user-source span still wins.
+        diagnostics.note_span(exc, getattr(node, "span", None), self.env.source_units())
         try:
             if getattr(exc, "_genia_preserve_pipeline_error", False):
                 return exc
@@ -1139,9 +1143,6 @@ class Evaluator:
             return exc
         if issubclass(exc_type, ValueError) and message.startswith("python.json/loads invalid JSON:"):
             return exc
-        # A host or library stage fails without a user-source frame of its own: the stage is
-        # the user-source node that led into it (C§5.1), for the `cause` entry's span.
-        diagnostics.note_span(exc, getattr(node, "span", None), self.env.source_units())
         stage_text = self._render_pipeline_stage(node)
         mode_text = self._pipeline_stage_mode(node, stage_input)
         span_text = self._format_pipeline_stage_span(node)
@@ -1162,15 +1163,20 @@ class Evaluator:
         except Exception:  # pragma: no cover - defensive fallback
             wrapped = RuntimeError(rendered)
         # R33 (C§4.5, design §4.3): the stage failure's code and params, and the stage's span.
-        # The wrapper's own `_pipe_run` step is shown as `run`, the name the CLI help gives it.
+        # The `-p` wrapper's own `_pipe_run` step (the synthetic suffix, which is not user
+        # source) is shown as `run`, the name the CLI help gives it (DF1). A `_pipe_run` the
+        # user wrote keeps its spelling, matching the message.
+        units = self.env.source_units()
+        if stage_text == "_pipe_run" and not diagnostics._is_user_span(getattr(node, "span", None), units):
+            stage_text = "run"
         diagnostics.tag(
             wrapped, "genia.pipeline.stage_failed",
             stage=stage_index + 1,
             mode=mode_text[: -len(" mode")] if mode_text.endswith(" mode") else mode_text,
-            stage_text="run" if stage_text == "_pipe_run" else stage_text,
+            stage_text=stage_text,
             received=diagnostics.genia_type_name(stage_input),
         )
-        diagnostics.note_span(wrapped, getattr(node, "span", None), self.env.source_units())
+        diagnostics.note_span(wrapped, getattr(node, "span", None), units)
         return wrapped
 
     def eval_pipeline(self, node: IrPipeline, tail_position: bool) -> Any:
@@ -1199,6 +1205,10 @@ class Evaluator:
                 raise wrapped from exc
             if isinstance(result, TailCall) and result.stage_error is None:
                 result.stage_error = partial(self._deferred_stage_error, index, stage, stage_value)
+                if result.span is None:
+                    # R33 (C§5.1 row 3): a failure after this stage returned reports the stage.
+                    result.span = getattr(stage, "span", None)
+                    result.span_env = self.env
             stage_value = result
         return stage_value
 
@@ -1704,7 +1714,11 @@ class Evaluator:
             self.env.set(node.name, open_fn, assignable=True)
             return open_fn
         if isinstance(node, IrOpenContribution):
-            target_module = self.env.get(node.target_module_alias)
+            try:
+                target_module = self.env.get(node.target_module_alias)
+            except NameError as exc:
+                diagnostics.note_span(exc, node.target_span, self.env.source_units())
+                raise
             if not isinstance(target_module, ModuleValue):
                 raise OpenFunctionTargetNotOpenError(node.target_module_alias)
             target = target_module.get_export(node.target_name)
@@ -1747,8 +1761,14 @@ class Evaluator:
                 raise OpenFunctionTargetNotOpenError(f"{node.target_module_alias}.{node.target_name}")
             seen_unit_module_ids: set[str] = set()
             units: list[GeniaOpenContributionUnit] = []
-            for contrib_alias in node.contribution_module_aliases:
-                contrib_module = self.env.get(contrib_alias)
+            for index, contrib_alias in enumerate(node.contribution_module_aliases):
+                try:
+                    contrib_module = self.env.get(contrib_alias)
+                except NameError as exc:
+                    if index < len(node.contribution_spans):
+                        diagnostics.note_span(
+                            exc, node.contribution_spans[index], self.env.source_units())
+                    raise
                 if not isinstance(contrib_module, ModuleValue):
                     raise OpenFunctionIncompatibleContributionError(base.interface_key, contrib_alias)
                 if isinstance(base, FrozenOrdinaryBase):

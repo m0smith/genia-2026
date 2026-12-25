@@ -784,6 +784,9 @@ def _no_case_error(
         from .evaluator import _format_args_for_diagnostic
     try:
         rendered = _format_args_for_diagnostic(args)
+    except (RecursionError, MemoryError):
+        # Resource exhaustion is not a rendering failure: it keeps its own class.
+        raise
     except Exception as failure:  # noqa: BLE001 - A7: report the rendering failure's message
         exc = error(diagnostics._message(failure))
         exc.__cause__ = failure
@@ -818,10 +821,11 @@ class TailCall:
     fn: Any
     args: tuple[Any, ...]
     stage_error: Callable[[Exception], Exception] | None = None
-    # R33 (design §3.4, C§5.1 row 3): the call expression this tail call was written as, and
-    # the run's source units, so a failure after the stage returned reports that call.
+    # R33 (design §3.4, C§5.1 row 3): the call expression (or pipeline stage) this tail call
+    # was written as, and the Env whose source units convert it. The units are looked up only
+    # if the call fails, so a successful tail call does no diagnostic work.
     span: Any = None
-    units: Any = None
+    span_env: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -851,7 +855,7 @@ def eval_with_tco(
     current_args = args
     stage_error = None
     tail_span = None
-    tail_units = None
+    tail_env = None
 
     try:
         while True:
@@ -911,16 +915,21 @@ def eval_with_tco(
                 if result.stage_error is not None:
                     stage_error = result.stage_error
                 if result.span is not None:
-                    tail_span, tail_units = result.span, result.units
+                    tail_span, tail_env = result.span, result.span_env
                 continue
             return result
     except Exception as error:  # noqa: BLE001 - only adds stage text and the tail span
-        if tail_span is not None and tail_units is not None:
+        if tail_span is not None and tail_env is not None:
             if __package__ in (None, ""):
                 from genia.diagnostics import note_span
             else:
                 from .diagnostics import note_span
-            note_span(error, tail_span, tail_units)
+            try:
+                units = tail_env.source_units()
+            except Exception:  # noqa: BLE001 - annotation never replaces the error
+                units = None
+            if units is not None:
+                note_span(error, tail_span, units)
         if stage_error is None:
             raise
         reported = stage_error(error)
@@ -1129,6 +1138,8 @@ class OpenFunctionNoMatchingCaseError(OpenFunctionError):
             from .evaluator import _format_args_for_diagnostic
         try:
             rendered = _format_args_for_diagnostic(args)
+        except (RecursionError, MemoryError):
+            raise
         except Exception as failure:  # noqa: BLE001 - A7 (R33 design §4.2)
             super().__init__(diagnostics._message(failure))
             self.__cause__ = failure

@@ -143,6 +143,15 @@ class SourceUnit:
     shift: int
 
 
+def file_unit(original: str, *, display: str, user: bool) -> tuple[str, SourceUnit]:
+    """The text to lex and the unit for text read from a file, without registering it."""
+    text, collapsed = _translate_newlines(original)
+    return text, SourceUnit(
+        display=display, user=user, original=original, collapsed=collapsed,
+        user_range=(0, len(text)), shift=0,
+    )
+
+
 class SourceUnits:
     """The source-unit table for one run or one standalone parse (design §3.2).
 
@@ -159,12 +168,13 @@ class SourceUnits:
         The returned text applies the translation Python's universal-newline reading applies
         (`\\r\\n`, then a lone `\\r`, become `\\n`), so lexing and evaluation are unchanged.
         """
-        text, collapsed = _translate_newlines(original)
-        self._units[key] = SourceUnit(
-            display=display, user=user, original=original, collapsed=collapsed,
-            user_range=(0, len(text)), shift=0,
-        )
+        text, unit = file_unit(original, display=display, user=user)
+        self._units[key] = unit
         return text
+
+    def add(self, key: str, unit: SourceUnit) -> None:
+        """Register a unit built earlier with `file_unit`, e.g. once a load is reserved."""
+        self._units[key] = unit
 
     def register_text(
         self, key: str, text: str, *, display: str, user: bool, shift: int = 0
@@ -237,7 +247,7 @@ def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
     """Whether `span` is a known position in user source (C§5.1)."""
     # Recording and conversion share one rule. A span without known positions is not a
     # usable location (C§10.5), so it never blocks a later known span.
-    return span is not None and _user_positions(span, units) is not None
+    return isinstance(span, SourceSpan) and _user_positions(span, units) is not None
 
 
 def _original_offset(unit: SourceUnit, position: int) -> int:
@@ -317,18 +327,17 @@ def note_span(exc: BaseException, span: Optional[SourceSpan], units: SourceUnits
     A span already set that is not user source (a library parse error's span) is replaced, so
     the innermost user-source node that led to the error wins (C§5.1, R6, R13).
     """
-    if not _is_user_span(span, units):
-        return
+    # Annotation runs while an error unwinds, so it must never raise: a failure here would
+    # replace the error being reported (GREEN review of #1451).
     try:
+        if not _is_user_span(span, units):
+            return
         existing = getattr(exc, _SPAN_ATTR, None)
-    except Exception:  # noqa: BLE001
-        return
-    if existing is not None and _is_user_span(existing, units):
-        return
-    try:
+        if _is_user_span(existing, units):
+            return
         setattr(exc, _SPAN_ATTR, span)
     except Exception:  # noqa: BLE001
-        pass
+        return
 
 
 # --- Construction (design §2.2, §2.3) ------------------------------------------------------
@@ -588,13 +597,17 @@ def genia_type_name(value: Any) -> str:
     """
     from .values import GeniaOptionSome, _runtime_type_name
 
-    if isinstance(value, GeniaOptionSome):
-        return f"some({genia_type_name(value.value)})"
-    name = _runtime_type_name(value)
-    if name in _GENIA_TYPE_NAMES:
-        return name
-    for cls in type(value).__mro__:
-        mapped = _CLASS_TYPE_NAMES.get(cls.__name__)
-        if mapped is not None:
-            return mapped
+    # Computed on the failure path, so it is total: any inspection failure gives `value`.
+    try:
+        if isinstance(value, GeniaOptionSome):
+            return f"some({genia_type_name(value.value)})"
+        name = _runtime_type_name(value)
+        if name in _GENIA_TYPE_NAMES:
+            return name
+        for cls in type(value).__mro__:
+            mapped = _CLASS_TYPE_NAMES.get(cls.__name__)
+            if mapped is not None:
+                return mapped
+    except Exception:  # noqa: BLE001
+        return "value"
     return "value"
