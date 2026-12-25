@@ -783,3 +783,29 @@ def test_embedded_explicit_pipe_run_keeps_its_spelling():
         run_source("1 |> _pipe_run", env)
     diag = diagnostics.build(caught.value, units=env.source_units())
     assert dict(diag.params)["stage_text"] == "_pipe_run"
+
+
+def test_a_kept_failure_does_not_pin_a_replaced_source_unit(tmp_path: Path):
+    """The location survives a retry, but the old text is not kept alive (Codex re-review 2)."""
+    import gc
+    import weakref
+
+    from genia import diagnostics
+    from genia.interpreter import make_global_env
+
+    module = tmp_path / "m.genia"
+    module.write_text("a = 1\nb = 2\nc(missing)\n", encoding="utf-8")
+    key = str(module.resolve())
+    env = make_global_env()
+    root = env.root()
+    try:
+        env.load_module("m", str(tmp_path / "main.genia"))
+    except Exception as exc:  # noqa: BLE001
+        kept = exc.with_traceback(None)
+    old_unit = weakref.ref(root.source_units().get(key))
+    module.write_text("x = 1\n", encoding="utf-8")
+    env.load_module("m", str(tmp_path / "main.genia"))
+    gc.collect()
+    assert old_unit() is None
+    diag = diagnostics.build(kept, units=root.source_units())
+    assert (diag.span.line, diag.span.column) == (3, 3)
