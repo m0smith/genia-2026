@@ -16,7 +16,7 @@ The shared spec runner loads shared spec cases, executes them against the Python
   - flow: `stdout`, `stderr`, `exit_code`
   - error: `stdout`, `stderr`, `exit_code`
   - ir: normalized portable Core IR
-  - parse: normalized AST (exact match for `kind: ok`) or error type + message substring (for `kind: error`)
+  - parse: normalized AST (exact match for `kind: ok`) or error type, or diagnostic `code` (R33), + message substring (for `kind: error`)
 
 Browser execution is planned to use the Python reference host on a backend service in the current playground direction; this does not add a second implemented host today.
 
@@ -84,7 +84,8 @@ FAIL eval arithmetic-basic (/path/to/spec/eval/arithmetic-basic.yaml)
 - For eval, cli, flow, and error, the compared surface remains only `stdout`, `stderr`, and `exit_code`
 - For IR, the runner compares normalized host-neutral portable Core IR output
 - For IR, execution flow is `source -> parse -> lower -> normalize -> compare`
-- For parse, the runner compares the normalized parse result: exact AST match for `kind: ok`; type exact + message substring for `kind: error`
+- For parse, the runner compares the normalized parse result: exact AST match for `kind: ok`; type exact + message substring for `kind: error`. An error case may give `code` instead of `type` (R33): the runner then checks the result's optional protocol `diagnostic` member (the C§3 record without `schema`): its `code`, each of `expected`, `found` and `incomplete` the case lists, and that its message equals the result's message. The protocol path validates the whole projection.
+- JSON-mode diagnostics (`--error-format=json`) are ordinary exact-`stderr` cli cases; pipe-mode cases may carry `argv` after the command (R33). Such cases declare `requires: [diagnostics_json]`, and eval, error, flow and cli cases whose `stderr` includes the `  -->` location line declare `requires: [diagnostic_locations]`.
 - It does not trim meaningful whitespace
 
 **GENIA_STATE.md is the final authority for implemented behavior. All other docs/specs must align with this contract.**

@@ -2281,47 +2281,44 @@ See `docs/releases/R18.md` for the release summary and
 `docs/design/r18-portable-value-equality-contract.md` for the approved contract.
 ### Unicode and diagnostic portability (Experimental, R19 complete)
 
-- **U1 — code-point semantics.** Genia strings are sequences of Unicode
-  scalar values. `src/genia/utf8.py`'s internal `utf8_codepoints` iterates
-  scalar values (never grapheme clusters, never UTF-8 bytes), and
-  `utf8_safe_slice_by_codepoint(s, start, end)` slices by code-point index
-  with exact bound normalization: an omitted start is `0`, an omitted end is
-  the code-point length, a negative index counts from the end, a bound below
-  `0` after adjustment clamps to `0`, a bound above length clamps to length,
-  and a normalized `start >= end` yields the empty string. A combining
-  sequence such as `"e" + U+0301` is two code points, not one grapheme — no
-  implicit normalization is performed and canonically equivalent but
-  differently encoded sequences remain distinct values, so this never
-  changes `==` (R18 unaffected). These helpers are internal today; no new
-  public string-indexing syntax or slicing builtin was added by E19-1.
-- **U2 — strict UTF-8 boundaries.** `utf8_byte_length(s)` and
-  `utf8_is_boundary(s, offset)` (`src/genia/utf8.py`) report UTF-8 byte
-  length and whether a byte offset is a valid scalar boundary (`0` and the
-  byte length are always boundaries; an interior offset is a boundary only
-  at the first byte of an encoded scalar). The public `utf8_decode(bytes)`
-  builtin (`src/genia/builtins.py`) decodes strict UTF-8: on malformed input
-  it raises deterministically with the message
-  `utf8_decode invalid UTF-8 at byte offset N`, where `N` is the byte offset
-  of the first invalid byte — a portable integer fact, not host-specific
-  decoder wording. No implicit U+FFFD replacement occurs and no raw
-  Python/host decoder exception text crosses this boundary.
-- **U3 — deterministic debug escaping.** `format_debug` on a string
-  (`src/genia/utf8.py`) surrounds it with ASCII double quotes and escapes
-  `\` -> `\\`, `"` -> `\"`, newline -> `\n`, carriage return -> `\r`, tab ->
-  `\t`; every other C0 control (`U+0000..U+001F`), DEL (`U+007F`), and every
-  C1 control (`U+0080..U+009F`) renders as lowercase `\uXXXX` (exactly four
-  hex digits); every other Unicode scalar value renders literally.
-  `format_display` on a string remains the raw character content with no
-  surrounding quotes. Neither rule depends on host terminal behavior,
-  locale, or a Unicode printability table.
+- **U1 — code-point semantics.** Strings are sequences of Unicode scalar values. Internal `utf8_codepoints` (`src/genia/utf8.py`)
+  iterates scalars, never graphemes or bytes; `utf8_safe_slice_by_codepoint(s, start, end)` slices by code-point index (omitted
+  start `0`, omitted end the length, negative from the end, out-of-range clamps, `start >= end` gives `""`). `"e" + U+0301` is
+  two code points; no normalization, so `==` is unchanged. No public string-indexing or slicing builtin.
+- **U2 — strict UTF-8.** `utf8_byte_length(s)` and `utf8_is_boundary(s, offset)` report byte length and scalar boundaries. Public
+  `utf8_decode(bytes)` (`src/genia/builtins.py`) is strict: malformed input raises `utf8_decode invalid UTF-8 at byte offset N`
+  (first invalid byte `N`), with no U+FFFD replacement and no host decoder text.
+- **U3 — debug escaping.** `format_debug` on a string adds `"` quotes and escapes `\` as `\\`, `"` as `\"`, and `\n`, `\r`,
+  `\t`; other C0 (`U+0000..U+001F`), DEL (`U+007F`) and C1 (`U+0080..U+009F`) controls become lowercase `\uXXXX`; all else is
+  literal. `format_display` is the raw content. Neither depends on terminal, locale or a printability table.
+- **Diagnostic text.** "No matching case" renders arguments with `format_debug` as a list (`with arguments ["hello"]`), not a
+  host `repr()`; "expected X, received Y" uses Genia's `_runtime_type_name` table. Deliberately host-local: shell stdout decoding
+  with `errors="replace"`, the `python.*` bridge's exception wrapper, and `str(exc)` detail in `builtins.py` Outcomes (`read_file`,
+  `write_file`, `zip_read`/`zip_write`, config backends). Inventories: `spec/error` and `spec/parse` in
+  `docs/analysis/r19-diagnostic-mechanical-inventory.md`, and `docs/analysis/r19-host-default-leak-audit.md`.
+- No grapheme model, normalization, collation, locale formatting or Core IR change (`docs/design/r19-unicode-diagnostic-portability-contract.md`,
+  `docs/analysis/r19-release-truth-audit.md`, `docs/releases/R19.md`).
 
-- **Diagnostic portability (E19-2 through E19-4).** A mechanical inventory of the exact-stderr `spec/error` and `spec/parse` failure cases (`docs/analysis/r19-diagnostic-mechanical-inventory.md`) classified each by semantic
-  family and portability class. The one confirmed host-`repr()` leak was fixed: a "No matching case" runtime-dispatch failure renders its call arguments with Genia's own `format_debug` as a list, for example
-  `with arguments ["hello"]` rather than a Python tuple repr. The large "expected X, received Y" family already renders through `_runtime_type_name`, a Genia-authored type-name table. A cross-surface leak audit
-  (`docs/analysis/r19-host-default-leak-audit.md`) found no further fixable leak; recorded, deliberately unchanged items are shell-pipeline stdout decoding with `errors="replace"`, the explicit `python.*` bridge's exception
-  wrapper, and incidental `str(exc)` detail in some `builtins.py` Outcome contexts (`read_file`, `write_file`, `zip_read`/`zip_write`, config-resource backends), which is never part of the portable diagnostic contract.
-- R19 adds no grapheme-cluster model, normalization or collation, locale-aware formatting, numeric-model change, new public string API, or Core IR change. R19 is **complete**
-  (`docs/design/r19-unicode-diagnostic-portability-contract.md`, `docs/analysis/r19-release-truth-audit.md`, `docs/releases/R19.md`).
+### Structured CLI diagnostics (Experimental, Python reference host)
+<!-- anchor: state:structured-diagnostics -->
+
+Each file, `-c` or `-p` error and each CLI usage error is one diagnostic: a stable `code`, `severity` `"error"`, `message`,
+typed `params`, a `span` when the location is known, and `help` or `related` only when non-empty. No field is ever null; an
+unknown value is omitted. Codes are identities; messages are for people (`docs/design/r33-structured-diagnostics-contract.md`).
+
+- Codes: `genia.parse.syntax` (params `expected`, `found`, `incomplete`), `genia.name.undefined`, `genia.match.no_case`,
+  `genia.match.no_function`, `genia.pipeline.stage_failed` (with a `cause` related entry), `genia.cli.usage`, and
+  `genia.eval.unclassified`, `genia.load.unclassified`, `genia.parse.unclassified`. `genia.argument.invalid` has no producer.
+- Spans: `file` is the path as given, `<command>`, `<pipe>`, or an imported module's path beside its importer; lines and
+  columns count from 1, offsets count code points from 0, ends are exclusive. Library failures report the user call site.
+- Human output (default) keeps the `Error: <message>` line, adds `  --> <file>:<line>:<column>` for classified codes with a
+  span, then any `help` lines. Unclassified errors keep one line. stdout and exit codes are unchanged.
+- `--error-format=json` writes each diagnostic to stderr as one compact JSON line, `schema` `genia.diagnostic.v1` first, at a
+  line start. `--diagnostic-related-limit=N` (0-256, default 16) bounds `related`. Both are usage errors with the REPL,
+  `--test`, `--debug-stdio`, `serve` and `test`.
+- Parse messages use Genia quoting and no character offset: `Expected ")", found ","`, `Unexpected end of input`,
+  `Unclosed "("`. MCP parse offsets are unchanged.
+- C++ produces no records; shared cases needing them require `diagnostics_json` or `diagnostic_locations`.
 
 ### Host-backed persistent associative maps (Phase 1 bridge; ordering Experimental, R17 complete)
 

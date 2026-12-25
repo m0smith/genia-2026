@@ -13,6 +13,7 @@ This directory now holds the active executable shared error specs for the curren
   - `stdout` must be exactly `""`
   - `stderr` must be an exact match
   - `exit_code` must be exactly `1`
+- R33 structured diagnostics (Experimental, Python reference host): a case whose exact `stderr` includes the `  --> <file>:<line>:<column>` location line declares `requires: [diagnostic_locations]`, a documented C++ known gap in `spec/known_host_gaps.json`.
 
 ## Execution Model
 

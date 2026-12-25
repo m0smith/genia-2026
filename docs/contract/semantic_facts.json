@@ -81,6 +81,9 @@
       },
       "state:sheet-relational": {
         "legacy_section": "2"
+      },
+      "state:structured-diagnostics": {
+        "legacy_section": "6"
       }
     },
     "language": {
@@ -272,7 +275,8 @@
           "sheet_records": "Experimental on the Python reference host: sheet_records(sheet) eagerly returns an ordered reusable List<Map> with exact raw keys and cells. Zero rows lose schema; zero-column rows give distinct empty Maps. Sheet stays non-Seq: no implicit Flow bridge. Use ordinary filter/map/validate, bind validated = collect_validated(results), then call collect_sheet(validated.clean); callers supply validation. Protected carriers/Outcome cells stay data under existing sinks. The pinned C++ host supports sheet_values (#1330). Use column(name, sheet) for exact cells and with_column(name, values, sheet) to append one List matching the stored row count.",
           "map2": "Experimental on the Python reference host: map2(f, xs, ys) combines equal-length Lists in order with raw callback arguments and exact results, including Outcome elements. Ordinary outer none arguments still propagate before validation. C++ map2 is unsupported (#1018).",
           "sort_rows": "Experimental on Python and the CPP-7 C++ host. Use s |> sort_rows(before). The Boolean comparator receives fresh row pairs with exact cells. A strict weak ordering keeps tied rows in input order.",
-          "inner_join": "Experimental on Python and the CPP-7 C++ host. Use left |> inner_join(left_key, right_key, right). Legal matching keys produce all matches in left-then-right order. Keep the left key and full schema even with zero matches."
+          "inner_join": "Experimental on Python and the CPP-7 C++ host. Use left |> inner_join(left_key, right_key, right). Legal matching keys produce all matches in left-then-right order. Keep the left key and full schema even with zero matches.",
+          "diagnostics": "Experimental on the Python reference host: genia --error-format=json reports each file, -c or -p error as one genia.diagnostic.v1 JSON line on stderr with a stable code such as genia.parse.syntax, genia.name.undefined or genia.pipeline.stage_failed, typed params and a span when known; match on code, not message. Human output adds a --> file:line:column line. No field is null. C++ produces no records."
         },
         "evidence": [
           {
@@ -502,6 +506,26 @@
             "kind": "state_text",
             "anchor": "state:sheet-relational",
             "fragment": "C++ `sheet_relational` is **SUPPORTED**"
+          },
+          {
+            "kind": "state_text",
+            "anchor": "state:structured-diagnostics",
+            "fragment": "`schema` `genia.diagnostic.v1` first"
+          },
+          {
+            "kind": "state_text",
+            "anchor": "state:structured-diagnostics",
+            "fragment": "Codes are identities; messages are for people"
+          },
+          {
+            "kind": "state_text",
+            "anchor": "state:structured-diagnostics",
+            "fragment": "No field is ever null"
+          },
+          {
+            "kind": "state_text",
+            "anchor": "state:structured-diagnostics",
+            "fragment": "C++ produces no records"
           }
         ]
       }

@@ -797,6 +797,11 @@ These operators apply Outcome matcher functions. A matcher function is a callabl
   declare `requires: [repl]`; the Python reference host now suppresses
   banner/prompt output when `stdin` is not an interactive tty so this
   host-local cosmetic never leaks into the portable observation.
+- Structured diagnostics (R33, Experimental, Python reference host; `GENIA_STATE.md` structured CLI diagnostics):
+  - a diagnostic `code` is a stable identity; tools match on `code` and `params`, never on `message`, which is for people and may change
+  - a diagnostic never contains `null`: an unknown span, param or help is omitted
+  - human `Error: ...` lines stay byte-identical except parse messages; JSON output changes neither stdout nor exit codes
+  - shared cases that assert a `code` or span declare `requires: [diagnostics_json]` or `requires: [diagnostic_locations]`
 - Current shared ir cases compare normalized portable Core IR
 - Determinism in the current shared semantic-spec scope means:
   - eval and cli asserted outputs must match exactly after newline normalization

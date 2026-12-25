@@ -220,6 +220,8 @@ def test_manifest_capabilities_cover_capability_matrix():
         "open functions (R20)": "open_functions",
         "multi-file eval fixture (R16/#836)": "multi_file_eval",
         "external process execution `execution.process`": "execution_process",
+        "JSON diagnostics `diagnostics_json` (R33)": "diagnostics_json",
+        "diagnostic locations `diagnostic_locations` (R33)": "diagnostic_locations",
     }
 
     for display_name in matrix_caps:
