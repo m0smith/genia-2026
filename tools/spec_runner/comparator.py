@@ -21,12 +21,9 @@ _ABSENT = object()
 def _compare_parse_diagnostic(
     expected: dict, diagnostic: object, result_message: object
 ) -> list[ComparisonFailure]:
-    """R33 (design §8.1): `code`, then `expected`, `found` and `incomplete` when listed.
-
-    The record's message must equal the result's. `incomplete` is in every parse record
-    (C§4.2), so a case that lists it states the params in full: `expected` or `found` left out
-    of such a case must be absent from the record.
-    """
+    """R33 (design §8.1): `code`, then each of `expected`, `found` and `incomplete` the case
+    lists; a field the case leaves out is not checked. The record's message must equal the
+    result's."""
     if not isinstance(diagnostic, dict):
         return [ComparisonFailure("parse.diagnostic", expected["code"], None)]
     failures: list[ComparisonFailure] = []
@@ -38,8 +35,6 @@ def _compare_parse_diagnostic(
     params = diagnostic.get("params") if isinstance(diagnostic.get("params"), dict) else {}
     for name in ("expected", "found", "incomplete"):
         if name not in expected:
-            if "incomplete" in expected and name in params:
-                failures.append(ComparisonFailure(f"parse.{name}", None, params[name]))
             continue
         actual_value = params.get(name, _ABSENT)
         mismatch = actual_value is _ABSENT or actual_value != expected[name] or (

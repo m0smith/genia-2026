@@ -133,6 +133,9 @@ SITES = [
     ('parser.py:552', 'pattern P(a, b) = 1',
      'named pattern P expects exactly one parameter',
      {'incomplete': False}, (9, 15, '(a, b)')),
+    ('parser.py:552u', 'pattern P(a, b',  # never closed: the list runs to the end of input
+     'named pattern P expects exactly one parameter',
+     {'incomplete': False}, (9, 14, '(a, b')),
     ('parser.py:676', 'open f(x) ? x > 0 = x ? 0 -> 1',
      'open clause with a grouped case body cannot also have a header guard',
      {'incomplete': False}, (12, 17, 'x > 0')),
@@ -184,6 +187,9 @@ SITES = [
     ('parser.py:1064', 'f(P(a, b)) = 1',
      'named pattern P expects exactly one pattern argument',
      {'incomplete': False}, (3, 9, '(a, b)')),
+    ('parser.py:1064n', 'f(P(a, (b))) = 1',  # the matching `)`, not the first one
+     'named pattern P expects exactly one pattern argument',
+     {'incomplete': False}, (3, 11, '(a, (b))')),
     ('parser.py:1077', 'f(xs) = [..rest, x] -> x',
      '..rest must be the final item in a list pattern',
      {'incomplete': False}, (9, 15, '..rest')),
@@ -232,6 +238,9 @@ SITES = [
     ('parser.py:1383', 'quote(1, 2)',
      'quote(...) expects exactly one argument',
      {'incomplete': False}, (0, 11, 'quote(1, 2)')),
+    ('parser.py:1383n', 'quote(1, (2, 3))',
+     'quote(...) expects exactly one argument',
+     {'incomplete': False}, (0, 16, 'quote(1, (2, 3))')),
     ('parser.py:1410', 'delay()',
      'delay(...) expects exactly one argument',
      {'incomplete': False}, (0, 7, 'delay()')),
@@ -630,7 +639,8 @@ def test_protocol_accepts_an_optional_diagnostic_on_parse_errors():
     assert not _result_shape_ok("parse", {**base, "other": 1})
     span = {"file": "<memory>", "line": 1, "column": 1, "end_line": 1, "end_column": 2,
             "start_offset": 0, "end_offset": 1}
-    related = {"relation": "cause", "of": 0, "code": "c", "message": "m", "params": {}}
+    related = {"relation": "cause", "of": 0, "code": "genia.eval.unclassified", "message": "m",
+               "params": {}}
     accepted = [
         {**good, "span": span},
         {**good, "help": ["advice"]},
@@ -642,6 +652,13 @@ def test_protocol_accepts_an_optional_diagnostic_on_parse_errors():
     without_severity = {key: value for key, value in good.items() if key != "severity"}
     rejected = [
         without_severity,
+        {**good, "code": "genia.parse"},                 # C§4.1: at least three segments
+        {**good, "code": "Genia.Parse.Syntax"},
+        {**good, "span": {**span, "start_offset": 4, "end_offset": 0}},   # reversed
+        {**good, "span": {**span, "line": 2, "end_line": 1}},
+        {**good, "span": {**span, "column": 3, "end_column": 2}},
+        {**good, "related": [{**related, "relation": []}]},             # unhashable relation
+        {**good, "related": [{**related, "code": "x"}]},
         {**good, "severity": "warning"},
         {**good, "span": None},                      # C§3: no field is ever null
         {**good, "span": {**span, "line": 0}},
@@ -662,6 +679,21 @@ def test_protocol_accepts_an_optional_diagnostic_on_parse_errors():
     ]
     for diagnostic in rejected:
         assert not _result_shape_ok("parse", {**base, "diagnostic": diagnostic}), diagnostic
+    zero_width = {**span, "end_column": 1, "end_offset": 0}
+    assert _result_shape_ok("parse", {**base, "diagnostic": {**good, "span": zero_width}})
+
+
+def test_a_malformed_diagnostic_is_a_protocol_error_not_a_crash():
+    from tools.spec_runner.protocol import build_ok_response, validate_envelope
+
+    for relation in ([], {}, None, 1):
+        diagnostic = {"code": CODE, "severity": "error", "message": "m", "params": {},
+                      "related": [{"relation": relation, "of": 0, "code": CODE, "message": "m",
+                                   "params": {}}]}
+        result = {"kind": "error", "type": "SyntaxError", "message": "m", "diagnostic": diagnostic}
+        outcome = validate_envelope(json.dumps(build_ok_response("c", "parse", result)),
+                                    expected_case_id="c", expected_operation="parse")
+        assert outcome.kind == "protocol_error", relation
 
 
 def test_loader_accepts_code_and_rejects_fields_without_it(tmp_path: Path):
@@ -706,10 +738,11 @@ def test_comparator_checks_code_and_listed_fields():
     assert [f.field for f in compare_spec(spec, wrong)] == ["parse.incomplete"]
     missing = ActualResult(parse={"kind": "error", "type": "SyntaxError", "message": "Unclosed"})
     assert [f.field for f in compare_spec(spec, missing)] == ["parse.diagnostic"]
-    # `incomplete` is listed, so the case states params in full: an extra `found` fails.
+    # Design §8.1: each listed field is checked on its own; an unlisted `found` is not checked.
+    # (Exact params for Python are pinned by the site table above.)
     extra = ActualResult(parse={**ok.parse, "diagnostic": {**diagnostic, "params": {
         "expected": ['")"'], "found": "end of input", "incomplete": True}}})
-    assert [f.field for f in compare_spec(spec, extra)] == ["parse.found"]
+    assert compare_spec(spec, extra) == []
     # The record's message must equal the result's.
     drift = ActualResult(parse={**ok.parse, "diagnostic": {**diagnostic, "message": "other"}})
     assert [f.field for f in compare_spec(spec, drift)] == ["parse.diagnostic.message"]

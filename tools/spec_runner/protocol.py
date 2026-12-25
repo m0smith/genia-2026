@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import re
 import os
 import signal
 import subprocess
@@ -104,6 +105,7 @@ _RELATED_KEYS = frozenset({"relation", "of", "code", "message", "params", "span"
 _SPAN_KEYS = frozenset(
     {"file", "line", "column", "end_line", "end_column", "start_offset", "end_offset"})
 _RELATIONS = frozenset({"cause", "during"})
+_CODE_FORM = re.compile(r"genia(?:\.[a-z][a-z0-9_]*){2,}")
 
 
 def _is_int(value: Any) -> bool:
@@ -131,8 +133,17 @@ def _span_ok(span: Any) -> bool:
         return False
     positions = ("line", "column", "end_line", "end_column")
     offsets = ("start_offset", "end_offset")
-    return (all(_is_int(span[key]) and span[key] >= 1 for key in positions)
-            and all(_is_int(span[key]) and span[key] >= 0 for key in offsets))
+    if not (all(_is_int(span[key]) and span[key] >= 1 for key in positions)
+            and all(_is_int(span[key]) and span[key] >= 0 for key in offsets)):
+        return False
+    # The end never precedes the start; equal for a zero-width span.
+    return ((span["line"], span["column"]) <= (span["end_line"], span["end_column"])
+            and span["start_offset"] <= span["end_offset"])
+
+
+def _code_ok(code: Any) -> bool:
+    """C§4.1: `genia`, a family and a name, each segment `[a-z][a-z0-9_]*`."""
+    return isinstance(code, str) and _CODE_FORM.fullmatch(code) is not None
 
 
 def _related_entry_ok(entry: Any, position: int) -> bool:
@@ -140,9 +151,9 @@ def _related_entry_ok(entry: Any, position: int) -> bool:
     return (
         isinstance(entry, dict)
         and set(entry) <= _RELATED_KEYS
-        and entry.get("relation") in _RELATIONS
+        and isinstance(entry.get("relation"), str) and entry["relation"] in _RELATIONS
         and _is_int(entry.get("of")) and 0 <= entry["of"] < position
-        and isinstance(entry.get("code"), str)
+        and _code_ok(entry.get("code"))
         and isinstance(entry.get("message"), str)
         and _params_ok(entry.get("params"))
         and ("span" not in entry or _span_ok(entry["span"]))
@@ -156,7 +167,7 @@ def _diagnostic_shape_ok(diagnostic: Any) -> bool:
     """
     if not isinstance(diagnostic, dict) or not set(diagnostic) <= _DIAGNOSTIC_KEYS:
         return False
-    if not (isinstance(diagnostic.get("code"), str)
+    if not (_code_ok(diagnostic.get("code"))
             and diagnostic.get("severity") == "error"
             and isinstance(diagnostic.get("message"), str)
             and _params_ok(diagnostic.get("params"))):
