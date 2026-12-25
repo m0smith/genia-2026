@@ -1,0 +1,19 @@
+name: r33-s4-twin-error-r20-open-grouped-header-capture
+category: parse
+description: 'R33 S4 (contract §14): parse twin of spec/error/error-r20-open-grouped-header-capture.yaml; the same source must report the same message in both suites'
+input:
+  source: |
+    print("ran")
+    a = 7
+    open f(a, b) = (x, 0) -> a + 100 | (x, y) -> y
+    f(1, 0)
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: "open-function-header-capture: \"a\" is a header name of \"f\" and is not bound in this clause"
+    incomplete: false
+requires:
+- parser
+- open_functions
+- diagnostics_json

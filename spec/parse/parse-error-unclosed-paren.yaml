@@ -8,5 +8,8 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "Unclosed \"(\""
+    expected:
+    - "\")\""
+    incomplete: true
 requires:
 - diagnostics_json

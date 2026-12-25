@@ -8,5 +8,9 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "Expected identifier, found end of input"
+    expected:
+    - "identifier"
+    found: "end of input"
+    incomplete: true
 requires:
 - diagnostics_json

@@ -1,0 +1,15 @@
+name: r33-s4-twin-error-eval-assignment-target
+category: parse
+description: 'R33 S4 (contract §14): parse twin of spec/error/error-eval-assignment-target.yaml; the same source must report the same message in both suites'
+input:
+  source: |
+    (1 + 2) = 3
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: "Assignment target must be a simple name"
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

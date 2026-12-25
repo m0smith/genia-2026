@@ -8,5 +8,6 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "named pattern Between expects exactly one parameter"
+    incomplete: false
 requires:
 - diagnostics_json

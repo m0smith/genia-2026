@@ -8,6 +8,7 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "extend target must be spelled alias.name"
+    incomplete: false
 
 requires:
   - open_functions

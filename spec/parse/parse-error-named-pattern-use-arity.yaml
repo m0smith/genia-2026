@@ -10,5 +10,6 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "named pattern Positive expects exactly one pattern argument"
+    incomplete: false
 requires:
 - diagnostics_json

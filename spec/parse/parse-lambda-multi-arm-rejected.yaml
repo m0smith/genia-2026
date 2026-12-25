@@ -8,5 +8,7 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "Unexpected \"|\""
+    found: "\"|\""
+    incomplete: false
 requires:
 - diagnostics_json

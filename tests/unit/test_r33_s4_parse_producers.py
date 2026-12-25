@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -104,7 +105,7 @@ SITES = [
      {'expected': ['identifier'], 'found': '"5"', 'incomplete': False}, (12, 13, '5')),
     ('parser.py:471', 'f(..nil) = 1',
      'Function definition cannot use reserved parameter "nil"',
-     {'incomplete': False}, (2, 7, '..nil')),
+     {'incomplete': False}, (4, 7, 'nil')),
     ('parser.py:474', 'a.b(x) =: x',
      'Function declaration target must be a simple name',
      {'incomplete': False}, (0, 3, 'a.b')),
@@ -113,10 +114,13 @@ SITES = [
      {'incomplete': False}, (5, 7, '->')),
     ('parser.py:499', 'f(0) = (x) -> x',
      'pattern/guard function header cannot have a grouped case body',
-     {'incomplete': False}, (7, 15, '(x) -> x')),
+     {'incomplete': False}, (7, 8, '(')),
     ('parser.py:499b', 'f(0) = 0 -> 1',
      'pattern/guard function header cannot have a grouped case body',
-     {'incomplete': False}, (7, 13, '0 -> 1')),
+     {'incomplete': False}, (7, 8, '0')),
+    ('parser.py:499c', 'f(0) { 0 -> 1 }',
+     'pattern/guard function header cannot have a grouped case body',
+     {'incomplete': False}, (5, 6, '{')),
     ('parser.py:521', 'f(x) = 1\nf(x) =: 2',
      'mixed-function-declaration-operators',
      {'incomplete': False}, (14, 16, '=:')),
@@ -128,7 +132,7 @@ SITES = [
      {'incomplete': False}, (9, 11, '()')),
     ('parser.py:552', 'pattern P(a, b) = 1',
      'named pattern P expects exactly one parameter',
-     {'incomplete': False}, (9, 12, '(a,')),
+     {'incomplete': False}, (9, 15, '(a, b)')),
     ('parser.py:676', 'open f(x) ? x > 0 = x ? 0 -> 1',
      'open clause with a grouped case body cannot also have a header guard',
      {'incomplete': False}, (12, 17, 'x > 0')),
@@ -179,7 +183,7 @@ SITES = [
      {'incomplete': False}, (3, 5, '()')),
     ('parser.py:1064', 'f(P(a, b)) = 1',
      'named pattern P expects exactly one pattern argument',
-     {'incomplete': False}, (3, 6, '(a,')),
+     {'incomplete': False}, (3, 9, '(a, b)')),
     ('parser.py:1077', 'f(xs) = [..rest, x] -> x',
      '..rest must be the final item in a list pattern',
      {'incomplete': False}, (9, 15, '..rest')),
@@ -216,9 +220,6 @@ SITES = [
     ('parser.py:1257 token', 'person. x',
      'Expected identifier, found "x"',
      {'expected': ['identifier'], 'found': '"x"', 'incomplete': False}, (8, 9, 'x')),
-    ('parser.py:1300', '{(: 1}',
-     'Unexpected ":"',
-     {'found': '":"', 'incomplete': False}, (2, 3, ':')),
     ('parser.py:1344', 'f({"a"}) = 1',
      'Map pattern shorthand is only allowed for identifier keys',
      {'incomplete': False}, (3, 6, '"a"')),
@@ -230,7 +231,7 @@ SITES = [
      {'incomplete': False}, (0, 7, 'quote()')),
     ('parser.py:1383', 'quote(1, 2)',
      'quote(...) expects exactly one argument',
-     {'incomplete': False}, (0, 8, 'quote(1,')),
+     {'incomplete': False}, (0, 11, 'quote(1, 2)')),
     ('parser.py:1410', 'delay()',
      'delay(...) expects exactly one argument',
      {'incomplete': False}, (0, 7, 'delay()')),
@@ -306,9 +307,9 @@ SITES = [
     ('lowering.py:307', '@doc "a"\nextend base.f(x) = 1',
      'Prefix annotations are not supported on extend/use declarations: interface metadata belongs on the open declaration',
      {'incomplete': False}, (0, 8, '@doc "a"')),
-    ('pattern_match.py:62', 'f(glob"[a") = 1',
+    ('pattern_match.py:62', 'f(glob"[") = 1',
      'Invalid glob pattern: unterminated character class',
-     {'incomplete': False}, (2, 10, 'glob"[a"')),
+     {'incomplete': False}, (2, 9, 'glob"["')),
     ('pattern_match.py:79', 'f(glob"[]") = 1',
      'Invalid glob pattern: empty character class',
      {'incomplete': False}, (2, 10, 'glob"[]"')),
@@ -334,9 +335,10 @@ def test_every_reachable_site_reports_its_record(site, source, message, params, 
     assert record["params"] == params
     assert (record["span"]["start_offset"], record["span"]["end_offset"]) == (start, end)
     assert record["span"]["file"] == "<command>"
-    # C§4.2: no character offset and no host repr in any parse message.
-    assert " at " not in message.replace("at most", "") or "Annotation" in message
-    assert "RPAREN" not in message and "(EOF)" not in message and "''" not in message
+    # C§4.2: no character offset and no host repr in any parse message the host produces.
+    produced = record["message"]
+    assert not re.search(r" at \d+$", produced)
+    assert "RPAREN" not in produced and "(EOF)" not in produced and "''" not in produced
 
 
 def test_found_and_incomplete_follow_the_contract_on_every_row():
@@ -446,23 +448,47 @@ def test_function_header_parameter_guards_are_unreachable_but_seeded():
     from genia.lexer import lex
     from genia.parser import Parser
 
-    cases = [
+    cases = [  # (text after the `(`, message, params, (start, end) of the offending token)
         ("..5)", 'Expected identifier, found "5"',
-         {"expected": ["identifier"], "found": '"5"', "incomplete": False}),
-        ("..a, b)", "Function definition rest parameter must be final", {"incomplete": False}),
+         {"expected": ["identifier"], "found": '"5"', "incomplete": False}, (2, 3)),
+        ("..a, b)", "Function definition rest parameter must be final", {"incomplete": False},
+         (3, 4)),
         ("5)", 'Expected one of identifier, "..", found "5"',
-         {"expected": ["identifier", '".."'], "found": '"5"', "incomplete": False}),
+         {"expected": ["identifier", '".."'], "found": '"5"', "incomplete": False}, (0, 1)),
     ]
     from genia import diagnostics
 
-    for source, message, params in cases:
+    for source, message, params, (start, end) in cases:
         parser = Parser(lex(source), source=source, filename="<memory>")
         with pytest.raises(SyntaxError) as caught:
             parser.parse_parameter_list(context="Function definition")
         assert str(caught.value) == message, source
+        assert (caught.value.start, caught.value.end) == (start, end), source
         record = json.loads(diagnostics.render_json(
             diagnostics.build(caught.value, units=diagnostics.SourceUnits())))
         assert (record["code"], record["params"]) == (CODE, params), source
+
+
+def test_map_key_guard_is_unreachable_from_source_but_seeded():
+    """parser.py:1300: `parse_brace_expr` catches any map-literal error and re-parses the braces
+    as a block, so the block's error is the one reported (`{(: 1}` gives site 1243's
+    `Unexpected ":"`). The guard is called directly here."""
+    from genia import diagnostics
+    from genia.lexer import lex
+    from genia.parser import Parser
+
+    source = "{(: 1}"
+    parser = Parser(lex(source), source=source, filename="<memory>")
+    parser.i = 1  # at the `(` where a key is expected
+    with pytest.raises(SyntaxError) as caught:
+        parser.parse_map_literal_key()
+    error = caught.value
+    assert str(error) == 'Unexpected "("'
+    assert (error.start, error.end, error.legacy_offset) == (1, 2, 1)
+    record = json.loads(diagnostics.render_json(
+        diagnostics.build(error, units=diagnostics.SourceUnits())))
+    assert (record["code"], record["params"]) == (CODE, {"found": '"("', "incomplete": False})
+    assert _record_in_process(source)["message"] == 'Unexpected ":"'  # the fallback's error
 
 
 def test_lambda_double_rest_guard_is_shadowed_by_the_final_position_check():
@@ -602,6 +628,40 @@ def test_protocol_accepts_an_optional_diagnostic_on_parse_errors():
     assert not _result_shape_ok("parse", {**base, "diagnostic": {**good, "schema": "x"}})
     assert not _result_shape_ok("parse", {**base, "diagnostic": "text"})
     assert not _result_shape_ok("parse", {**base, "other": 1})
+    span = {"file": "<memory>", "line": 1, "column": 1, "end_line": 1, "end_column": 2,
+            "start_offset": 0, "end_offset": 1}
+    related = {"relation": "cause", "of": 0, "code": "c", "message": "m", "params": {}}
+    accepted = [
+        {**good, "span": span},
+        {**good, "help": ["advice"]},
+        {**good, "related": [related, {**related, "of": 1, "span": span}], "related_truncated": 2},
+        {**good, "params": {"expected": ["identifier"], "found": "x", "incomplete": True, "n": 3}},
+    ]
+    for diagnostic in accepted:
+        assert _result_shape_ok("parse", {**base, "diagnostic": diagnostic}), diagnostic
+    without_severity = {key: value for key, value in good.items() if key != "severity"}
+    rejected = [
+        without_severity,
+        {**good, "severity": "warning"},
+        {**good, "span": None},                      # C§3: no field is ever null
+        {**good, "span": {**span, "line": 0}},
+        {**good, "span": {**span, "start_offset": -1}},
+        {**good, "span": {key: value for key, value in span.items() if key != "file"}},
+        {**good, "span": {**span, "extra": 1}},
+        {**good, "params": {"found": None}},
+        {**good, "params": {"expected": [["nested"]]}},
+        {**good, "params": {"incomplete": 1.5}},
+        {**good, "help": []},
+        {**good, "help": "advice"},
+        {**good, "related": []},
+        {**good, "related": [{**related, "of": 1}]},   # `of` must point backward
+        {**good, "related": [{**related, "relation": "sibling"}]},
+        {**good, "related_truncated": 0},
+        {**good, "related_truncated": True},
+        {**good, "extra": 1},
+    ]
+    for diagnostic in rejected:
+        assert not _result_shape_ok("parse", {**base, "diagnostic": diagnostic}), diagnostic
 
 
 def test_loader_accepts_code_and_rejects_fields_without_it(tmp_path: Path):
@@ -646,6 +706,19 @@ def test_comparator_checks_code_and_listed_fields():
     assert [f.field for f in compare_spec(spec, wrong)] == ["parse.incomplete"]
     missing = ActualResult(parse={"kind": "error", "type": "SyntaxError", "message": "Unclosed"})
     assert [f.field for f in compare_spec(spec, missing)] == ["parse.diagnostic"]
+    # `incomplete` is listed, so the case states params in full: an extra `found` fails.
+    extra = ActualResult(parse={**ok.parse, "diagnostic": {**diagnostic, "params": {
+        "expected": ['")"'], "found": "end of input", "incomplete": True}}})
+    assert [f.field for f in compare_spec(spec, extra)] == ["parse.found"]
+    # The record's message must equal the result's.
+    drift = ActualResult(parse={**ok.parse, "diagnostic": {**diagnostic, "message": "other"}})
+    assert [f.field for f in compare_spec(spec, drift)] == ["parse.diagnostic.message"]
+    # A case that lists only `code` and `message` does not constrain the params.
+    loose = LoadedSpec(name="c", category="parse", source="f(1", stdin="", expected_stdout=None,
+                       expected_stderr=None, expected_exit_code=None, expected_ir=None,
+                       expected_parse={"kind": "error", "code": CODE, "message": "Unclosed"},
+                       path=REPO_ROOT / "c.yaml")
+    assert compare_spec(loose, extra) == []
 
 
 # --- MCP offsets are unchanged (DF3) -----------------------------------------------------------
@@ -695,11 +768,31 @@ def test_error_cases_and_the_parser_agree_on_every_parse_message():
     assert checked >= 3
 
 
-def test_parse_cases_agree_with_error_cases_on_shared_sources():
-    error_messages = {spec.source.rstrip("\n"): spec.expected_stderr.split("\n", 1)[0]
-                      for _name, spec in _inline_cases("error")}
+def test_every_parse_failing_error_case_has_a_parse_twin_with_the_same_message():
+    """C§14: the same source reports the same parse message in `spec/error` and `spec/parse`.
+
+    Every inline `spec/error` case whose source fails to parse has a `spec/parse` case with the
+    identical source, and the parse case's message is the error case's first stderr line.
+    """
+    from hosts.python.parse_adapter import parse_and_normalize
+
+    parse_by_source = {}
     for name, spec in _inline_cases("parse"):
-        expected = spec.expected_parse
-        if expected.get("kind") != "error" or spec.source.rstrip("\n") not in error_messages:
+        if spec.expected_parse.get("kind") == "error":
+            parse_by_source.setdefault(spec.source, []).append((name, spec))
+    compared = []
+    for name, spec in _inline_cases("error"):
+        if parse_and_normalize(spec.source)["kind"] != "error":
             continue
-        assert expected["message"] in error_messages[spec.source.rstrip("\n")], name
+        twins = parse_by_source.get(spec.source, [])
+        assert twins, f"spec/error/{name} has no spec/parse case with the same source"
+        first_line = spec.expected_stderr.split("\n", 1)[0]
+        for twin_name, twin in twins:
+            assert first_line == f"Error: {twin.expected_parse['message']}", (name, twin_name)
+        compared.append(name)
+    assert sorted(compared) == [
+        "error-eval-assignment-target.yaml",
+        "error-parse-bad-rest-pattern.yaml",
+        "error-r20-open-grouped-header-capture.yaml",
+        "model-b-closed-mixed-operators.yaml",
+    ]

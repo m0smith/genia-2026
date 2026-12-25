@@ -18,22 +18,35 @@ class ComparisonFailure:
 _ABSENT = object()
 
 
-def _compare_parse_diagnostic(expected: dict, diagnostic: object) -> list[ComparisonFailure]:
-    """R33 (design §8.1): `code`, then `expected`, `found` and `incomplete` when listed."""
+def _compare_parse_diagnostic(
+    expected: dict, diagnostic: object, result_message: object
+) -> list[ComparisonFailure]:
+    """R33 (design §8.1): `code`, then `expected`, `found` and `incomplete` when listed.
+
+    The record's message must equal the result's. `incomplete` is in every parse record
+    (C§4.2), so a case that lists it states the params in full: `expected` or `found` left out
+    of such a case must be absent from the record.
+    """
     if not isinstance(diagnostic, dict):
         return [ComparisonFailure("parse.diagnostic", expected["code"], None)]
     failures: list[ComparisonFailure] = []
     if diagnostic.get("code") != expected["code"]:
         failures.append(ComparisonFailure("parse.code", expected["code"], diagnostic.get("code")))
+    if diagnostic.get("message") != result_message:
+        failures.append(ComparisonFailure(
+            "parse.diagnostic.message", result_message, diagnostic.get("message")))
     params = diagnostic.get("params") if isinstance(diagnostic.get("params"), dict) else {}
     for name in ("expected", "found", "incomplete"):
-        if name in expected:
-            actual_value = params.get(name, _ABSENT)
-            mismatch = actual_value is _ABSENT or actual_value != expected[name] or (
-                name == "incomplete" and type(actual_value) is not bool)
-            if mismatch:
-                failures.append(ComparisonFailure(
-                    f"parse.{name}", expected[name], None if actual_value is _ABSENT else actual_value))
+        if name not in expected:
+            if "incomplete" in expected and name in params:
+                failures.append(ComparisonFailure(f"parse.{name}", None, params[name]))
+            continue
+        actual_value = params.get(name, _ABSENT)
+        mismatch = actual_value is _ABSENT or actual_value != expected[name] or (
+            name == "incomplete" and type(actual_value) is not bool)
+        if mismatch:
+            failures.append(ComparisonFailure(
+                f"parse.{name}", expected[name], None if actual_value is _ABSENT else actual_value))
     return failures
 
 
@@ -64,7 +77,8 @@ def compare_spec(spec: LoadedSpec, actual: ActualResult) -> list[ComparisonFailu
                 if "type" in expected and actual_parse["type"] != expected["type"]:
                     failures.append(ComparisonFailure("parse.type", expected["type"], actual_parse["type"]))
                 if "code" in expected:
-                    failures.extend(_compare_parse_diagnostic(expected, actual_parse.get("diagnostic")))
+                    failures.extend(_compare_parse_diagnostic(
+                        expected, actual_parse.get("diagnostic"), actual_parse.get("message")))
                 if expected["message"] not in actual_parse["message"]:
                     failures.append(ComparisonFailure("parse.message", expected["message"], actual_parse["message"]))
         return failures

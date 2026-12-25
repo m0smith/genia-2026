@@ -12,6 +12,7 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "Assignment target must be a simple name"
+    incomplete: false
 
 requires:
   - open_functions

@@ -7,7 +7,8 @@ expected:
   parse:
     kind: error
     code: genia.parse.syntax
-    message: pattern/guard
+    message: "pattern/guard function headers cannot use ->"
+    incomplete: false
 requires:
 - parser
 - diagnostics_json

@@ -1,0 +1,16 @@
+name: r33-s4-twin-error-parse-bad-rest-pattern
+category: parse
+description: 'R33 S4 (contract §14): parse twin of spec/error/error-parse-bad-rest-pattern.yaml; the same source must report the same message in both suites'
+input:
+  source: |
+    f(xs) = [..rest, x] -> x
+    f([1, 2, 3])
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: "..rest must be the final item in a list pattern"
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

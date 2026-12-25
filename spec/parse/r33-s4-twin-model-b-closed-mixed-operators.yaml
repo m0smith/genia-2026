@@ -1,0 +1,18 @@
+name: r33-s4-twin-model-b-closed-mixed-operators
+category: parse
+description: 'R33 S4 (contract §14): parse twin of spec/error/model-b-closed-mixed-operators.yaml; the same source must report the same message in both suites'
+input:
+  source: |
+    print("sentinel")
+    f(x) = x
+    f(x, y) =: x
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: "mixed-function-declaration-operators"
+    incomplete: false
+requires:
+- parser
+- closed_functions
+- diagnostics_json

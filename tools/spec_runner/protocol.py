@@ -98,15 +98,86 @@ def decode_request(raw: bytes) -> dict:
     return payload
 
 
-def _diagnostic_shape_ok(diagnostic: Any) -> bool:
-    """A parse result's optional `diagnostic`: a record with a string code and params object."""
+_DIAGNOSTIC_KEYS = frozenset(
+    {"code", "severity", "message", "params", "span", "help", "related", "related_truncated"})
+_RELATED_KEYS = frozenset({"relation", "of", "code", "message", "params", "span"})
+_SPAN_KEYS = frozenset(
+    {"file", "line", "column", "end_line", "end_column", "start_offset", "end_offset"})
+_RELATIONS = frozenset({"cause", "during"})
+
+
+def _is_int(value: Any) -> bool:
+    """True for an int that is not a bool."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _param_value_ok(value: Any) -> bool:
+    """C§3: a param value is a string, an integer, a boolean, or a list of these."""
+    if isinstance(value, (str, bool)) or _is_int(value):
+        return True
+    return isinstance(value, list) and all(
+        isinstance(item, (str, bool)) or _is_int(item) for item in value)
+
+
+def _params_ok(params: Any) -> bool:
+    """A params map: string keys, C§3 values, never null."""
+    return isinstance(params, dict) and all(
+        isinstance(key, str) and _param_value_ok(value) for key, value in params.items())
+
+
+def _span_ok(span: Any) -> bool:
+    """C§5: exactly the seven span fields; positions from 1, offsets from 0."""
+    if not isinstance(span, dict) or set(span) != _SPAN_KEYS or not isinstance(span["file"], str):
+        return False
+    positions = ("line", "column", "end_line", "end_column")
+    offsets = ("start_offset", "end_offset")
+    return (all(_is_int(span[key]) and span[key] >= 1 for key in positions)
+            and all(_is_int(span[key]) and span[key] >= 0 for key in offsets))
+
+
+def _related_entry_ok(entry: Any, position: int) -> bool:
+    """C§8: one flat entry; `of` points backward from its 1-based `position`."""
     return (
-        isinstance(diagnostic, dict)
-        and "schema" not in diagnostic
-        and isinstance(diagnostic.get("code"), str)
-        and isinstance(diagnostic.get("message"), str)
-        and isinstance(diagnostic.get("params"), dict)
+        isinstance(entry, dict)
+        and set(entry) <= _RELATED_KEYS
+        and entry.get("relation") in _RELATIONS
+        and _is_int(entry.get("of")) and 0 <= entry["of"] < position
+        and isinstance(entry.get("code"), str)
+        and isinstance(entry.get("message"), str)
+        and _params_ok(entry.get("params"))
+        and ("span" not in entry or _span_ok(entry["span"]))
     )
+
+
+def _diagnostic_shape_ok(diagnostic: Any) -> bool:
+    """A parse result's optional `diagnostic`: the C§3 record without `schema` (design §8.1).
+
+    No field is null: an absent value is left out (C§3), so `span: null` is malformed.
+    """
+    if not isinstance(diagnostic, dict) or not set(diagnostic) <= _DIAGNOSTIC_KEYS:
+        return False
+    if not (isinstance(diagnostic.get("code"), str)
+            and diagnostic.get("severity") == "error"
+            and isinstance(diagnostic.get("message"), str)
+            and _params_ok(diagnostic.get("params"))):
+        return False
+    if "span" in diagnostic and not _span_ok(diagnostic["span"]):
+        return False
+    if "help" in diagnostic:
+        help_lines = diagnostic["help"]
+        if not (isinstance(help_lines, list) and help_lines
+                and all(isinstance(line, str) for line in help_lines)):
+            return False
+    if "related" in diagnostic:
+        related = diagnostic["related"]
+        if not (isinstance(related, list) and related and all(
+                _related_entry_ok(entry, index) for index, entry in enumerate(related, 1))):
+            return False
+    if "related_truncated" in diagnostic:
+        dropped = diagnostic["related_truncated"]
+        if not (_is_int(dropped) and dropped >= 1):
+            return False
+    return True
 
 
 def _result_shape_ok(operation: str, result: Any) -> bool:

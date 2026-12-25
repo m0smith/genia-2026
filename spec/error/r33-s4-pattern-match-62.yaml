@@ -3,7 +3,7 @@ category: error
 description: 'R33 S4 (design Appendix A, pattern_match.py:62): genia.parse.syntax raised after parsing'
 input:
   source: |
-    f(glob"[a") = 1
+    f(glob"[") = 1
 expected:
   stdout: ''
   stderr: "Error: Invalid glob pattern: unterminated character class\n  --> <command>:1:3\n"

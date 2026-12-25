@@ -8,6 +8,10 @@ expected:
     kind: error
     code: genia.parse.syntax
     message: "Expected \"with\", found end of input"
+    expected:
+    - "\"with\""
+    found: "end of input"
+    incomplete: true
 
 requires:
   - open_functions
