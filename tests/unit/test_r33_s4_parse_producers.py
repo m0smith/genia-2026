@@ -771,9 +771,23 @@ def test_mcp_offsets_are_byte_identical(probe):
     assert reply == {"status": "parse_error", "offset": probe["worker_offset"]}
 
 
+def _r28_invalid_matrix() -> list[str]:
+    """The R28 MCP conformance `INVALID` sources, read from that test module's source text."""
+    import ast
+
+    tree = ast.parse((REPO_ROOT / "tests/unit/test_r28_mcp_conformance_surface.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "INVALID":
+            return ast.literal_eval(node.value)
+    raise AssertionError("INVALID matrix not found")
+
+
 def test_mcp_offset_probes_cover_the_design_list():
+    """The baseline covers the design's four probes and every R28 INVALID source (#1283 audit):
+    the R28 oracle reads today's `legacy_offset`, so only this baseline can catch a regression."""
     sources = {probe["source"] for probe in _OFFSETS["probes"]}
     assert {"f(1", "x = 1 +", '"abc', "import 5"} <= sources
+    assert set(_r28_invalid_matrix()) <= sources
 
 
 # --- spec/error and spec/parse agree (C§14) --------------------------------------------------
