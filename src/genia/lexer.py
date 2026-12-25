@@ -121,6 +121,9 @@ class Token:
     # end here; -1 means pos + len(text). Excluded from equality and repr so existing token
     # comparisons are unchanged.
     source_end: int = field(default=-1, compare=False, repr=False)
+    # R33 (C§4.2): the token as written when `text` differs, such as `$(  ls  )` for a shell
+    # stage whose text is `ls`; "" means `text`. Excluded from equality and repr.
+    spelling: str = field(default="", compare=False, repr=False)
 
     @property
     def end(self) -> int:
@@ -177,7 +180,7 @@ def render_found(tok: Token) -> str:
     """A `found` token: its source text quoted, or `end of input` (C§4.2)."""
     if tok.kind == "EOF":
         return END_OF_INPUT
-    return quote_text(tok.text)
+    return quote_text(tok.spelling or tok.text)
 
 
 class GeniaSyntaxError(SyntaxError):
@@ -402,7 +405,8 @@ def lex(source: str) -> list[Token]:
             command = source[cmd_start:i].strip()
             if not command:
                 raise syntax_invalid("shell stage: empty command", pos, i + 1, legacy_offset=pos)
-            tokens.append(Token("SHELL_STAGE", command, pos, source_end=i + 1))
+            tokens.append(Token("SHELL_STAGE", command, pos, source_end=i + 1,
+                                spelling=source[pos:i + 1]))
             pos = i + 1
             continue
 

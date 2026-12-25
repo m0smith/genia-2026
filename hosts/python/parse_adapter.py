@@ -147,10 +147,8 @@ def parse_and_normalize(source, filename="<memory>"):
     except Exception as e:
         etype = "SyntaxError" if _is_genia_syntax_error(e) else type(e).__name__
         result = {"kind": "error", "type": etype, "message": str(e)}
-        try:
-            diagnostic = _diagnostic(e, source, filename)
-        except Exception:  # the record is optional; never lose the error result
-            diagnostic = None
+        # Not guarded: a failure building the record is a host fault and must surface (A7).
+        diagnostic = _diagnostic(e, source, filename)
         if diagnostic is not None:
             result["diagnostic"] = diagnostic
         return result

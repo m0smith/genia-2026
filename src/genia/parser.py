@@ -94,11 +94,12 @@ def _unclosed_openers(tokens: list[Token]) -> list[Token]:
 
 
 def _parameter_span(pattern: Any, name: str) -> Any:
-    """The span of the parameter named `name` in a header pattern, or the pattern's own."""
+    """The span of the parameter named `name` in a header pattern; None when no item has that
+    name, so the error carries no span rather than a slice of the wrong text."""
     for item in getattr(pattern, "items", ()):
         if getattr(item, "name", None) == name:
             return getattr(item, "span", None)
-    return getattr(pattern, "span", None)
+    return None
 
 PRECEDENCE = {
     "PIPE_FWD": 5,
@@ -170,6 +171,9 @@ class Parser:
                 self._line_starts.append(idx + 1)
         # R33 (design §4.1.2, R3): openers whose closer never appears, outermost first.
         self._unclosed = _unclosed_openers(tokens)
+        # The operator token of each function declaration parsed, by node identity (Appendix A
+        # 521: a mixed-operator error points at the second declaration's operator).
+        self._declaration_operators: dict[int, Token] = {}
 
     def _line_col(self, pos: int) -> tuple[int, int]:
         line_idx = bisect.bisect_right(self._line_starts, pos) - 1
@@ -222,12 +226,15 @@ class Parser:
         return syntax_unexpected(tok, legacy_offset=legacy)
 
     def _syntax_at_token(
-        self, message: str, tok: Token, end_tok: Token | None = None, legacy: int | None = None
+        self, message: str, tok: Token, end_tok: Token | None = None, legacy: int | None = None,
+        *, inspected: Token | None = None,
     ) -> GeniaSyntaxError:
-        """`invalid` spanning `tok` (through `end_tok`); incomplete when `tok` is `EOF`."""
+        """`invalid` spanning `tok` (through `end_tok`); incomplete when the token the check
+        inspected (`inspected`, else `tok`) is `EOF`."""
         start, _ = _token_extent(tok)
         _, end = _token_extent(end_tok or tok)
-        return syntax_invalid(message, start, end, incomplete=tok.kind == "EOF", legacy_offset=legacy)
+        incomplete = (inspected or tok).kind == "EOF"
+        return syntax_invalid(message, start, end, incomplete=incomplete, legacy_offset=legacy)
 
     def _through_closer(self, open_tok: Token) -> Token:
         """The token that closes `open_tok`, or the end-of-input token when none does.
@@ -236,13 +243,14 @@ class Parser:
         found part way through it.
         """
         start = next(index for index, tok in enumerate(self.tokens) if tok is open_tok)
-        depth = 0
+        stack: list[str] = []
         for tok in self.tokens[start:]:
             if tok.kind in _OPENERS:
-                depth += 1
-            elif tok.kind in _CLOSERS:
-                depth -= 1
-                if depth == 0:
+                stack.append(tok.kind)
+            elif tok.kind in _CLOSERS and stack and _OPENERS[stack[-1]] == tok.kind:
+                # A mismatched closer, such as the `]` in `quote(1, 2] )`, does not end the list.
+                stack.pop()
+                if not stack:
                     return tok
         return self.tokens[-1]
 
@@ -260,21 +268,8 @@ class Parser:
         return syntax_invalid("Assignment target must be a simple name", start.pos, self.peek(-1).end)
 
     def _declaration_operator(self, target: Any) -> Token:
-        """The `=`/`=:` (or `{`) that introduces a declaration's body (Appendix A, 521)."""
-        span = getattr(target, "span", None)
-        depth = 0
-        for tok in self.tokens:
-            if span is None or tok.pos < span.start_pos:
-                continue
-            if tok.pos >= span.end_pos:
-                break
-            if tok.kind in ("LPAREN", "LBRACK"):
-                depth += 1
-            elif tok.kind in ("RPAREN", "RBRACK"):
-                depth -= 1
-            elif depth == 0 and tok.kind in ("ASSIGN", "IMMUTABLE_ASSIGN", "LBRACE"):
-                return tok
-        return self.peek(-1)
+        """The operator (`=`, `=:`, `->` or `{`) that introduced `target`'s body (Appendix A, 521)."""
+        return self._declaration_operators.get(id(target), self.peek(-1))
 
     def _decode_literal(self, decode: Callable[[str], str], tok: Token) -> str:
         """Decode a string or glob token; a decoding error spans the literal (Appendix A)."""
@@ -623,7 +618,8 @@ class Parser:
         if "." in name_tok.text and (closed or not legacy):
             raise self._syntax_at_token("Function declaration target must be a simple name", name_tok)
         docstring = None
-        body_tok = self.peek()  # updated below once `=` is consumed: the body opener
+        operator_tok = self.peek()  # `->`, `{`, `=` or `=:`: kept for the mixed-operator check
+        body_tok = operator_tok  # updated below once `=` is consumed: the body opener
         if self.at("ARROW"):
             if not legacy:
                 raise self._syntax_at_token("pattern/guard function headers cannot use ->", self.peek())
@@ -653,7 +649,9 @@ class Parser:
         span = self.merge_spans(self.span_for_tokens(name_tok, name_tok), body.span)
         declaration = (FuncDef(name_tok.text, params, rest_param, docstring, body, span=span)
                        if legacy else PatternFuncDef(name_tok.text, pattern, guard, body, span=span))
-        return ClosedFuncDef(name_tok.text, [declaration], span=span) if closed else declaration
+        result = ClosedFuncDef(name_tok.text, [declaration], span=span) if closed else declaration
+        self._declaration_operators[id(result)] = operator_tok
+        return result
 
     def _merge_model_b_toplevel(self, out: list[Node], node: Node) -> bool:
         """Merge only consecutive same-name closed clauses; reject mixed operators.
@@ -700,7 +698,8 @@ class Parser:
 
         if not self.at("IDENT"):
             raise self._syntax_at_token(
-                f"named pattern {name} expects exactly one parameter", params_open, self.peek())
+                f"named pattern {name} expects exactly one parameter", params_open,
+                self._through_closer(params_open), inspected=self.peek())
         param_tok = self.eat("IDENT")
         param = self.validate_parameter_name(param_tok, context="Named pattern")
         self.skip_newlines()
@@ -1340,7 +1339,7 @@ class Parser:
                 else:
                     break
             if tok.kind == "LPAREN":
-                left = self.finish_call(left)
+                left = self.finish_call(left, prefix_start)
                 # R33 (C§4.4): a call on a parenthesized callee spans from the grouping `(`, so
                 # the call expression's span is balanced.
                 span = getattr(left, "span", None)
@@ -1563,35 +1562,49 @@ class Parser:
             raise self._syntax_at_target(expr_start, expr)
         return expr
 
-    def finish_call(self, fn: Node) -> Node:
-        """Parse a call's argument list after its callee, including the quote/delay special forms."""
+    def finish_call(self, fn: Node, start_tok: Token | None = None) -> Node:
+        """Parse a call's argument list after its callee, including the quote/delay special forms.
+
+        `start_tok` is the callee expression's first token, so an error spans the call as
+        written, `(delay)()` included (Appendix A: the call).
+        """
+        def call_error(message: str, end_tok: Token) -> GeniaSyntaxError:
+            """`invalid` spanning the call from its first token through `end_tok`."""
+            span = getattr(fn, "span", None)
+            if start_tok is not None:
+                start = start_tok.pos
+            elif span is not None and span.start_pos >= 0:
+                start = span.start_pos
+            else:
+                return syntax_invalid(message)
+            return syntax_invalid(message, start, _token_extent(end_tok)[1])
+
         lparen = self.eat("LPAREN")
         self.skip_newlines()
         if isinstance(fn, Var) and fn.name in {"quote", "quasiquote"}:
             if self.at("RPAREN"):
-                raise self._syntax_at_node(
-                    f"{fn.name}(...) expects exactly one argument",
-                    self.merge_spans(fn.span, self.span_for_tokens(self.peek(), self.peek())))
+                raise call_error(f"{fn.name}(...) expects exactly one argument", self.peek())
             expr = self.parse_quoted_form()
             self.skip_separators()
             if self.maybe("COMMA"):
-                close = self._through_closer(lparen)
-                raise self._syntax_at_node(
-                    f"{fn.name}(...) expects exactly one argument",
-                    self.merge_spans(fn.span, self.span_for_tokens(close, close)))
+                raise call_error(
+                    f"{fn.name}(...) expects exactly one argument", self._through_closer(lparen))
             self.skip_newlines()
             end = self.eat("RPAREN")
             if isinstance(fn, Var) and fn.name == "quote":
                 return Quote(expr, span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
             return QuasiQuote(expr, span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
         args: list[Node] = []
+        spread_extents: dict[int, tuple[Token, Token]] = {}  # a spread argument's tokens, as written
         self.skip_separators()
         if not self.at("RPAREN"):
             while True:
                 if self.at("DOTDOT"):
                     dotdot = self.eat("DOTDOT")
                     expr = self.parse_expr()
-                    args.append(Spread(expr, span=self.merge_spans(self.span_for_tokens(dotdot, dotdot), expr.span)))
+                    spread = Spread(expr, span=self.merge_spans(self.span_for_tokens(dotdot, dotdot), expr.span))
+                    spread_extents[id(spread)] = (dotdot, self.peek(-1))
+                    args.append(spread)
                 else:
                     args.append(self.parse_expr())
                 self.skip_separators()
@@ -1604,22 +1617,28 @@ class Parser:
         self.skip_newlines()
         end = self.eat("RPAREN")
         call_span = self.merge_spans(fn.span, self.span_for_tokens(end, end))
+
+        def spread_error(message: str, spread: Node) -> GeniaSyntaxError:
+            """`invalid` spanning a spread argument from its `..` through its last token."""
+            first, last = spread_extents[id(spread)]
+            return self._syntax_at_token(message, first, last)
+
         if isinstance(fn, Var) and fn.name == "delay":
             if len(args) != 1:
-                raise self._syntax_at_node("delay(...) expects exactly one argument", call_span)
+                raise call_error("delay(...) expects exactly one argument", end)
             if isinstance(args[0], Spread):
-                raise self._syntax_at_node("delay(...) does not accept spread arguments", args[0])
-            return Delay(args[0], span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
+                raise spread_error("delay(...) does not accept spread arguments", args[0])
+            return Delay(args[0], span=call_span)
         if isinstance(fn, Var) and fn.name == "unquote":
             if len(args) != 1:
-                raise self._syntax_at_node("unquote(...) expects exactly one argument", call_span)
+                raise call_error("unquote(...) expects exactly one argument", end)
             if isinstance(args[0], Spread):
-                raise self._syntax_at_node("unquote(...) does not accept spread arguments", args[0])
-            return Unquote(args[0], span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
+                raise spread_error("unquote(...) does not accept spread arguments", args[0])
+            return Unquote(args[0], span=call_span)
         if isinstance(fn, Var) and fn.name == "unquote_splicing":
             if len(args) != 1:
-                raise self._syntax_at_node("unquote_splicing(...) expects exactly one argument", call_span)
+                raise call_error("unquote_splicing(...) expects exactly one argument", end)
             if isinstance(args[0], Spread):
-                raise self._syntax_at_node("unquote_splicing(...) does not accept spread arguments", args[0])
-            return UnquoteSplicing(args[0], span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
-        return Call(fn, args, span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
+                raise spread_error("unquote_splicing(...) does not accept spread arguments", args[0])
+            return UnquoteSplicing(args[0], span=call_span)
+        return Call(fn, args, span=call_span)

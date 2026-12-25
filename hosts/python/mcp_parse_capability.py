@@ -41,6 +41,10 @@ def parse_source(source: str) -> str:
         try:
             ast = parse_or_raise(source, "<memory>")
         except SyntaxError as error:
+            if type(error) is not SyntaxError and not hasattr(error, "legacy_offset"):
+                # Design §4.1: a host SyntaxError subclass, such as IndentationError, stays an
+                # internal error, as before S4.
+                return _INTERNAL_ERROR
             # DF3: the MCP offset is the pre-R33 ` at N` position, byte-identical.
             reply = {"status": "syntax_error", "offset": legacy_offset(error)}
             return json.dumps(reply, ensure_ascii=False, allow_nan=False, sort_keys=True)
