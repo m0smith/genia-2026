@@ -285,9 +285,11 @@ row 2). **V:** on Python 3.11+ a `try` costs nothing on the no-exception path; o
 setup instruction per `eval`. Phase 4 measures both with the existing performance tests.
 
 **Lazy stages (#1283 audit).** A Flow stage such as `map(f)` returns a lazy Flow before `f` runs,
-so a failure in `f` happens while a later call pulls the Flow, such as `collect`. That pulling
-call is the innermost running user-source node and supplies the span. Over a list, `map(f)` runs
-eagerly, so the `map(f)` call itself supplies it. Evidence: `spec/cli/r33-cli-json-protected-pipe.yaml`
+so `f` runs while a later call pulls the Flow, such as `collect`. A failure inside `f`'s body is
+still located by the innermost user-source node there. When calling `f` fails before its body
+runs, as a pattern miss does, the pulling call is the innermost running user-source node and
+supplies the span. Over a list, `map(f)` runs eagerly, so in that case the `map(f)` call itself
+supplies it. Evidence: `spec/cli/r33-cli-json-protected-pipe.yaml`
 (Flow) and `spec/cli/r33-cli-json-protected-cause.yaml` (list).
 
 **C§5.1 rows that the hook does not reach on its own:**

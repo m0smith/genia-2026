@@ -215,20 +215,25 @@ def test_unrenderable_arguments_in_an_open_function_keep_its_class_and_cause():
     from genia.numeric_runtime import NumericResourceLimitError
     from genia.interpreter import make_program_env, run_source
 
-    env = make_program_env(cli_args=[])
-    value = run_source("p(x, 0) = x\np(x, n) = p(x * x, n - 1)\np(10, 14)", env,
-                       filename="<command>")
-    error = OpenFunctionNoMatchingCaseError(("main", "f"), 1, (value,))
-    assert isinstance(error.__cause__, NumericResourceLimitError)
-    assert str(error) == "numeric-resource-limit"
-    diag = diagnostics.build(error, units=diagnostics.SourceUnits())
+    previous = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(4300)  # the host limit A7 depends on, not the environment's
+    try:
+        env = make_program_env(cli_args=[])
+        value = run_source("p(x, 0) = x\np(x, n) = p(x * x, n - 1)\np(10, 14)", env,
+                           filename="<command>")
+        error = OpenFunctionNoMatchingCaseError(("main", "f"), 1, (value,))
+        assert isinstance(error.__cause__, NumericResourceLimitError)
+        assert str(error) == "numeric-resource-limit"
+        diag = diagnostics.build(error, units=diagnostics.SourceUnits())
+    finally:
+        sys.set_int_max_str_digits(previous)
     assert diag.code == "genia.match.no_case"
     assert dict(diag.params) == {"function": "f", "arity": 1}
 
 
 def test_unrenderable_arguments_in_an_open_function_through_the_cli():
     source = "open f(0) = 0\np(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(p(10, 14))"
-    record = _record(["-c", source])
+    record = _record(["-c", source], bootstrap=DIGIT_LIMIT)
     assert record["code"] == "genia.match.no_case"
     assert record["message"] == "numeric-resource-limit"
     assert record["params"] == {"function": "f", "arity": 1}
