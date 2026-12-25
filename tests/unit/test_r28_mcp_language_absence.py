@@ -192,6 +192,7 @@ def test_a11_the_a9_fact_and_the_catalogue_are_unchanged():
         "sort_rows",
         "inner_join",
         "map2",
+        "diagnostics",  # R33 structured diagnostics (#1282)
     }
 
 

@@ -150,6 +150,7 @@ def test_a9_idioms_gain_exactly_the_outcomes_member():
         "sheet_records",
         "sort_rows",
         "inner_join",
+        "diagnostics",  # R33 structured diagnostics (#1282)
     }
 
 
