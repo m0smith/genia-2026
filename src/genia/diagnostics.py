@@ -78,6 +78,9 @@ _LOCATED_CODES = frozenset({
 
 _SEED_ATTR = "__genia_diagnostic__"
 _SPAN_ATTR = "__genia_span__"
+# The source unit the span was recorded against, so a retry that replaces the unit before
+# the report is built cannot move or drop the failure's location (GREEN re-review of #1451).
+_SPAN_UNIT_ATTR = "__genia_span_unit__"
 _PHASE_ATTR = "__genia_phase__"
 
 Params = tuple[tuple[str, Any], ...]
@@ -243,6 +246,21 @@ def _user_positions(span: SourceSpan, units: SourceUnits) -> Optional[tuple[Sour
     return unit, start - unit.shift, end - unit.shift
 
 
+PIPE_UNIT = "<pipe>"
+
+
+def is_pipe_wrapper_suffix(span: Any, units: SourceUnits) -> bool:
+    """Whether `span` lies in the generated suffix of a registered `-p` wrapper.
+
+    Only text the CLI added after the user's `-p` text qualifies: a span from any other
+    source, or from `<pipe>` text that was never registered, does not (DF1).
+    """
+    if not isinstance(span, SourceSpan) or span.filename != PIPE_UNIT:
+        return False
+    unit = units.get(PIPE_UNIT)
+    return unit is not None and span.start_pos >= unit.user_range[1]
+
+
 def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
     """Whether `span` is a known position in user source (C§5.1)."""
     # Recording and conversion share one rule. A span without known positions is not a
@@ -333,11 +351,27 @@ def note_span(exc: BaseException, span: Optional[SourceSpan], units: SourceUnits
         if not _is_user_span(span, units):
             return
         existing = getattr(exc, _SPAN_ATTR, None)
-        if _is_user_span(existing, units):
+        if _is_user_span(existing, _recorded_units(exc, existing, units)):
             return
         setattr(exc, _SPAN_ATTR, span)
+        setattr(exc, _SPAN_UNIT_ATTR, units.get(span.filename))
     except Exception:  # noqa: BLE001
         return
+
+
+def _recorded_units(exc: BaseException, span: Any, units: SourceUnits) -> SourceUnits:
+    """`units`, with the unit `span` was recorded against taking precedence for its file."""
+    try:
+        unit = getattr(exc, _SPAN_UNIT_ATTR, None)
+    except Exception:  # noqa: BLE001
+        return units
+    if not isinstance(unit, SourceUnit) or not isinstance(span, SourceSpan):
+        return units
+    if units.get(span.filename) is unit:
+        return units
+    overlay = SourceUnits()
+    overlay.add(span.filename, unit)
+    return overlay
 
 
 # --- Construction (design §2.2, §2.3) ------------------------------------------------------
@@ -432,7 +466,10 @@ def _record(exc: BaseException, units: SourceUnits) -> Diagnostic:
     """The record for `exc` alone: code, params, message and span, without related."""
     seed, phase, raw_span = _seed_parts(exc)
     message = _message(exc)
-    span = convert(raw_span, units) if isinstance(raw_span, SourceSpan) else None
+    span = (
+        convert(raw_span, _recorded_units(exc, raw_span, units))
+        if isinstance(raw_span, SourceSpan) else None
+    )
     if seed is None:
         return make(f"genia.{phase}.unclassified", message, {}, phase=phase, span=span)
     code, params = seed

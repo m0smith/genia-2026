@@ -1167,7 +1167,7 @@ class Evaluator:
         # source) is shown as `run`, the name the CLI help gives it (DF1). A `_pipe_run` the
         # user wrote keeps its spelling, matching the message.
         units = self.env.source_units()
-        if stage_text == "_pipe_run" and not diagnostics._is_user_span(getattr(node, "span", None), units):
+        if stage_text == "_pipe_run" and diagnostics.is_pipe_wrapper_suffix(getattr(node, "span", None), units):
             stage_text = "run"
         diagnostics.tag(
             wrapped, "genia.pipeline.stage_failed",
