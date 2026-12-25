@@ -186,7 +186,7 @@ cat file.txt | genia -p 'head(5) |> each(print)'
 - in `-p`, use Flow stages such as `map(...)`, `filter(...)`, `each(...)`, `keep_some(...)`, or `keep_some_else(...)` for per-item work
 - use `-c` or file mode for final collected values such as `sum` or `count`
 - when no `-c`/`-p` mode is selected, the first non-mode argument must be a source file path (`--` stops option parsing for dash-prefixed literals)
-- errors print `Error: <message>` plus a `  --> <file>:<line>:<column>` location line when known; `--error-format=json` writes one `genia.diagnostic.v1` JSON line per error to stderr instead, with a stable `code` to match on (Experimental, Python reference host)
+- errors print `Error: <message>`, plus a `  --> <file>:<line>:<column>` line for classified errors with a known span; `--error-format=json` writes one `genia.diagnostic.v1` JSON line per error to stderr instead, with a stable `code` to match on (Experimental, Python reference host; see `docs/cheatsheet/diagnostics.md`)
 
 [case: quick-cli-main-argv]
 ```genia

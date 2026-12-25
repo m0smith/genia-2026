@@ -84,7 +84,7 @@ FAIL eval arithmetic-basic (/path/to/spec/eval/arithmetic-basic.yaml)
 - For eval, cli, flow, and error, the compared surface remains only `stdout`, `stderr`, and `exit_code`
 - For IR, the runner compares normalized host-neutral portable Core IR output
 - For IR, execution flow is `source -> parse -> lower -> normalize -> compare`
-- For parse, the runner compares the normalized parse result: exact AST match for `kind: ok`; type exact + message substring for `kind: error`. An error case may give `code` instead of `type` (R33): the runner then checks the result's optional protocol `diagnostic` member (the C§3 record without `schema`): its `code`, each of `expected`, `found` and `incomplete` the case lists, and that its message equals the result's message. The protocol path validates the whole projection.
+- For parse, the runner compares the normalized parse result: exact AST match for `kind: ok`; type exact + message substring for `kind: error`. An error case may give `code` in place of, or alongside, `type` (R33): the runner then checks the result's optional protocol `diagnostic` member (the C§3 record without `schema`): its `code`, each of `expected`, `found` and `incomplete` the case lists, and that its message equals the result's message. The protocol path validates the whole projection.
 - JSON-mode diagnostics (`--error-format=json`) are ordinary exact-`stderr` cli cases; pipe-mode cases may carry `argv` after the command (R33). Such cases declare `requires: [diagnostics_json]`, and eval, error, flow and cli cases whose `stderr` includes the `  -->` location line declare `requires: [diagnostic_locations]`.
 - It does not trim meaningful whitespace
 

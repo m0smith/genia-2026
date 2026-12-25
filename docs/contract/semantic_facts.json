@@ -276,7 +276,7 @@
           "map2": "Experimental on the Python reference host: map2(f, xs, ys) combines equal-length Lists in order with raw callback arguments and exact results, including Outcome elements. Ordinary outer none arguments still propagate before validation. C++ map2 is unsupported (#1018).",
           "sort_rows": "Experimental on Python and the CPP-7 C++ host. Use s |> sort_rows(before). The Boolean comparator receives fresh row pairs with exact cells. A strict weak ordering keeps tied rows in input order.",
           "inner_join": "Experimental on Python and the CPP-7 C++ host. Use left |> inner_join(left_key, right_key, right). Legal matching keys produce all matches in left-then-right order. Keep the left key and full schema even with zero matches.",
-          "diagnostics": "Experimental on the Python reference host: genia --error-format=json reports each file, -c or -p error as one genia.diagnostic.v1 JSON line on stderr with a stable code such as genia.parse.syntax, genia.name.undefined or genia.pipeline.stage_failed, typed params and a span when known; match on code, not message. Human output adds a --> file:line:column line. No field is null. C++ produces no records."
+          "diagnostics": "Experimental, Python reference host only: genia --error-format=json writes each file, -c or -p failure as one genia.diagnostic.v1 JSON line on stderr with a stable code (genia.parse.syntax, genia.name.undefined, genia.match.no_case, genia.match.no_function, genia.pipeline.stage_failed, genia.cli.usage, or genia.eval/load/parse.unclassified), typed params, and a span when known. Match on code, not message; skip stderr lines that are not genia.diagnostic.* JSON. No field is null. Human output adds a --> file:line:column line only for classified errors with a span. MCP tool results are unchanged and carry no records. C++ produces no records."
         },
         "evidence": [
           {
@@ -526,6 +526,16 @@
             "kind": "state_text",
             "anchor": "state:structured-diagnostics",
             "fragment": "C++ produces no records"
+          },
+          {
+            "kind": "state_text",
+            "anchor": "state:structured-diagnostics",
+            "fragment": "MCP results are unchanged (no records, same offsets)"
+          },
+          {
+            "kind": "state_text",
+            "anchor": "state:structured-diagnostics",
+            "fragment": "only for the five classified"
           }
         ]
       }

@@ -21,7 +21,7 @@ Parse specs use the standard shared YAML envelope with `category: parse`.
 - `parse` — a mapping with:
   - `kind: ok` plus `ast: {...}` for a successful parse (AST compared exactly)
   - `kind: error` plus `type: SyntaxError` and `message: "..."` for a parse failure (`message` matched as substring)
-  - `kind: error` plus `code: genia.parse.syntax` (or another diagnostic code) instead of `type` (R33): the host's protocol `diagnostic` record must carry that `code` and a message equal to the result's message, and the case may also list `expected`, `found` and `incomplete`, each compared exactly. Such cases declare `requires: [parser, diagnostics_json]`; hosts that do not declare `diagnostics_json` report them as a known gap.
+  - `kind: error` plus `code: genia.parse.syntax` (or another diagnostic code) in place of, or alongside, `type` (R33). `message` is still required and is still matched as a substring of the result's message. Independently, the host's protocol `diagnostic` record must carry that `code` and a message equal to the result's message, and the case may list `expected`, `found` and `incomplete`, each compared exactly. Such cases add `diagnostics_json` to their existing `requires` (for example `[parser, diagnostics_json]` or `[open_functions, diagnostics_json]`); hosts that do not declare it report them as a known gap.
 
 ## Example
 
