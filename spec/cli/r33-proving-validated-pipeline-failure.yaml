@@ -2,7 +2,7 @@ id: r33-proving-validated-pipeline-failure
 name: r33-proving-validated-pipeline-failure
 category: cli
 description: "R33 proving case: the same pipeline then misuses sum; the handled reasons are followed by exactly one located JSON diagnostic and exit 1"
-requires: [diagnostics_json, diagnostic_locations]
+requires: [default_open_functions, diagnostic_locations, diagnostics_json, flow_phase_1]
 input:
   source: "examples/r33_diagnostics_proving_case.genia"
   file: "examples/r33_diagnostics_proving_case.genia"
@@ -12,10 +12,11 @@ input:
   debug_stdio: false
 expected:
   stdout: ""
-  stderr: "record_validation_failed\nrecord_validation_failed\n{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"sum expected a list of numbers; item 1 received map. Use keep_some(...), keep_some_else(...), flat_map_some(...), or unwrap_or(...) before sum.\",\"params\":{},\"span\":{\"file\":\"examples/r33_diagnostics_proving_case.genia\",\"line\":40,\"column\":20,\"end_line\":40,\"end_column\":37,\"start_offset\":1574,\"end_offset\":1591}}"
+  stderr: "item 0: record_validation_failed\nitem 2: record_validation_failed\n{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"sum expected a list of numbers; item 1 received map. Use keep_some(...), keep_some_else(...), flat_map_some(...), or unwrap_or(...) before sum.\",\"params\":{},\"span\":{\"file\":\"examples/r33_diagnostics_proving_case.genia\",\"line\":41,\"column\":20,\"end_line\":41,\"end_column\":37,\"start_offset\":1686,\"end_offset\":1703}}"
   exit_code: 1
 notes: |
   R33 Phase 8 audit (#1283), blocking finding 3: the #1281 proving case folded into Phases 3-4.
-  Records come from an unbounded evolve source bounded by take(4): finishing proves bounded demand.
+  Records come from an unbounded evolve source bounded by take(4). Building record 5 divides by zero,
+  so an implementation that pulls one record too many fails this case: bounded demand is observed.
   Handled validation failures are Outcome values written by the program; they never become records.
   The record's span is the user-source tail call sum(report.clean) inside the CLI-invoked main path (C§5.1).

@@ -2,7 +2,7 @@ id: r33-cli-json-protected-file
 name: r33-cli-json-protected-file
 category: cli
 description: "File mode: a protected argument in a JSON record stays <protected> and the span names the file as given (C§5, C§9, C§14)"
-requires: [diagnostics_json, diagnostic_locations]
+requires: [default_open_functions, diagnostic_locations, diagnostics_json]
 input:
   source: "spec/cli/r33-cli-json-protected-file.genia"
   file: "spec/cli/r33-cli-json-protected-file.genia"

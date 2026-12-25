@@ -2,7 +2,7 @@ id: r33-cli-json-parse-unclassified
 name: r33-cli-json-parse-unclassified
 category: cli
 description: "genia.parse.unclassified for -p text that parses but is not a stage (C§4.7, C§14)"
-requires: [cli_pipe_mode, diagnostics_json]
+requires: [cli_pipe_mode, diagnostic_locations, diagnostics_json]
 input:
   source: "x = 1"
   file: null

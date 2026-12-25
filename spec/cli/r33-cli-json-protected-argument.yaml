@@ -2,7 +2,7 @@ id: r33-cli-json-protected-argument
 name: r33-cli-json-protected-argument
 category: cli
 description: "A protected argument renders as <protected> in message and params; its payload never appears (C§9, C§14)"
-requires: [diagnostics_json, diagnostic_locations]
+requires: [default_open_functions, diagnostic_locations, diagnostics_json]
 input:
   source: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\nf(1) = 0\nf({k: [token]})"
   file: null

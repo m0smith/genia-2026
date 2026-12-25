@@ -1,0 +1,18 @@
+id: r33-cli-json-rest-lambda-arity
+name: r33-cli-json-rest-lambda-arity
+category: cli
+description: "A rest lambda called with too few arguments reports expected_arity and at_least true, without arguments (C§4.4 R14, C§14)"
+requires: [diagnostic_locations, diagnostics_json]
+input:
+  source: "((a, ..rest) -> a)()"
+  file: null
+  command: "((a, ..rest) -> a)()"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.match.no_case\",\"severity\":\"error\",\"message\":\"lambda expected at least 1 args, got 0\",\"params\":{\"arity\":0,\"expected_arity\":1,\"at_least\":true},\"span\":{\"file\":\"<command>\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":21,\"start_offset\":0,\"end_offset\":20}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.

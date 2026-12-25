@@ -1,0 +1,10 @@
+# R33 audit fixture: positions in a file saved with CRLF line ends
+"""
+# CRLF positions fixture
+
+A tab and non-ASCII text before an undefined name.
+"""
+
+@doc "A label with non-ASCII text."
+label = "café"
+	nope

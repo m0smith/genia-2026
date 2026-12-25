@@ -2281,7 +2281,7 @@ See `docs/releases/R18.md` for the release summary and
   `utf8_decode(bytes)` (`src/genia/builtins.py`) is strict: malformed input raises `utf8_decode invalid UTF-8 at byte offset N`
   (first invalid byte `N`, a portable integer fact), with no U+FFFD replacement and no host decoder text.
 - **U3 — debug escaping.** `format_debug` on a string adds `"` quotes and escapes `\` as `\\`, `"` as `\"`, and `\n`, `\r`,
-  `\t`; other C0 (`U+0000..U+001F`), DEL (`U+007F`) and C1 (`U+0080..U+009F`) controls become lowercase `\uXXXX` (four hex digits); all else is
+  `\t`; other C0 (`U+0000..U+001F`), DEL (`U+007F`) and C1 (`U+0080..U+009F`) controls become lowercase `\uXXXX` (exactly four hex digits); all else is
   literal. `format_display` is raw. Neither depends on terminal, locale or printability tables.
 - **Diagnostic text.** "No matching case" renders arguments with `format_debug` as a list (`with arguments ["hello"]`), not a
   host `repr()`; "expected X, received Y" uses Genia's `_runtime_type_name` table. Deliberately host-local: shell stdout decoding
@@ -2309,14 +2309,14 @@ unknown value is omitted. Codes are identities; messages are for people. Record 
 - Human output keeps `Error: <message>`, adds `  --> <file>:<line>:<column>` only for the five classified
   non-usage codes with a span, then any `help` lines; unclassified spans are JSON-only. stdout and exit codes are unchanged.
 - `--error-format=json` writes each diagnostic to stderr as one compact JSON line, `schema` `genia.diagnostic.v1` first,
-  starting a line after Genia's stderr sink output (raw host writes are untracked). `--diagnostic-related-limit=N`
-  (0-256, default 16; no effect in human mode) bounds `related`; `related_truncated` counts the rest. Both take the
+  starting a line after Genia's stderr sink output (raw host writes untracked). `--diagnostic-related-limit=N`
+  (0-256, default 16; ignored in human mode) bounds `related`; `related_truncated` counts the rest. Both take the
   space form, last wins, and are usage errors with the REPL, `--test`, `--debug-stdio`, `serve` and `test`.
 - `genia.cli.usage` keeps argparse `usage:`/`error:` text in human form; JSON only once the main parser accepted
   `--error-format=json`.
-- Parse messages use Genia quoting and no character offset: `Expected ")", found ","`,
-  `Unclosed "("`. MCP results are unchanged (no records, same offsets).
-- C++ produces no records: cases needing them require `diagnostics_json` or `diagnostic_locations` (`spec/known_host_gaps.json`).
+- Parse messages use Genia quoting, no character offset: `Expected ")", found ","`,
+  `Unexpected end of input`, `Unclosed "("`. MCP results are unchanged (no records, same offsets).
+- C++ produces no records; their cases require `diagnostics_json` or `diagnostic_locations` (`spec/known_host_gaps.json`).
 
 ### Host-backed persistent associative maps (Phase 1 bridge; ordering Experimental, R17 complete)
 

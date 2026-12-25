@@ -2,7 +2,7 @@ id: r33-proving-validated-pipeline-clean
 name: r33-proving-validated-pipeline-clean
 category: cli
 description: "R33 proving case: a validated-data pipeline in JSON mode prints its clean count, reports handled reasons itself and emits no diagnostic record"
-requires: [diagnostics_json]
+requires: [default_open_functions, diagnostics_json, flow_phase_1]
 input:
   source: "examples/r33_diagnostics_proving_case.genia"
   file: "examples/r33_diagnostics_proving_case.genia"
@@ -12,9 +12,10 @@ input:
   debug_stdio: false
 expected:
   stdout: "2"
-  stderr: "record_validation_failed\nrecord_validation_failed"
+  stderr: "item 0: record_validation_failed\nitem 2: record_validation_failed"
   exit_code: 0
 notes: |
   R33 Phase 8 audit (#1283), blocking finding 3: the #1281 proving case folded into Phases 3-4.
-  Records come from an unbounded evolve source bounded by take(4): finishing proves bounded demand.
+  Records come from an unbounded evolve source bounded by take(4). Building record 5 divides by zero,
+  so an implementation that pulls one record too many fails this case: bounded demand is observed.
   Handled validation failures are Outcome values written by the program; they never become records.

@@ -2,7 +2,7 @@ id: r33-cli-json-protected-cause
 name: r33-cli-json-protected-cause
 category: cli
 description: "A protected value inside a pipeline's related cause stays <protected> (C§8, C§9, C§14)"
-requires: [diagnostics_json, diagnostic_locations]
+requires: [default_open_functions, diagnostic_locations, diagnostics_json]
 input:
   source: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\ng(1) = 0\n[token] |> map(g) |> collect"
   file: null

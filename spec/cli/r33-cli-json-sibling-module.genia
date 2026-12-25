@@ -1,0 +1,9 @@
+# R33 audit fixture: an importer whose sibling module fails
+"""
+# Sibling importer fixture
+
+The failure is reported in the module, named by the importer's directory.
+"""
+
+import r33_audit_sibling
+r33_audit_sibling.f(1)

@@ -1,0 +1,19 @@
+id: r33-cli-json-tail-library-call
+name: r33-cli-json-tail-library-call
+category: cli
+description: "A tail call into library code reports the user-source call, not the outer caller (C§5.1 row 2, C§14)"
+requires: [diagnostic_locations, diagnostics_json]
+input:
+  source: "f(x) = upper(x)\nf(1)"
+  file: null
+  command: "f(x) = upper(x)\nf(1)"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"upper expected a string, received int\",\"params\":{},\"span\":{\"file\":\"<command>\",\"line\":1,\"column\":8,\"end_line\":1,\"end_column\":16,\"start_offset\":7,\"end_offset\":15}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.
+  RED until the trampoline keeps the latest user-source tail span (#1283 coordinator finding).

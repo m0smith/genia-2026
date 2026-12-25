@@ -2,7 +2,7 @@ id: r33-cli-json-match-no-case
 name: r33-cli-json-match-no-case
 category: cli
 description: "genia.match.no_case as a JSON record (C§4.4, C§14)"
-requires: [diagnostics_json, diagnostic_locations]
+requires: [default_open_functions, diagnostic_locations, diagnostics_json]
 input:
   source: "f(1) = 1\nf(2)"
   file: null

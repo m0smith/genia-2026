@@ -1,0 +1,18 @@
+id: r33-cli-json-protected-pipe-help
+name: r33-cli-json-protected-pipe-help
+category: cli
+description: "Pipe mode: a wrapper failure with help and a related cause after a protected stage; the stdin payload never appears (C§8, C§9, C§14)"
+requires: [cli_pipe_mode, diagnostics_json]
+input:
+  source: "map((line) -> secret_get(config_provider([{kind: quote(values), values: {K: line}}]) |> unwrap_or(none), \"K\", quote(fixture_use)) |> unwrap_or(none)) |> map((t) -> some(t)) |> collect_validated"
+  file: null
+  command: "map((line) -> secret_get(config_provider([{kind: quote(values), values: {K: line}}]) |> unwrap_or(none), \"K\", quote(fixture_use)) |> unwrap_or(none)) |> map((t) -> some(t)) |> collect_validated"
+  stdin: "AUDIT_PIPE_SENTINEL\n"
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.pipeline.stage_failed\",\"severity\":\"error\",\"message\":\"Pipe mode expected the stage expression to return a Flow, received map after `map((line) -> secret_get(config_provider([{kind: quote(values), values: {K: line}}]) |> unwrap_or(none), \\\"K\\\", quote(fixture_use)) |> unwrap_or(none)) |> map((t) -> some(t)) |> collect_validated`.\",\"params\":{\"stage\":5,\"mode\":\"Value\",\"stage_text\":\"run\",\"received\":\"map\"},\"help\":[\"Use -c/--command for aggregate record-pipeline results, or print the aggregate and return an empty Flow from the pipe-mode stage.\"],\"related\":[{\"relation\":\"cause\",\"of\":0,\"code\":\"genia.eval.unclassified\",\"message\":\"run expected a flow, received map\",\"params\":{}}]}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.

@@ -1,0 +1,9 @@
+# R33 audit fixture: a module imported from beside its importer
+"""
+# Sibling module fixture
+
+Its function refers to an undefined name.
+"""
+
+@doc "Add an undefined name to x."
+f(x) = x + nope
