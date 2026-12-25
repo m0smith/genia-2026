@@ -27,10 +27,12 @@ The `-->` line appears only when two things hold:
   codes, pipeline stage);
 - its location is known.
 
-Human output prefixes the original message with `Error: `, and the message may span several lines. An
-unclassified error, such as `exact division by zero`, gets no `-->` line; its span appears only in JSON. Some pipe-mode guidance is a `help` list, printed after the `-->` line (for example `-p 'map(parse_int) |> sum'`
-suggests `collect |> sum`). Other guidance is still part of `message`, so the `-->` line follows it. stdout and exit
-codes are the same as before R33.
+For non-usage errors, human output prefixes the original message with `Error: `, and
+the message may span several lines. An unclassified error, such as `exact division by zero`,
+gets no `-->` line; its span appears only in JSON. Some pipe-mode guidance is a `help` list,
+printed after the `-->` line (for example `-p 'map(parse_int) |> sum'`
+suggests `collect |> sum`). Other guidance is still part of `message`, so the `-->` line follows it.
+stdout and exit codes are the same as before R33.
 
 ## JSON lines for tools
 
