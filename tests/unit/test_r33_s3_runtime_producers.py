@@ -179,16 +179,33 @@ def test_lambda_arity_miss_inside_a_host_function_reports_the_user_call():
 
 
 UNRENDERABLE = "p(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(0) = 1\nf(p(10, 14))"
+# The A7 fallback depends on the host's integer-rendering limit, a host detail (R22), so these
+# tests set Python's default limit themselves rather than inherit the environment's.
+DIGIT_LIMIT = "import sys\nsys.set_int_max_str_digits(4300)\n" + CLI_MAIN
 
 
 def test_unrenderable_arguments_keep_no_case_with_the_limit_message():
     """A7 and DF6: the rendering failure's message, every param but `arguments`, the call span."""
-    assert _human(["-c", UNRENDERABLE]) == b"Error: numeric-resource-limit\n  --> <command>:4:1\n"
-    record = _record(["-c", UNRENDERABLE])
+    assert _human(["-c", UNRENDERABLE], bootstrap=DIGIT_LIMIT) == (
+        b"Error: numeric-resource-limit\n  --> <command>:4:1\n")
+    record = _record(["-c", UNRENDERABLE], bootstrap=DIGIT_LIMIT)
     assert record["code"] == "genia.match.no_case"
     assert record["message"] == "numeric-resource-limit"
     assert record["params"] == {"function": "f", "arity": 1}
     assert record["span"] == _command_span(UNRENDERABLE, "f(p(10, 14))")
+
+
+def test_unrenderable_arguments_beside_a_protected_value_reveal_neither():
+    """#1283 audit (A7 with C§9): an argument list holding a protected value and an unrenderable
+    number reports only the limit message, `function` and `arity`; the payload never appears."""
+    source = PROTECTED.rsplit("f(1) = 0", 1)[0] + "p(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(0) = 1\nf([token, p(10, 14)])"
+    completed = _run(["-c", source, "--error-format=json"], bootstrap=DIGIT_LIMIT)
+    assert b"S3_PAYLOAD_SENTINEL" not in completed.stdout + completed.stderr
+    record = _record(["-c", source], bootstrap=DIGIT_LIMIT)
+    assert record["code"] == "genia.match.no_case"
+    assert record["message"] == "numeric-resource-limit"
+    assert record["params"] == {"function": "f", "arity": 1}
+    assert record["span"] == _command_span(source, "f([token, p(10, 14)])")
 
 
 def test_unrenderable_arguments_in_an_open_function_keep_its_class_and_cause():

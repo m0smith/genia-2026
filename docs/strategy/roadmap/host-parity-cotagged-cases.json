@@ -171,18 +171,6 @@
     "diagnostics_json"
    ]
   },
-  "spec/cli/r33-cli-json-protected-unrenderable.yaml": {
-   "requires": [
-    "default_open_functions",
-    "diagnostic_locations",
-    "diagnostics_json"
-   ],
-   "outstanding": [
-    "default_open_functions",
-    "diagnostic_locations",
-    "diagnostics_json"
-   ]
-  },
   "spec/cli/r33-proving-validated-pipeline-clean.yaml": {
    "requires": [
     "default_open_functions",
