@@ -29,6 +29,7 @@ from genia.configuration import contains_protected
 from genia.environment import Env
 from genia.utf8 import format_debug
 from genia.interpreter import Parser, lex
+from genia.lexer import GeniaSyntaxError
 
 from hosts.python.mcp_worker_profile import policy_violation, prune_environment
 
@@ -211,7 +212,7 @@ def execute_source(source: str, *, enforce_policy: bool = True) -> dict:
         nodes = Parser(lex(source), source=source, filename="<command>").parse_program()
     except SyntaxError as error:
         # DF3: the pre-R33 ` at N` position, byte-identical for every probe.
-        if hasattr(error, "legacy_offset"):
+        if isinstance(error, GeniaSyntaxError):
             offset = error.legacy_offset if isinstance(error.legacy_offset, int) else None
         else:
             match = _TRAILING_OFFSET.search(str(error))

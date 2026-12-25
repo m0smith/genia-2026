@@ -173,7 +173,8 @@ class Parser:
         self._unclosed = _unclosed_openers(tokens)
         # The operator token of each function declaration parsed, by node identity (Appendix A
         # 521: a mixed-operator error points at the second declaration's operator).
-        self._declaration_operators: dict[int, Token] = {}
+        # The node is kept with its token, so a reused id never matches another node.
+        self._declaration_operators: dict[int, tuple[Any, Token]] = {}
 
     def _line_col(self, pos: int) -> tuple[int, int]:
         line_idx = bisect.bisect_right(self._line_starts, pos) - 1
@@ -269,7 +270,10 @@ class Parser:
 
     def _declaration_operator(self, target: Any) -> Token:
         """The operator (`=`, `=:`, `->` or `{`) that introduced `target`'s body (Appendix A, 521)."""
-        return self._declaration_operators.get(id(target), self.peek(-1))
+        entry = self._declaration_operators.get(id(target))
+        if entry is not None and entry[0] is target:
+            return entry[1]
+        return self.peek(-1)
 
     def _decode_literal(self, decode: Callable[[str], str], tok: Token) -> str:
         """Decode a string or glob token; a decoding error spans the literal (Appendix A)."""
@@ -650,7 +654,7 @@ class Parser:
         declaration = (FuncDef(name_tok.text, params, rest_param, docstring, body, span=span)
                        if legacy else PatternFuncDef(name_tok.text, pattern, guard, body, span=span))
         result = ClosedFuncDef(name_tok.text, [declaration], span=span) if closed else declaration
-        self._declaration_operators[id(result)] = operator_tok
+        self._declaration_operators[id(result)] = (result, operator_tok)
         return result
 
     def _merge_model_b_toplevel(self, out: list[Node], node: Node) -> bool:

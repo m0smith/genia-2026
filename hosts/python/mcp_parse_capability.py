@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import re
 
-from hosts.python.parse_adapter import parse_or_raise
+from hosts.python.parse_adapter import is_genia_syntax_error, parse_or_raise
 
 _TRAILING_OFFSET = re.compile(r" at (\d+)$")
 _PARSED_HEADER = '{"status": "parsed"}'
@@ -41,7 +41,7 @@ def parse_source(source: str) -> str:
         try:
             ast = parse_or_raise(source, "<memory>")
         except SyntaxError as error:
-            if type(error) is not SyntaxError and not hasattr(error, "legacy_offset"):
+            if type(error) is not SyntaxError and not is_genia_syntax_error(error):
                 # Design §4.1: a host SyntaxError subclass, such as IndentationError, stays an
                 # internal error, as before S4.
                 return _INTERNAL_ERROR
@@ -63,7 +63,7 @@ def parse_source(source: str) -> str:
 def legacy_offset(error: SyntaxError) -> int | None:
     """The MCP offset (DF3): a Genia syntax error's `legacy_offset`, else today's trailing
     ` at N` in the message of a plain `SyntaxError`; None when there is none."""
-    if hasattr(error, "legacy_offset"):
+    if is_genia_syntax_error(error):
         value = error.legacy_offset
         return value if isinstance(value, int) else None
     match = _TRAILING_OFFSET.search(str(error))

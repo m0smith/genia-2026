@@ -119,9 +119,26 @@ def parse_or_raise(source, filename="<memory>"):
     return normalize_ast(parser.parse_program())
 
 
-def _is_genia_syntax_error(error):
-    """A Genia syntax error, from either import path of the package (duck-typed)."""
-    return isinstance(error, SyntaxError) and hasattr(error, "legacy_offset")
+def _genia_syntax_error_types():
+    """`GeniaSyntaxError` as each supported import path loads it: this adapter's `src.genia`,
+    and the installed `genia` package when it is importable."""
+    from src.genia.lexer import GeniaSyntaxError as packaged
+
+    types = [packaged]
+    try:
+        from genia.lexer import GeniaSyntaxError as installed
+    except ImportError:
+        return tuple(types)
+    if installed is not packaged:
+        types.append(installed)
+    return tuple(types)
+
+
+def is_genia_syntax_error(error):
+    """A Genia syntax error, recognised by type (design §4.1); a host SyntaxError subclass,
+    whatever attributes it carries, is not one."""
+    return isinstance(error, _genia_syntax_error_types())
+
 
 
 def _diagnostic(error, source, filename):
@@ -145,7 +162,7 @@ def parse_and_normalize(source, filename="<memory>"):
     try:
         return {"kind": "ok", "ast": parse_or_raise(source, filename)}
     except Exception as e:
-        etype = "SyntaxError" if _is_genia_syntax_error(e) else type(e).__name__
+        etype = "SyntaxError" if is_genia_syntax_error(e) else type(e).__name__
         result = {"kind": "error", "type": etype, "message": str(e)}
         # Not guarded: a failure building the record is a host fault and must surface (A7).
         diagnostic = _diagnostic(e, source, filename)

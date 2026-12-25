@@ -911,6 +911,7 @@ def test_mixed_declarations_point_at_the_second_operator(source, operator):
 @pytest.mark.parametrize("source,message,text", [
     ("quote(1, 2]   )", "quote(...) expects exactly one argument", "quote(1, 2]   )"),
     ("delay(..(a))", "delay(...) does not accept spread arguments", "..(a)"),
+    ("delay(..a\n)", "delay(...) does not accept spread arguments", "..a"),
     ("(delay)()", "delay(...) expects exactly one argument", "(delay)()"),
     ("(unquote)(1, 2)", "unquote(...) expects exactly one argument", "(unquote)(1, 2)"),
 ])
