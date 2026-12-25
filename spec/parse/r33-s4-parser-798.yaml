@@ -1,0 +1,14 @@
+name: r33-s4-parser-798
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:798): genia.parse.syntax at this site'
+input:
+  source: 'a.b =: 1'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Assignment target must be a simple name
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

@@ -6,7 +6,8 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
+    code: genia.parse.syntax
     message: Function declaration target must be a simple name
 requires:
 - parser
+- diagnostics_json

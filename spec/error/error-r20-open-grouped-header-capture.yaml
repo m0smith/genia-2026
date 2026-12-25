@@ -9,7 +9,7 @@ input:
     f(1, 0)
 expected:
   stdout: ""
-  stderr: "Error: open-function-header-capture: 'a' is a header name of 'f' and is not bound in this clause\n"
+  stderr: "Error: open-function-header-capture: \"a\" is a header name of \"f\" and is not bound in this clause\n  --> <command>:3:26\n"
   exit_code: 1
 notes: |
   error_phase: parse
@@ -17,3 +17,4 @@ notes: |
 
 requires:
   - open_functions
+  - diagnostic_locations

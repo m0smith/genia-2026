@@ -98,13 +98,30 @@ def decode_request(raw: bytes) -> dict:
     return payload
 
 
+def _diagnostic_shape_ok(diagnostic: Any) -> bool:
+    """A parse result's optional `diagnostic`: a record with a string code and params object."""
+    return (
+        isinstance(diagnostic, dict)
+        and "schema" not in diagnostic
+        and isinstance(diagnostic.get("code"), str)
+        and isinstance(diagnostic.get("message"), str)
+        and isinstance(diagnostic.get("params"), dict)
+    )
+
+
 def _result_shape_ok(operation: str, result: Any) -> bool:
+    """True when `result` has the keys and types the protocol allows for `operation`."""
     if not isinstance(result, dict):
         return False
     if operation == "parse":
         if set(result.keys()) == {"kind", "ast"} and result.get("kind") == "ok":
             return True
-        if set(result.keys()) == {"kind", "type", "message"} and result.get("kind") == "error":
+        keys = set(result.keys())
+        if keys in ({"kind", "type", "message"}, {"kind", "type", "message", "diagnostic"}) \
+                and result.get("kind") == "error":
+            # R33 (design §8.1): `diagnostic`, the C§3 record without `schema`, is optional.
+            if "diagnostic" in keys and not _diagnostic_shape_ok(result["diagnostic"]):
+                return False
             return isinstance(result.get("type"), str) and isinstance(result.get("message"), str)
         return False
     if operation == "lower":

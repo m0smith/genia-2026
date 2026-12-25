@@ -1,0 +1,14 @@
+name: r33-s4-lexer-225
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:225): genia.parse.syntax at this site'
+input:
+  source: $( )
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: 'shell stage: empty command'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

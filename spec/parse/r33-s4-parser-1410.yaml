@@ -1,0 +1,14 @@
+name: r33-s4-parser-1410
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1410): genia.parse.syntax at this site'
+input:
+  source: delay()
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: delay(...) expects exactly one argument
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

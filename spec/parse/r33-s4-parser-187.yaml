@@ -1,0 +1,14 @@
+name: r33-s4-parser-187
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:187): genia.parse.syntax at this site'
+input:
+  source: pattern P(_) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Named pattern cannot use "_" as a parameter name
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

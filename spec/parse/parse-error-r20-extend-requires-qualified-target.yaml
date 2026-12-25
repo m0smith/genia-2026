@@ -6,8 +6,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
+    code: genia.parse.syntax
     message: "extend target must be spelled alias.name"
 
 requires:
   - open_functions
+  - diagnostics_json

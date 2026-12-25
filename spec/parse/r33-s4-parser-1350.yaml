@@ -1,0 +1,15 @@
+name: r33-s4-parser-1350
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1350): genia.parse.syntax at this site'
+input:
+  source: 'f({5: x}) = 1'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Unexpected "5"
+    found: '"5"'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

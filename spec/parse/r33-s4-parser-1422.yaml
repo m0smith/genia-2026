@@ -1,0 +1,14 @@
+name: r33-s4-parser-1422
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1422): genia.parse.syntax at this site'
+input:
+  source: unquote_splicing()
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: unquote_splicing(...) expects exactly one argument
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

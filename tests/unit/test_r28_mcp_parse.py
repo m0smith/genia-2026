@@ -56,6 +56,21 @@ INTERNAL = error_envelope("internal_error", "adapter", "Internal error while par
 _OFFSET = re.compile(r" at (\d+)$")
 
 
+def _parse_offset(source):
+    """The MCP offset for a syntax error (DF3): the error's `legacy_offset`, else the
+    trailing ` at N` of its message. Both give the pre-R33 position."""
+    from hosts.python.parse_adapter import Parser, lex
+
+    try:
+        Parser(lex(source), source=source, filename="<memory>").parse_program()
+    except SyntaxError as error:
+        if hasattr(error, "legacy_offset"):
+            return error.legacy_offset
+        match = _OFFSET.search(str(error))
+        return int(match.group(1)) if match else None
+    return None
+
+
 def _spec_cases():
     cases = []
     for path in sorted(glob.glob(str(REPO_ROOT / "spec" / "parse" / "*.yaml"))):
@@ -69,6 +84,7 @@ SPEC_CASES = _spec_cases()
 
 
 def _expected_for(source):
+    """The envelope `genia_parse` must return for `source`, built from the parser directly."""
     parsed = parse_and_normalize(source)
     if parsed["kind"] == "ok":
         return {
@@ -78,10 +94,10 @@ def _expected_for(source):
             "error": None,
         }
     assert parsed["type"] == "SyntaxError", parsed
-    match = _OFFSET.search(parsed["message"])
+    offset = _parse_offset(source)
     message = "Genia source failed to parse"
-    if match:
-        message += f" at character offset {match.group(1)}"
+    if offset is not None:
+        message += f" at character offset {offset}"
     return error_envelope("parse_error", "parse", message)
 
 

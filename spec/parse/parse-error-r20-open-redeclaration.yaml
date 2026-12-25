@@ -8,8 +8,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
+    code: genia.parse.syntax
     message: "open-function-redeclaration"
 
 requires:
   - open_functions
+  - diagnostics_json

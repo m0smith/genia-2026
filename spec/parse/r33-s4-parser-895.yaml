@@ -1,0 +1,16 @@
+name: r33-s4-parser-895
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:895): genia.parse.syntax at this site'
+input:
+  source: 'f(x) { 0 -> 1
+
+    2 }'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Case expression must be final in a block
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

@@ -1,0 +1,14 @@
+name: r33-s4-parser-552
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:552): genia.parse.syntax at this site'
+input:
+  source: pattern P(a, b) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: named pattern P expects exactly one parameter
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

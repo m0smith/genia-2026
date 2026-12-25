@@ -1,3 +1,5 @@
+"""Compare a case's expected results with what a host produced, field by field."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,7 +15,34 @@ class ComparisonFailure:
     actual: object
 
 
+_ABSENT = object()
+
+
+def _compare_parse_diagnostic(expected: dict, diagnostic: object) -> list[ComparisonFailure]:
+    """R33 (design §8.1): `code`, then `expected`, `found` and `incomplete` when listed."""
+    if not isinstance(diagnostic, dict):
+        return [ComparisonFailure("parse.diagnostic", expected["code"], None)]
+    failures: list[ComparisonFailure] = []
+    if diagnostic.get("code") != expected["code"]:
+        failures.append(ComparisonFailure("parse.code", expected["code"], diagnostic.get("code")))
+    params = diagnostic.get("params") if isinstance(diagnostic.get("params"), dict) else {}
+    for name in ("expected", "found", "incomplete"):
+        if name in expected:
+            actual_value = params.get(name, _ABSENT)
+            mismatch = actual_value is _ABSENT or actual_value != expected[name] or (
+                name == "incomplete" and type(actual_value) is not bool)
+            if mismatch:
+                failures.append(ComparisonFailure(
+                    f"parse.{name}", expected[name], None if actual_value is _ABSENT else actual_value))
+    return failures
+
+
 def compare_spec(spec: LoadedSpec, actual: ActualResult) -> list[ComparisonFailure]:
+    """Return one failure per expected field `actual` does not match; empty when it passes.
+
+    A parse error that names a diagnostic `code` is compared against the result's
+    `diagnostic` record (R33 design §8.1); `type` is compared only when the case lists it.
+    """
     failures: list[ComparisonFailure] = []
     if spec.category == "ir":
         if actual.ir != spec.expected_ir:
@@ -32,8 +61,10 @@ def compare_spec(spec: LoadedSpec, actual: ActualResult) -> list[ComparisonFailu
             if actual_parse["kind"] != "error":
                 failures.append(ComparisonFailure("parse.kind", "error", actual_parse["kind"]))
             else:
-                if actual_parse["type"] != expected["type"]:
+                if "type" in expected and actual_parse["type"] != expected["type"]:
                     failures.append(ComparisonFailure("parse.type", expected["type"], actual_parse["type"]))
+                if "code" in expected:
+                    failures.extend(_compare_parse_diagnostic(expected, actual_parse.get("diagnostic")))
                 if expected["message"] not in actual_parse["message"]:
                     failures.append(ComparisonFailure("parse.message", expected["message"], actual_parse["message"]))
         return failures

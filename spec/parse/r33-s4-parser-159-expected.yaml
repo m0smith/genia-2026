@@ -1,0 +1,17 @@
+name: r33-s4-parser-159-expected
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:159 expected): genia.parse.syntax at this site'
+input:
+  source: f(1 x)
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Expected ")", found "x"
+    expected:
+    - '")"'
+    found: '"x"'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

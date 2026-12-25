@@ -1,0 +1,17 @@
+name: r33-s4-parser-159-eof
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:159 eof): genia.parse.syntax at this site'
+input:
+  source: pattern P(x)
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Expected "=", found end of input
+    expected:
+    - '"="'
+    found: end of input
+    incomplete: true
+requires:
+- parser
+- diagnostics_json

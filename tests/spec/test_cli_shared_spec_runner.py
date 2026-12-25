@@ -438,6 +438,16 @@ def test_compare_spec_reports_cli_observable_mismatch() -> None:
 
 
 def test_spec_runner_integration_includes_cli_without_invalid_specs(capsys, monkeypatch) -> None:
+    def echo_parse(expected):
+        """The parse result a host would return for `expected`; a case naming a diagnostic
+        `code` (R33 design §8.1) gets the record that carries it."""
+        if not expected or "code" not in expected:
+            return expected
+        params = {key: expected[key] for key in ("expected", "found", "incomplete") if key in expected}
+        return {"kind": "error", "type": "SyntaxError", "message": expected["message"],
+                "diagnostic": {"code": expected["code"], "severity": "error",
+                               "message": expected["message"], "params": params}}
+
     monkeypatch.setattr(
         runner_module,
         "execute_spec",
@@ -446,7 +456,7 @@ def test_spec_runner_integration_includes_cli_without_invalid_specs(capsys, monk
             stderr=spec.expected_stderr,
             exit_code=spec.expected_exit_code,
             ir=spec.expected_ir,
-            parse=spec.expected_parse,
+            parse=echo_parse(spec.expected_parse),
         ),
     )
 

@@ -6,5 +6,7 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: "Unexpected token '|'"
+    code: genia.parse.syntax
+    message: "Unexpected \"|\""
+requires:
+- diagnostics_json

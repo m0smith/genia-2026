@@ -1,0 +1,14 @@
+name: r33-s4-lexer-179
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:179): genia.parse.syntax at this site'
+input:
+  source: glob"abc
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Unterminated glob pattern
+    incomplete: true
+requires:
+- parser
+- diagnostics_json

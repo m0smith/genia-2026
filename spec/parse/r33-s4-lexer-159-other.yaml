@@ -1,0 +1,14 @@
+name: r33-s4-lexer-159-other
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:159 other): genia.parse.syntax at this site'
+input:
+  source: 1ex
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Malformed exponent in numeric literal
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

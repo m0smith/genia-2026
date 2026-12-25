@@ -7,8 +7,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: "open-function-header-capture: 'a' is a header name of 'g' and is not bound in this clause"
+    code: genia.parse.syntax
+    message: "open-function-header-capture: \"a\" is a header name of \"g\" and is not bound in this clause"
 
 requires:
   - open_functions
+  - diagnostics_json

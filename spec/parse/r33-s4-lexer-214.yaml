@@ -1,0 +1,14 @@
+name: r33-s4-lexer-214
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:214): genia.parse.syntax at this site'
+input:
+  source: $(a $(b))
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: nested shell stages are not supported
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

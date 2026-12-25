@@ -6,9 +6,11 @@ input:
     (1 + 2) = 3
 expected:
   stdout: ""
-  stderr: "Error: Assignment target must be a simple name\n"
+  stderr: "Error: Assignment target must be a simple name\n  --> <command>:1:1\n"
   exit_code: 1
 notes: |
   error_phase: eval
   error_category: SyntaxError
   message_source: GENIA_RULES.md section 8.3 and GENIA_REPL_README.md
+requires:
+- diagnostic_locations

@@ -1,0 +1,14 @@
+name: r33-s4-parser-1077
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1077): genia.parse.syntax at this site'
+input:
+  source: f(xs) = [..rest, x] -> x
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: ..rest must be the final item in a list pattern
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

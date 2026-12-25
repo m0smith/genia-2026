@@ -1,0 +1,15 @@
+name: r33-s4-pattern-match-105
+category: error
+description: 'R33 S4 (design Appendix A, pattern_match.py:105): genia.parse.syntax raised after parsing'
+input:
+  source: |
+    f(glob"[b-a]") = 1
+expected:
+  stdout: ''
+  stderr: "Error: Invalid glob pattern: descending character range\n  --> <command>:1:3\n"
+  exit_code: 1
+notes: |
+  error_phase: parse
+  error_category: SyntaxError
+requires:
+- diagnostic_locations

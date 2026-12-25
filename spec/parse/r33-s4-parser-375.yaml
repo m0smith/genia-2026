@@ -1,0 +1,16 @@
+name: r33-s4-parser-375
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:375): genia.parse.syntax at this site'
+input:
+  source: '@doc "x"
+
+    5'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Prefix annotations must be followed by a top-level function definition or simple-name assignment
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

@@ -1,0 +1,14 @@
+name: r33-s4-parser-1112
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1112): genia.parse.syntax at this site'
+input:
+  source: f(none([])) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: none(...) reason pattern expects a literal, symbol label, or _
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

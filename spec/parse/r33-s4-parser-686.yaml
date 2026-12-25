@@ -1,0 +1,14 @@
+name: r33-s4-parser-686
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:686): genia.parse.syntax at this site'
+input:
+  source: open f(x) = y ? 0 -> x
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: 'open-function-header-capture: "x" is a header name of "f" and is not bound in this clause'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

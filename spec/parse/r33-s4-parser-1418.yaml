@@ -1,0 +1,14 @@
+name: r33-s4-parser-1418
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1418): genia.parse.syntax at this site'
+input:
+  source: unquote(..xs)
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: unquote(...) does not accept spread arguments
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

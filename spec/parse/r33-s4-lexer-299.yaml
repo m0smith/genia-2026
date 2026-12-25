@@ -1,0 +1,14 @@
+name: r33-s4-lexer-299
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:299): genia.parse.syntax at this site'
+input:
+  source: '"\uzzzz"'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Invalid \u escape in string literal
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

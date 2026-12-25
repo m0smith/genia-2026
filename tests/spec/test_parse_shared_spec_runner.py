@@ -66,8 +66,10 @@ def test_loader_accepts_parse_category_error_spec() -> None:
     assert spec.category == "parse"
     assert spec.source == "(1 + 2"
     assert spec.expected_parse["kind"] == "error"
-    assert spec.expected_parse["type"] == "SyntaxError"
-    assert "Expected RPAREN" in spec.expected_parse["message"]
+    # R33 (design §8.1, A6): the migrated case names its diagnostic code, not a host type.
+    assert spec.expected_parse["code"] == "genia.parse.syntax"
+    assert "type" not in spec.expected_parse
+    assert spec.expected_parse["message"] == 'Unclosed "("'
 
 
 def test_loader_rejects_parse_spec_with_missing_parse_field(tmp_path: Path) -> None:
@@ -149,7 +151,7 @@ def test_execute_spec_parse_error() -> None:
     assert actual.parse is not None
     assert actual.parse["kind"] == "error"
     assert actual.parse["type"] == "SyntaxError"
-    assert "Expected RPAREN" in actual.parse["message"]
+    assert actual.parse["message"] == 'Unclosed "("'
 
 
 # ---------------------------------------------------------------------------

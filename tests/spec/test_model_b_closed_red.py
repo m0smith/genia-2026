@@ -74,7 +74,8 @@ CLOSED_REQUIRES = {
     "model-b-closed-failed-pipeline-upstream-none-skips": ('closed_functions', 'repl', 'refs'),
     "model-b-closed-failed-tail-call": ('closed_functions', 'repl', 'refs'),
     "model-b-closed-main-selection": ('closed_functions',),
-    "model-b-closed-mixed-operators": ('closed_functions',),
+    # R33 S4 (#1279): the parse error gains the `-->` line, so the case needs the tag.
+    "model-b-closed-mixed-operators": ('closed_functions', 'diagnostic_locations'),
     "model-b-closed-multi-clause-order": ('closed_functions',),
     "model-b-closed-name-collision-existing": ('closed_functions',),
     "model-b-closed-name-collision-import": ('closed_functions', 'multi_file_eval'),

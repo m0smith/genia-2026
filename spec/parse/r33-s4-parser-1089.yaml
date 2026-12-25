@@ -1,0 +1,15 @@
+name: r33-s4-parser-1089
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1089): genia.parse.syntax at this site'
+input:
+  source: f(+) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Unexpected "+"
+    found: '"+"'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

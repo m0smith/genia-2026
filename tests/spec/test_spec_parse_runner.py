@@ -1,3 +1,5 @@
+"""Black-box tests of the Python parse adapter's normalized result shapes."""
+
 import pytest
 from hosts.python import parse_and_normalize
 
@@ -12,8 +14,9 @@ def test_parse_adapter_valid(source, expected):
     assert result == expected
 
 @pytest.mark.parametrize("source,etype,msgpart", [
-    ("(1 + 2", "SyntaxError", "Expected RPAREN"),
-    ("x = (y -> y)", "SyntaxError", "Expected RPAREN"),
+    # R33 (C§4.2, R3): an open construct, and the token-rendering template.
+    ("(1 + 2", "SyntaxError", 'Unclosed "("'),
+    ("x = (y -> y)", "SyntaxError", 'Expected ")", found "->"'),
 ])
 def test_parse_adapter_invalid(source, etype, msgpart):
     result = parse_and_normalize(source)

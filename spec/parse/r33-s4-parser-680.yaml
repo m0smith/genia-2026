@@ -1,0 +1,14 @@
+name: r33-s4-parser-680
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:680): genia.parse.syntax at this site'
+input:
+  source: open f(0) = x ? 0 -> 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: open clause with a grouped case body requires plain identifier parameters (dispatch belongs in the case arms)
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

@@ -1,0 +1,17 @@
+name: r33-s4-lowering-283
+category: error
+description: 'R33 S4 (design Appendix A, lowering.py:283): genia.parse.syntax raised after parsing'
+input:
+  source: |
+    open f(x) = 1
+    @doc "d"
+    f(0) = 2
+expected:
+  stdout: ''
+  stderr: "Error: annotations on open interface \"f\" belong on its `open` declaration, not on a repeated clause\n  --> <command>:2:1\n"
+  exit_code: 1
+notes: |
+  error_phase: parse
+  error_category: SyntaxError
+requires:
+- diagnostic_locations

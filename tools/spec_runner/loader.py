@@ -88,6 +88,24 @@ class InvalidSpec:
     message: str
 
 
+
+def _validate_parse_diagnostic_fields(parse_result: dict[str, Any]) -> None:
+    """The optional R33 parse fields: `code` with `expected`, `found` and `incomplete`."""
+    if "code" in parse_result and not isinstance(parse_result["code"], str):
+        raise ValueError("expected.parse.code must be a string")
+    for name in ("expected", "found", "incomplete"):
+        if name in parse_result and "code" not in parse_result:
+            raise ValueError(f"expected.parse.{name} requires expected.parse.code")
+    if "expected" in parse_result and not (
+        isinstance(parse_result["expected"], list)
+        and all(isinstance(item, str) for item in parse_result["expected"])
+    ):
+        raise ValueError("expected.parse.expected must be a list of strings")
+    if "found" in parse_result and not isinstance(parse_result["found"], str):
+        raise ValueError("expected.parse.found must be a string")
+    if "incomplete" in parse_result and type(parse_result["incomplete"]) is not bool:
+        raise ValueError("expected.parse.incomplete must be a boolean")
+
 def _validate_mapping(value: Any, *, field_name: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"{field_name} must be a mapping")
@@ -387,6 +405,7 @@ def _normalize_modules(value: Any) -> tuple[str, tuple[tuple[str, str], ...]]:
 
 
 def _validate_expected(category: str, expected_data: dict[str, Any]) -> None:
+    """Reject unknown or ill-typed `expected` keys for `category`, raising ValueError."""
     allowed_expected_keys = ALLOWED_EXPECTED_KEYS_BY_CATEGORY[category]
     unknown_expected = set(expected_data) - allowed_expected_keys
     if unknown_expected:
@@ -414,10 +433,12 @@ def _validate_expected(category: str, expected_data: dict[str, Any]) -> None:
             if "ast" not in parse_result:
                 raise ValueError("expected.parse.ast is required when kind is 'ok'")
         else:
-            if "type" not in parse_result:
-                raise ValueError("expected.parse.type is required when kind is 'error'")
+            # R33 (design §8.1): an error names its host `type` or its diagnostic `code`.
+            if "type" not in parse_result and "code" not in parse_result:
+                raise ValueError("expected.parse.type or expected.parse.code is required when kind is 'error'")
             if "message" not in parse_result:
                 raise ValueError("expected.parse.message is required when kind is 'error'")
+            _validate_parse_diagnostic_fields(parse_result)
         return
 
     for required_key in ("stdout", "stderr", "exit_code"):

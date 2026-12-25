@@ -1,0 +1,16 @@
+name: r33-s4-parser-707
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:707): genia.parse.syntax at this site'
+input:
+  source: 'open f(x) = 1
+
+    open f(x) = 2'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: 'open-function-redeclaration: "f" is already declared open in this module'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

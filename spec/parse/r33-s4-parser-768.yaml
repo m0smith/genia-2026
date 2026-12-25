@@ -1,0 +1,19 @@
+name: r33-s4-parser-768
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:768): genia.parse.syntax at this site'
+input:
+  source: '@5
+
+    x = 1'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Expected identifier, found "5"
+    expected:
+    - identifier
+    found: '"5"'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

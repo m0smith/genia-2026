@@ -1,0 +1,16 @@
+name: r33-s4-lowering-307
+category: error
+description: 'R33 S4 (design Appendix A, lowering.py:307): genia.parse.syntax raised after parsing'
+input:
+  source: |
+    @doc "a"
+    extend base.f(x) = 1
+expected:
+  stdout: ''
+  stderr: "Error: Prefix annotations are not supported on extend/use declarations: interface metadata belongs on the open declaration\n  --> <command>:1:1\n"
+  exit_code: 1
+notes: |
+  error_phase: parse
+  error_category: SyntaxError
+requires:
+- diagnostic_locations

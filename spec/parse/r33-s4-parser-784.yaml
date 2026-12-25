@@ -1,0 +1,19 @@
+name: r33-s4-parser-784
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:784): genia.parse.syntax at this site'
+input:
+  source: '@doc "x" 5
+
+    x = 1'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Expected end of line, found "5"
+    expected:
+    - end of line
+    found: '"5"'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

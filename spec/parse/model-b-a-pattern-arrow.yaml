@@ -6,7 +6,8 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
+    code: genia.parse.syntax
     message: pattern/guard
 requires:
 - parser
+- diagnostics_json

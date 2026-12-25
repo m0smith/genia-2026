@@ -1,0 +1,14 @@
+name: r33-s4-lexer-249
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:249): genia.parse.syntax at this site'
+input:
+  source: x = é
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Unexpected character "é"
+    incomplete: false
+requires:
+- parser
+- diagnostics_json
