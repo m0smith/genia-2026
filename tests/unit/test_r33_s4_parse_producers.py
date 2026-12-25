@@ -938,3 +938,46 @@ def test_parse_capability_keeps_host_syntax_error_subclasses_internal(monkeypatc
 
     monkeypatch.setattr(capability, "parse_or_raise", plain)
     assert json.loads(capability.parse_source("x")) == {"status": "syntax_error", "offset": 8}
+
+
+def _attributed_indentation_error():
+    """A host SyntaxError subclass that happens to carry a `legacy_offset` attribute."""
+    error = IndentationError("host at 8")
+    error.legacy_offset = 91
+    return error
+
+
+def test_a_host_subclass_with_a_legacy_offset_attribute_is_still_a_host_error(monkeypatch):
+    """GREEN review round 2: Genia syntax errors are recognised by type, not by attribute."""
+    from hosts.python import mcp_parse_capability as capability
+    import hosts.python.parse_adapter as adapter
+
+    def raise_host(*args, **kwargs):
+        """Stand-in parser raising the attributed host error."""
+        raise _attributed_indentation_error()
+
+    monkeypatch.setattr(capability, "parse_or_raise", raise_host)
+    assert json.loads(capability.parse_source("x")) == {"status": "internal_error"}
+
+    monkeypatch.setattr(adapter, "parse_or_raise", raise_host)
+    result = adapter.parse_and_normalize("x")
+    assert result == {"kind": "error", "type": "IndentationError", "message": "host at 8"}
+
+
+def test_the_worker_reads_a_host_subclass_offset_from_its_message(monkeypatch):
+    """The worker kept main's behaviour for SyntaxError subclasses: the ` at N` regex."""
+    from hosts.python import mcp_worker
+
+    class Raising:
+        """Stand-in Parser whose parse fails with the attributed host error."""
+
+        def __init__(self, *args, **kwargs):
+            """Accept the real Parser's arguments."""
+
+        def parse_program(self):
+            """Raise the attributed host error."""
+            raise _attributed_indentation_error()
+
+    monkeypatch.setattr(mcp_worker, "Parser", Raising)
+    reply = mcp_worker.execute_source("x", enforce_policy=False)
+    assert reply == {"status": "parse_error", "offset": 8}
