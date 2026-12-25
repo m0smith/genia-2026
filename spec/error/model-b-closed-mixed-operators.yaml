@@ -4,6 +4,7 @@ category: error
 description: "Mixing = and =: clauses of one name is a parse error; nothing runs."
 requires:
   - closed_functions
+  - diagnostic_locations
 input:
   source: |
     print("sentinel")
@@ -13,6 +14,7 @@ expected:
   stdout: ''
   stderr: |
     Error: mixed-function-declaration-operators
+      --> <command>:3:9
   exit_code: 1
 notes: |
   Kind: Model B Slice E2.4 future-behavior case (fails until E2.4 GREEN) unless noted in the RED evidence.

@@ -274,13 +274,29 @@ def test_the_compat_initialize_handshake_succeeds_and_serves_the_same_three_tool
 _OFFSET = re.compile(r" at (\d+)$")
 
 
+def _parse_offset(source):
+    """The MCP offset for a syntax error (DF3): the error's `legacy_offset`, else the
+    trailing ` at N` of its message. Both give the pre-R33 position."""
+    from hosts.python.parse_adapter import Parser, lex
+
+    try:
+        Parser(lex(source), source=source, filename="<memory>").parse_program()
+    except SyntaxError as error:
+        if hasattr(error, "legacy_offset"):
+            return error.legacy_offset
+        match = _OFFSET.search(str(error))
+        return int(match.group(1)) if match else None
+    return None
+
+
 def _direct_parse_envelope(source):
+    """The envelope expected for `source`, built from the parser rather than the server."""
     parsed = parse_and_normalize(source)
     if parsed["kind"] == "ok":
         return {"schema_version": "genia.mcp.v1", "status": "ok",
                 "result": {"kind": "parsed", "ast": parsed["ast"]}, "error": None}
-    match = _OFFSET.search(parsed["message"])
-    message = "Genia source failed to parse" + (f" at character offset {match.group(1)}" if match else "")
+    offset = _parse_offset(source)
+    message = "Genia source failed to parse" + (f" at character offset {offset}" if offset is not None else "")
     return error_envelope("parse_error", "parse", message)
 
 
@@ -343,7 +359,7 @@ def test_syntax_errors_report_distinct_character_offsets_never_source_text():
 def test_offsets_are_characters_not_bytes():
     source = '"日本語😀" + '  # four multibyte characters before the failure
     ((_, envelope),) = parse_sources([source])
-    direct = _OFFSET.search(parse_and_normalize(source)["message"]).group(1)
+    direct = _parse_offset(source)
     assert envelope["error"]["message"].endswith(f"offset {direct}")
     assert int(direct) < len(source.encode("utf-8"))  # would differ if bytes were counted
 

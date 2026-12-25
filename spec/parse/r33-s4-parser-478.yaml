@@ -1,0 +1,14 @@
+name: r33-s4-parser-478
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:478): genia.parse.syntax at this site'
+input:
+  source: f(0) -> 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: pattern/guard function headers cannot use ->
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

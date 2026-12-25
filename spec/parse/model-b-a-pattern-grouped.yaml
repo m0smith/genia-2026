@@ -6,7 +6,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: grouped case body
+    code: genia.parse.syntax
+    message: "pattern/guard function header cannot have a grouped case body"
+    incomplete: false
 requires:
 - parser
+- diagnostics_json

@@ -6,5 +6,10 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: "Expected RPAREN"
+    code: genia.parse.syntax
+    message: "Unclosed \"(\""
+    expected:
+    - "\")\""
+    incomplete: true
+requires:
+- diagnostics_json

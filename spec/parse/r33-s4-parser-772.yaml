@@ -1,0 +1,16 @@
+name: r33-s4-parser-772
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:772): genia.parse.syntax at this site'
+input:
+  source: '@doc )
+
+    x = 1'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Annotation @doc expected a value expression
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

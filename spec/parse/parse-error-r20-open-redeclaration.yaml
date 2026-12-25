@@ -8,8 +8,10 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: "open-function-redeclaration"
+    code: genia.parse.syntax
+    message: "open-function-redeclaration: \"gcd\" is already declared open in this module"
+    incomplete: false
 
 requires:
   - open_functions
+  - diagnostics_json

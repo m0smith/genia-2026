@@ -1,0 +1,16 @@
+name: r33-s4-parser-521
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:521): genia.parse.syntax at this site'
+input:
+  source: 'f(x) = 1
+
+    f(x) =: 2'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: mixed-function-declaration-operators
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

@@ -1,0 +1,14 @@
+name: r33-s4-parser-340
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:340): genia.parse.syntax at this site'
+input:
+  source: ((..a, b) -> 1)
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Lambda rest parameter must be final
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

@@ -11,5 +11,7 @@ input:
   debug_stdio: false
 expected:
   stdout: ""
-  stderr: "Error: Unexpected token '' (EOF) at 8"
+  stderr: "Error: Unclosed \"(\"\n  --> spec/cli/error_parse.genia:1:7"
   exit_code: 1
+requires:
+- diagnostic_locations

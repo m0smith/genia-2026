@@ -10,8 +10,10 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
+    code: genia.parse.syntax
     message: "Assignment target must be a simple name"
+    incomplete: false
 
 requires:
   - open_functions
+  - diagnostics_json

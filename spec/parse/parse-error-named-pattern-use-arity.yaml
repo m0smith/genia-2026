@@ -8,6 +8,8 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
+    code: genia.parse.syntax
     message: "named pattern Positive expects exactly one pattern argument"
-
+    incomplete: false
+requires:
+- diagnostics_json

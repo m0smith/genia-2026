@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from .equality import genia_equal
+from .lexer import syntax_invalid
 from .values import GeniaMap, GeniaOptionErr, GeniaOptionNone, GeniaOptionSome
 
 
@@ -28,13 +29,14 @@ class CompiledGlobPattern:
 
 
 def compile_glob_pattern(text: str) -> CompiledGlobPattern:
+    """Compile glob pattern text to tokens; malformed patterns raise a seeded syntax error."""
     tokens: list[GlobToken] = []
     i = 0
     while i < len(text):
         ch = text[i]
         if ch == "\\":
             if i + 1 >= len(text):
-                raise SyntaxError("Invalid glob pattern: trailing backslash")
+                raise syntax_invalid("Invalid glob pattern: trailing backslash")
             tokens.append(GlobToken("LITERAL", text[i + 1]))
             i += 2
             continue
@@ -57,9 +59,10 @@ def compile_glob_pattern(text: str) -> CompiledGlobPattern:
 
 
 def _parse_glob_class(text: str, start_idx: int) -> tuple[GlobToken, int]:
+    """Parse the `[...]` character class starting at `start_idx`; return the token and the next index."""
     i = start_idx + 1
     if i >= len(text):
-        raise SyntaxError("Invalid glob pattern: unterminated character class")
+        raise syntax_invalid("Invalid glob pattern: unterminated character class")
     negated = False
     if text[i] == "!":
         negated = True
@@ -76,12 +79,12 @@ def _parse_glob_class(text: str, start_idx: int) -> tuple[GlobToken, int]:
                 pending_literal = None
                 saw_entry = True
             if not saw_entry:
-                raise SyntaxError("Invalid glob pattern: empty character class")
+                raise syntax_invalid("Invalid glob pattern: empty character class")
             return GlobToken("CLASS", (negated, tuple(entries))), i + 1
 
         if ch == "\\":
             if i + 1 >= len(text):
-                raise SyntaxError("Invalid glob pattern: trailing backslash in character class")
+                raise syntax_invalid("Invalid glob pattern: trailing backslash in character class")
             literal = text[i + 1]
             i += 2
         else:
@@ -95,14 +98,14 @@ def _parse_glob_class(text: str, start_idx: int) -> tuple[GlobToken, int]:
         if literal == "-" and i < len(text) and text[i] != "]":
             if text[i] == "\\":
                 if i + 1 >= len(text):
-                    raise SyntaxError("Invalid glob pattern: trailing backslash in range")
+                    raise syntax_invalid("Invalid glob pattern: trailing backslash in range")
                 range_end = text[i + 1]
                 i += 2
             else:
                 range_end = text[i]
                 i += 1
             if ord(pending_literal) > ord(range_end):
-                raise SyntaxError("Invalid glob pattern: descending character range")
+                raise syntax_invalid("Invalid glob pattern: descending character range")
             entries.append(GlobClassEntry(pending_literal, range_end))
             pending_literal = None
             saw_entry = True
@@ -112,7 +115,7 @@ def _parse_glob_class(text: str, start_idx: int) -> tuple[GlobToken, int]:
         pending_literal = literal
         saw_entry = True
 
-    raise SyntaxError("Invalid glob pattern: unterminated character class")
+    raise syntax_invalid("Invalid glob pattern: unterminated character class")
 
 
 def glob_match(compiled: CompiledGlobPattern, value: str) -> bool:

@@ -1,0 +1,15 @@
+name: r33-s4-parser-1243-eof
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1243 eof): genia.parse.syntax at this site'
+input:
+  source: x = 1 +
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Unexpected end of input
+    found: end of input
+    incomplete: true
+requires:
+- parser
+- diagnostics_json

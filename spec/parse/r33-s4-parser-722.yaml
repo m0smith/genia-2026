@@ -1,0 +1,14 @@
+name: r33-s4-parser-722
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:722): genia.parse.syntax at this site'
+input:
+  source: extend a.b.c(x) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: extend target must be spelled alias.name
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

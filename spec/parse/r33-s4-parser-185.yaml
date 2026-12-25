@@ -1,0 +1,14 @@
+name: r33-s4-parser-185
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:185): genia.parse.syntax at this site'
+input:
+  source: pattern P(nil) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Named pattern cannot use reserved literal "nil" as a parameter
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

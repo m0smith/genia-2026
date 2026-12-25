@@ -7,9 +7,11 @@ input:
     f([1, 2, 3])
 expected:
   stdout: ""
-  stderr: "Error: ..rest must be the final item in a list pattern\n"
+  stderr: "Error: ..rest must be the final item in a list pattern\n  --> <command>:1:10\n"
   exit_code: 1
 notes: |
   error_phase: parse
   error_category: SyntaxError
   message_source: spec/eval/error-bad-rest-pattern.yaml (passing)
+requires:
+- diagnostic_locations

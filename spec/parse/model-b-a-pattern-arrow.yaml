@@ -6,7 +6,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: pattern/guard
+    code: genia.parse.syntax
+    message: "pattern/guard function headers cannot use ->"
+    incomplete: false
 requires:
 - parser
+- diagnostics_json

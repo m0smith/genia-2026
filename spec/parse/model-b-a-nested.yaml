@@ -6,7 +6,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: Assignment target must be a simple name
+    code: genia.parse.syntax
+    message: "Assignment target must be a simple name"
+    incomplete: false
 requires:
 - parser
+- diagnostics_json

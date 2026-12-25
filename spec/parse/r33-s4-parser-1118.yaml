@@ -1,0 +1,14 @@
+name: r33-s4-parser-1118
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1118): genia.parse.syntax at this site'
+input:
+  source: f(none()) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: none(...) pattern expects 1 or 2 inner patterns
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

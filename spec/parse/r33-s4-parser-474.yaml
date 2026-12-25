@@ -1,0 +1,14 @@
+name: r33-s4-parser-474
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:474): genia.parse.syntax at this site'
+input:
+  source: 'a.b(x) =: x'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Function declaration target must be a simple name
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

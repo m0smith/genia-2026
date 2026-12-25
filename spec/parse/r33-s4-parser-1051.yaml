@@ -1,0 +1,14 @@
+name: r33-s4-parser-1051
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:1051): genia.parse.syntax at this site'
+input:
+  source: f(err(a, b, c)) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: err(...) pattern expects at most 2 inner patterns
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

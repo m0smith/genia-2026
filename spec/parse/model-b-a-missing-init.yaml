@@ -6,7 +6,10 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: Unexpected
+    code: genia.parse.syntax
+    message: "Unexpected end of input"
+    found: "end of input"
+    incomplete: true
 requires:
 - parser
+- diagnostics_json

@@ -25,7 +25,7 @@ if __package__ in (None, ""):
     from genia.utf8 import (
         format_debug,
     )
-    from genia.lexer import lex
+    from genia.lexer import GeniaSyntaxError, lex, span_in
     from genia import diagnostics
     from genia.parser import Parser
     from genia.environment import Env
@@ -96,7 +96,7 @@ else:
         _normalize_absence,
         GeniaOutputSink,
     )
-    from .lexer import lex
+    from .lexer import GeniaSyntaxError, lex, span_in
     from . import diagnostics
     from .parser import Parser
     from .optimizer import (
@@ -221,8 +221,16 @@ def run_source(
         ast_nodes = parser.parse_program()
     except Exception as exc:
         diagnostics.note_phase(exc, "parse")  # R33 design §2.4
+        _note_syntax_span(exc, filename, source, env.source_units())
         raise
-    ir_nodes = lower_program(ast_nodes)
+    try:
+        ir_nodes = lower_program(ast_nodes)
+    except GeniaSyntaxError as exc:
+        # Lowering rejects source form too (annotation placement, glob patterns): parse phase.
+        # Any other lowering failure keeps its own phase.
+        diagnostics.note_phase(exc, "parse")
+        _note_syntax_span(exc, filename, source, env.source_units())
+        raise
     assert_portable_core_ir(ir_nodes)
     ir_nodes = optimize_program(ir_nodes, debug=os.getenv("GENIA_DEBUG_OPT", "") == "1")
     state.debug_hooks = effective_hooks
@@ -345,6 +353,16 @@ def _pipe_shape_error(message: str, node: Any, units: Any) -> ValueError:
     return exc
 
 
+def _note_syntax_span(exc: BaseException, filename: str, source: str, units: Any) -> None:
+    """Attach a Genia syntax error's span in `filename`'s text (design §4.1).
+
+    The lexer and parser know positions, not the file, so the span is made where the source is
+    known. Other exceptions, and errors without a position, are left as they are.
+    """
+    if isinstance(exc, GeniaSyntaxError) and exc.start >= 0 and units is not None:
+        diagnostics.note_span(exc, span_in(filename, source, exc.start, exc.end), units)
+
+
 def _validate_pipe_mode_expr(source: str, units: Any = None) -> None:
     """Check that `-p` text is one stage expression without `stdin` or `run` (R5).
 
@@ -357,6 +375,7 @@ def _validate_pipe_mode_expr(source: str, units: Any = None) -> None:
         ast_nodes = parser.parse_program()
     except Exception as exc:
         diagnostics.note_phase(exc, "parse")
+        _note_syntax_span(exc, "<pipe>", source, units)
         raise
     if len(ast_nodes) != 1 or not isinstance(ast_nodes[0], ExprStmt):
         # No statement: no span. One non-expression statement: it. Two or more: the second.

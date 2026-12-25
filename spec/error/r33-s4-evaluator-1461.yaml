@@ -1,0 +1,15 @@
+name: r33-s4-evaluator-1461
+category: error
+description: 'R33 S4 (design Appendix A, evaluator.py:1461): genia.parse.syntax raised after parsing'
+input:
+  source: |
+    x = $(ls)
+expected:
+  stdout: ''
+  stderr: "Error: shell stage $(...) is only valid as a pipeline stage\n  --> <command>:1:5\n"
+  exit_code: 1
+notes: |
+  error_phase: eval
+  error_category: SyntaxError
+requires:
+- diagnostic_locations

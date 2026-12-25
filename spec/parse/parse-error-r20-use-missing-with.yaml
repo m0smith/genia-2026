@@ -6,8 +6,13 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: "expected 'with'"
+    code: genia.parse.syntax
+    message: "Expected \"with\", found end of input"
+    expected:
+    - "\"with\""
+    found: "end of input"
+    incomplete: true
 
 requires:
   - open_functions
+  - diagnostics_json

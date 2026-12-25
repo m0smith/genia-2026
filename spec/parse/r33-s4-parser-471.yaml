@@ -1,0 +1,14 @@
+name: r33-s4-parser-471
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:471): genia.parse.syntax at this site'
+input:
+  source: f(..nil) = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Function definition cannot use reserved parameter "nil"
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

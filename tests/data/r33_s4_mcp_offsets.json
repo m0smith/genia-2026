@@ -1,0 +1,345 @@
+{
+ "description": "R33 DF3: MCP parse offsets recorded on main 168f6ae0 before S4; S4 must keep each byte-identical.",
+ "probes": [
+  {
+   "source": "f(1",
+   "worker_offset": 3,
+   "capability_reply": "{\"offset\": 3, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "x = 1 +",
+   "worker_offset": 7,
+   "capability_reply": "{\"offset\": 7, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "\"abc",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "import 5",
+   "worker_offset": 7,
+   "capability_reply": "{\"offset\": 7, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) = x | SENTINEL =",
+   "worker_offset": 9,
+   "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "pattern Between(lo, hi) = some(lo)",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) = x | SENTINEL_TOKEN_QQQ =",
+   "worker_offset": 9,
+   "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "print(\"PARTIAL-STDOUT\")\nwriteln(stderr, \"PARTIAL-STDERR\")\nf(x) =",
+   "worker_offset": 64,
+   "capability_reply": "{\"offset\": 64, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "person.",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "1e",
+   "worker_offset": 1,
+   "capability_reply": "{\"offset\": 1, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "1e+",
+   "worker_offset": 1,
+   "capability_reply": "{\"offset\": 1, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "(1 +",
+   "worker_offset": 4,
+   "capability_reply": "{\"offset\": 4, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "[1, 2",
+   "worker_offset": 5,
+   "capability_reply": "{\"offset\": 5, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "x =:",
+   "worker_offset": 4,
+   "capability_reply": "{\"offset\": 4, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "{",
+   "worker_offset": 1,
+   "capability_reply": "{\"offset\": 1, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) = x |",
+   "worker_offset": 9,
+   "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "import x as 5",
+   "worker_offset": 12,
+   "capability_reply": "{\"offset\": 12, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "use f from 5",
+   "worker_offset": 11,
+   "capability_reply": "{\"offset\": 11, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "use f from base 5",
+   "worker_offset": 16,
+   "capability_reply": "{\"offset\": 16, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "@doc",
+   "worker_offset": 4,
+   "capability_reply": "{\"offset\": 4, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "@doc \"x\" 5",
+   "worker_offset": 9,
+   "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "'abc",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "\"\"\"abc",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "glob\"abc",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "$(ls",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "$( )",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "$(a $(b))",
+   "worker_offset": 4,
+   "capability_reply": "{\"offset\": 4, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "é",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(..a, ..b) = 1",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "none(1, 2, 3)",
+   "worker_offset": 9,
+   "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "{1: 2}",
+   "worker_offset": 2,
+   "capability_reply": "{\"offset\": 2, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "{\"a\": 1, 5}",
+   "worker_offset": 4,
+   "capability_reply": "{\"offset\": 4, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(1) -> 2\nf(2)\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "head([x, .._]) -> x\n[10, 20, 30] |> head\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) ? x > 0 -> x\nf(-1)\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "head([x, .._]) -> x\nhead([10, 20, 30])\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f((x, y)) -> x + y\nf((2, 3))\n",
+   "worker_offset": 2,
+   "capability_reply": "{\"offset\": 2, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) =: x\nf(x, y) = y\nf(4)",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "(1 + 2) = 3\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(xs) = [..rest, x] -> x\nf([1, 2, 3])\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "print(\"ran\")\na = 7\nopen f(a, b) = (x, 0) -> a + 100 | (x, y) -> y\nf(1, 0)\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "print(\"sentinel\")\nf(x) = x\nf(x, y) =: x\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "a.b(x) =: x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "a.b(x) ? true = x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "a.b([x]) = x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) ? true -> x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) ? true = (y) -> y | (_) -> x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "a[0] =: 1",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) =:",
+   "worker_offset": 7,
+   "capability_reply": "{\"offset\": 7, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x)=:x\nf(y)=y",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x)=x\nf(y)=:y",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "make(k) = { f(x) =: x; f }",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f([x]) -> x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f([x]) = (y) -> y | (_) -> x",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "a.key =: 1",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "pattern Between(value, low, high) = some(value)",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(value) =\n  Positive(x, y) -> x\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "extend a.b.c(x) = 1",
+   "worker_offset": 7,
+   "capability_reply": "{\"offset\": 7, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) = {\n  open gcd(a, 0) = a\n  gcd(x, 1)\n}\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "open g(a) = (n) ? n > a -> n | (n) -> 0\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "open h(a, b) = (x, 0) -> [x] |> map((v) -> v + a) | (x, y) -> [y]\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "open f(a, b) = (x, 0) -> a + 100 | (x, y) -> y\n",
+   "worker_offset": null,
+   "capability_reply": "{\"offset\": null, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "open gcd(a, 0) = a\nopen gcd(a, b) = a\n",
+   "worker_offset": 24,
+   "capability_reply": "{\"offset\": 24, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "use get from base",
+   "worker_offset": 17,
+   "capability_reply": "{\"offset\": 17, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": ".5",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "5.",
+   "worker_offset": 1,
+   "capability_reply": "{\"offset\": 1, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "(1 + 2",
+   "worker_offset": 6,
+   "capability_reply": "{\"offset\": 6, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "(x) -> x | (y) -> y",
+   "worker_offset": 9,
+   "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  }
+ ]
+}

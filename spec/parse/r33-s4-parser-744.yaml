@@ -1,0 +1,17 @@
+name: r33-s4-parser-744
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:744): genia.parse.syntax at this site'
+input:
+  source: use f from base 5
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Expected "with", found "5"
+    expected:
+    - '"with"'
+    found: '"5"'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

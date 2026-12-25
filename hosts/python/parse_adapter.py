@@ -1,3 +1,6 @@
+"""Python parse adapter for the shared parse contract: normalized AST, or a parse error
+with its R33 diagnostic record (design §8.1)."""
+
 # Minimal Python parse adapter for shared parse contract
 # All normalization logic is here. No raw AST escapes.
 
@@ -109,13 +112,60 @@ def normalize_ast(node):
     return {'kind': node_type}
 
 
-def parse_and_normalize(source, filename="<memory>"):
+def parse_or_raise(source, filename="<memory>"):
+    """Lex and parse `source`, returning the normalised AST or raising the parse error."""
+    tokens = lex(source)
+    parser = Parser(tokens, source=source, filename=filename)
+    return normalize_ast(parser.parse_program())
+
+
+def _genia_syntax_error_types():
+    """`GeniaSyntaxError` as each supported import path loads it: this adapter's `src.genia`,
+    and the installed `genia` package when it is importable."""
+    from src.genia.lexer import GeniaSyntaxError as packaged
+
+    types = [packaged]
     try:
-        tokens = lex(source)
-        parser = Parser(tokens, source=source, filename=filename)
-        ast = parser.parse_program()
-        return {"kind": "ok", "ast": normalize_ast(ast)}
+        from genia.lexer import GeniaSyntaxError as installed
+    except ImportError:
+        return tuple(types)
+    if installed is not packaged:
+        types.append(installed)
+    return tuple(types)
+
+
+def is_genia_syntax_error(error):
+    """A Genia syntax error, recognised by type (design §4.1); a host SyntaxError subclass,
+    whatever attributes it carries, is not one."""
+    return isinstance(error, _genia_syntax_error_types())
+
+
+
+def _diagnostic(error, source, filename):
+    """The C§3 record for a seeded parse error as the JSON projection without `schema`."""
+    from src.genia import diagnostics
+    from src.genia.lexer import span_in
+
+    if getattr(error, diagnostics._SEED_ATTR, None) is None:
+        return None
+    units = diagnostics.SourceUnits()
+    units.register_text(filename, source, display=filename, user=True)
+    start = getattr(error, "start", -1)
+    if isinstance(start, int) and start >= 0:
+        diagnostics.note_span(error, span_in(filename, source, start, error.end), units)
+    return diagnostics.json_object(diagnostics.build(error, units=units, related_limit=16), schema=False)
+
+
+def parse_and_normalize(source, filename="<memory>"):
+    """The parse protocol result: `ok` with the AST, or `error` with type, message and,
+    for a seeded error, the optional `diagnostic` record (design §8.1)."""
+    try:
+        return {"kind": "ok", "ast": parse_or_raise(source, filename)}
     except Exception as e:
-        etype = type(e).__name__
-        msg = str(e)
-        return {"kind": "error", "type": etype, "message": msg}
+        etype = "SyntaxError" if is_genia_syntax_error(e) else type(e).__name__
+        result = {"kind": "error", "type": etype, "message": str(e)}
+        # Not guarded: a failure building the record is a host fault and must surface (A7).
+        diagnostic = _diagnostic(e, source, filename)
+        if diagnostic is not None:
+            result["diagnostic"] = diagnostic
+        return result

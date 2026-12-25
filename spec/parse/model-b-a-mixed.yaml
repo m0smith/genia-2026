@@ -8,7 +8,9 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: mixed-function-declaration-operators
+    code: genia.parse.syntax
+    message: "mixed-function-declaration-operators"
+    incomplete: false
 requires:
 - parser
+- diagnostics_json

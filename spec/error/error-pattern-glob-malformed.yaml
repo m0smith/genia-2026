@@ -9,8 +9,10 @@ input:
     classify("a")
 expected:
   stdout: ""
-  stderr: "Error: Invalid glob pattern: unterminated character class\n"
+  stderr: "Error: Invalid glob pattern: unterminated character class\n  --> <command>:2:3\n"
   exit_code: 1
 notes: |
   error_phase: parse
   error_category: SyntaxError
+requires:
+- diagnostic_locations

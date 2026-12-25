@@ -1,0 +1,14 @@
+name: r33-s4-parser-395
+category: parse
+description: 'R33 S4 (design Appendix A, parser.py:395): genia.parse.syntax at this site'
+input:
+  source: Format "x"
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: 'Format constructor requires call syntax: Format("...")'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

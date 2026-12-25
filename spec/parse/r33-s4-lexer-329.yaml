@@ -1,0 +1,14 @@
+name: r33-s4-lexer-329
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:329): genia.parse.syntax at this site'
+input:
+  source: f(glob"\q") = 1
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: 'Invalid glob literal escape: \q'
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

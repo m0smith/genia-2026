@@ -6,5 +6,11 @@ input:
 expected:
   parse:
     kind: error
-    type: SyntaxError
-    message: "named access"
+    code: genia.parse.syntax
+    message: "Expected identifier, found end of input"
+    expected:
+    - "identifier"
+    found: "end of input"
+    incomplete: true
+requires:
+- diagnostics_json

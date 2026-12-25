@@ -1,0 +1,14 @@
+name: r33-s4-lexer-296
+category: parse
+description: 'R33 S4 (design Appendix A, lexer.py:296): genia.parse.syntax at this site'
+input:
+  source: '"\u12"'
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: Invalid \u escape in string literal
+    incomplete: false
+requires:
+- parser
+- diagnostics_json

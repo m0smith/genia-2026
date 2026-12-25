@@ -82,11 +82,17 @@ def test_syntax_error_without_position_has_null_offset():
 def test_any_other_failure_is_internal_error_without_host_text(monkeypatch):
     capability = _capability()
 
-    def boom(source):
+    calls = []
+
+    # R33 design §4.1 (test seam): `parse_source` calls `parse_or_raise(source, filename)`.
+    def boom(source, filename):
+        """Stand-in parser that records its call and fails with host detail."""
+        calls.append((source, filename))
         raise RuntimeError("SECRET-HOST-DETAIL /etc/passwd")
 
-    monkeypatch.setattr(capability, "parse_and_normalize", boom)
+    monkeypatch.setattr(capability, "parse_or_raise", boom, raising=False)
     text = capability.parse_source("x = 1")
+    assert calls == [("x = 1", "<memory>")]
     assert json.loads(text) == {"status": "internal_error"}
     assert "SECRET" not in text and "RuntimeError" not in text
 
