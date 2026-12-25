@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import re
 
-from hosts.python.parse_adapter import parse_and_normalize
+from hosts.python.parse_adapter import parse_or_raise
 
 _TRAILING_OFFSET = re.compile(r" at (\d+)$")
 _PARSED_HEADER = '{"status": "parsed"}'
@@ -38,21 +38,29 @@ def parse_source(source: str) -> str:
     Source validation and MCP envelopes belong to the native caller.
     """
     try:
-        parsed = parse_and_normalize(source)
-        if parsed.get("kind") == "ok":
-            ast_text = json.dumps(
-                parsed["ast"],
-                ensure_ascii=False,
-                allow_nan=False,
-                sort_keys=True,
-                separators=(",", ": "),
-            )
-            return _PARSED_HEADER + "\n" + ast_text
-        elif parsed.get("type") == "SyntaxError":
-            match = _TRAILING_OFFSET.search(str(parsed.get("message", "")))
-            reply = {"status": "syntax_error", "offset": int(match.group(1)) if match else None}
-        else:
-            return _INTERNAL_ERROR
-        return json.dumps(reply, ensure_ascii=False, allow_nan=False, sort_keys=True)
+        try:
+            ast = parse_or_raise(source, "<memory>")
+        except SyntaxError as error:
+            # DF3: the MCP offset is the pre-R33 ` at N` position, byte-identical.
+            reply = {"status": "syntax_error", "offset": legacy_offset(error)}
+            return json.dumps(reply, ensure_ascii=False, allow_nan=False, sort_keys=True)
+        ast_text = json.dumps(
+            ast,
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ": "),
+        )
+        return _PARSED_HEADER + "\n" + ast_text
     except Exception:
         return _INTERNAL_ERROR
+
+
+def legacy_offset(error: SyntaxError) -> int | None:
+    """The MCP offset (DF3): a Genia syntax error's `legacy_offset`, else today's trailing
+    ` at N` in the message of a plain `SyntaxError`; None when there is none."""
+    if hasattr(error, "legacy_offset"):
+        value = error.legacy_offset
+        return value if isinstance(value, int) else None
+    match = _TRAILING_OFFSET.search(str(error))
+    return int(match.group(1)) if match else None

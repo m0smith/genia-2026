@@ -133,7 +133,9 @@ SITES = [
     ('parser.py:552', 'pattern P(a, b) = 1',
      'named pattern P expects exactly one parameter',
      {'incomplete': False}, (9, 15, '(a, b)')),
-    ('parser.py:552u', 'pattern P(a, b',  # never closed: the list runs to the end of input
+    # The count check fires at the comma, before input runs out, so this is `invalid`, not an
+    # R3 open construct; with no closer the list's span runs to the end of input.
+    ('parser.py:552u', 'pattern P(a, b',
      'named pattern P expects exactly one parameter',
      {'incomplete': False}, (9, 14, '(a, b')),
     ('parser.py:676', 'open f(x) ? x > 0 = x ? 0 -> 1',

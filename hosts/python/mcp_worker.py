@@ -210,8 +210,13 @@ def execute_source(source: str, *, enforce_policy: bool = True) -> dict:
     try:
         nodes = Parser(lex(source), source=source, filename="<command>").parse_program()
     except SyntaxError as error:
-        match = _TRAILING_OFFSET.search(str(error))
-        return {"status": "parse_error", "offset": int(match.group(1)) if match else None}
+        # DF3: the pre-R33 ` at N` position, byte-identical for every probe.
+        if hasattr(error, "legacy_offset"):
+            offset = error.legacy_offset if isinstance(error.legacy_offset, int) else None
+        else:
+            match = _TRAILING_OFFSET.search(str(error))
+            offset = int(match.group(1)) if match else None
+        return {"status": "parse_error", "offset": offset}
     except Exception:
         return {"status": "internal_error"}
     try:

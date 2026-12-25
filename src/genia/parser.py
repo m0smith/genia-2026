@@ -11,7 +11,7 @@ section 3.3 header-name capture check.
 from __future__ import annotations
 
 import bisect
-from typing import Optional
+from typing import Any, Callable, Optional
 from .numeric_source import classify_numeric_literal
 from .open_header_capture import find_header_capture
 from .ast_nodes import (
@@ -59,7 +59,46 @@ from .ast_nodes import (
     Var,
     WildcardPattern,
 )
-from .lexer import Token, SourceSpan, parse_string_literal, parse_glob_literal
+from .lexer import (
+    GeniaSyntaxError,
+    SourceSpan,
+    Token,
+    _token_extent,
+    parse_glob_literal,
+    parse_string_literal,
+    quote_text,
+    render_kind,
+    syntax_expected,
+    syntax_invalid,
+    syntax_unclosed,
+    syntax_unexpected,
+)
+
+_OPENERS = {"LPAREN": "RPAREN", "LBRACK": "RBRACK", "LBRACE": "RBRACE"}
+_CLOSERS = frozenset(_OPENERS.values())
+
+
+def _unclosed_openers(tokens: list[Token]) -> list[Token]:
+    """Openers whose closer never appears, outermost first (design §4.1.2, R3).
+
+    One pass with a bracket stack: a closer pops its matching opener; a stray or mismatched
+    closer is left for the parser to report.
+    """
+    stack: list[Token] = []
+    for tok in tokens:
+        if tok.kind in _OPENERS:
+            stack.append(tok)
+        elif tok.kind in _CLOSERS and stack and _OPENERS[stack[-1].kind] == tok.kind:
+            stack.pop()
+    return stack
+
+
+def _parameter_span(pattern: Any, name: str) -> Any:
+    """The span of the parameter named `name` in a header pattern, or the pattern's own."""
+    for item in getattr(pattern, "items", ()):
+        if getattr(item, "name", None) == name:
+            return getattr(item, "span", None)
+    return getattr(pattern, "span", None)
 
 PRECEDENCE = {
     "PIPE_FWD": 5,
@@ -115,6 +154,7 @@ class Parser:
     """
 
     def __init__(self, tokens: list[Token], source: str = "", filename: str = "<memory>"):
+        """Hold the token list, source and filename, and note openers that are never closed (R3)."""
         self.tokens = tokens
         self.source = source
         self.filename = filename
@@ -128,6 +168,8 @@ class Parser:
         for idx, ch in enumerate(source):
             if ch == "\n":
                 self._line_starts.append(idx + 1)
+        # R33 (design §4.1.2, R3): openers whose closer never appears, outermost first.
+        self._unclosed = _unclosed_openers(tokens)
 
     def _line_col(self, pos: int) -> tuple[int, int]:
         line_idx = bisect.bisect_right(self._line_starts, pos) - 1
@@ -165,13 +207,92 @@ class Parser:
     def peek(self, offset: int = 0) -> Token:
         return self.tokens[self.i + offset]
 
+    # --- R33 syntax errors (design §4.1.2) ------------------------------------------------
+
+    def _syntax_expected(self, tok: Token, items: tuple[str, ...], legacy: int | None) -> GeniaSyntaxError:
+        """`expected`, or `unclosed` at end of input while an opener is still open (R3)."""
+        if tok.kind == "EOF" and self._unclosed:
+            return syntax_unclosed(self._unclosed[-1], tok.pos, items, legacy_offset=legacy)
+        return syntax_expected(tok, items, legacy_offset=legacy)
+
+    def _syntax_unexpected(self, tok: Token, legacy: int | None) -> GeniaSyntaxError:
+        """`unexpected`, or `unclosed` at end of input while an opener is still open (R3)."""
+        if tok.kind == "EOF" and self._unclosed:
+            return syntax_unclosed(self._unclosed[-1], tok.pos, legacy_offset=legacy)
+        return syntax_unexpected(tok, legacy_offset=legacy)
+
+    def _syntax_at_token(
+        self, message: str, tok: Token, end_tok: Token | None = None, legacy: int | None = None
+    ) -> GeniaSyntaxError:
+        """`invalid` spanning `tok` (through `end_tok`); incomplete when `tok` is `EOF`."""
+        start, _ = _token_extent(tok)
+        _, end = _token_extent(end_tok or tok)
+        return syntax_invalid(message, start, end, incomplete=tok.kind == "EOF", legacy_offset=legacy)
+
+    def _through_closer(self, open_tok: Token) -> Token:
+        """The token that closes `open_tok`, or the end-of-input token when none does.
+
+        Appendix A spans a whole parameter list, argument list or call even when the error is
+        found part way through it.
+        """
+        start = next(index for index, tok in enumerate(self.tokens) if tok is open_tok)
+        depth = 0
+        for tok in self.tokens[start:]:
+            if tok.kind in _OPENERS:
+                depth += 1
+            elif tok.kind in _CLOSERS:
+                depth -= 1
+                if depth == 0:
+                    return tok
+        return self.tokens[-1]
+
+    def _syntax_at_node(self, message: str, node: Any, legacy: int | None = None) -> GeniaSyntaxError:
+        """`invalid` spanning a node (or a SourceSpan); no position when it has none."""
+        span = node if isinstance(node, SourceSpan) else getattr(node, "span", None)
+        if span is None:
+            return syntax_invalid(message, legacy_offset=legacy)
+        return syntax_invalid(message, span.start_pos, span.end_pos, legacy_offset=legacy)
+
+    def _syntax_at_target(self, start: Token, target: Any) -> GeniaSyntaxError:
+        """`Assignment target must be a simple name`, spanning the target as written: from its
+        first token (a grouping parenthesis included) to the token before the `=`."""
+        # The parser stands on the `=`, so the target ends with the token before it.
+        return syntax_invalid("Assignment target must be a simple name", start.pos, self.peek(-1).end)
+
+    def _declaration_operator(self, target: Any) -> Token:
+        """The `=`/`=:` (or `{`) that introduces a declaration's body (Appendix A, 521)."""
+        span = getattr(target, "span", None)
+        depth = 0
+        for tok in self.tokens:
+            if span is None or tok.pos < span.start_pos:
+                continue
+            if tok.pos >= span.end_pos:
+                break
+            if tok.kind in ("LPAREN", "LBRACK"):
+                depth += 1
+            elif tok.kind in ("RPAREN", "RBRACK"):
+                depth -= 1
+            elif depth == 0 and tok.kind in ("ASSIGN", "IMMUTABLE_ASSIGN", "LBRACE"):
+                return tok
+        return self.peek(-1)
+
+    def _decode_literal(self, decode: Callable[[str], str], tok: Token) -> str:
+        """Decode a string or glob token; a decoding error spans the literal (Appendix A)."""
+        try:
+            return decode(tok.text)
+        except GeniaSyntaxError as exc:
+            if exc.start < 0:
+                exc.start, exc.end = tok.pos, tok.end
+            raise
+
     def at(self, *kinds: str) -> bool:
         return self.peek().kind in kinds
 
     def eat(self, kind: str) -> Token:
+        """Consume a token of `kind`, or raise `Expected ..., found ...`."""
         tok = self.peek()
         if tok.kind != kind:
-            raise SyntaxError(f"Expected {kind}, got {tok.kind} at {tok.pos}")
+            raise self._syntax_expected(tok, (render_kind(kind),), tok.pos)
         self.i += 1
         return tok
 
@@ -195,11 +316,13 @@ class Parser:
             self.i += 1
 
     def validate_parameter_name(self, tok: Token, *, context: str, allow_wildcard: bool = False) -> str:
+        """Return the parameter name in `tok`, rejecting reserved names (and `_` unless allowed)."""
         name = tok.text
         if name in RESERVED_LITERAL_IDENTIFIERS:
-            raise SyntaxError(f"{context} cannot use reserved literal {name!r} as a parameter at {tok.pos}")
+            raise self._syntax_at_token(
+                f"{context} cannot use reserved literal {quote_text(name)} as a parameter", tok, legacy=tok.pos)
         if name == "_" and not allow_wildcard:
-            raise SyntaxError(f"{context} cannot use '_' as a parameter name at {tok.pos}")
+            raise self._syntax_at_token(f'{context} cannot use "_" as a parameter name', tok, legacy=tok.pos)
         return name
 
     def function_header_has_body_starter(self, start_index: int) -> bool:
@@ -297,6 +420,7 @@ class Parser:
         context: str,
         allow_wildcard: bool = False,
     ) -> tuple[list[str], str | None]:
+        """Parse a parenthesised parameter list's contents: plain names and one final rest name."""
         params: list[str] = []
         rest_param: str | None = None
         if self.at("RPAREN"):
@@ -305,21 +429,22 @@ class Parser:
             if self.at("DOTDOT"):
                 dotdot = self.eat("DOTDOT")
                 if rest_param is not None:
-                    raise SyntaxError(f"{context} can only have one rest parameter at {dotdot.pos}")
+                    raise self._syntax_at_token(
+                        f"{context} can only have one rest parameter", dotdot, legacy=dotdot.pos)
                 if not self.at("IDENT"):
                     bad = self.peek()
-                    raise SyntaxError(f"Invalid {context.lower()} rest parameter token {bad.text!r} ({bad.kind}) at {bad.pos}")
+                    raise self._syntax_expected(bad, ("identifier",), bad.pos)
                 rest_tok = self.eat("IDENT")
                 rest_param = self.validate_parameter_name(rest_tok, context=context, allow_wildcard=allow_wildcard)
                 self.skip_newlines()
                 if self.at("COMMA"):
                     comma = self.eat("COMMA")
-                    raise SyntaxError(f"{context} rest parameter must be final at {comma.pos}")
+                    raise self._syntax_at_token(f"{context} rest parameter must be final", comma, legacy=comma.pos)
                 break
 
             if not self.at("IDENT"):
                 bad = self.peek()
-                raise SyntaxError(f"Invalid {context.lower()} parameter token {bad.text!r} ({bad.kind}) at {bad.pos}")
+                raise self._syntax_expected(bad, ("identifier", '".."'), bad.pos)
             param_tok = self.eat("IDENT")
             params.append(self.validate_parameter_name(param_tok, context=context, allow_wildcard=allow_wildcard))
             if not self.maybe("COMMA"):
@@ -331,6 +456,7 @@ class Parser:
         return params, rest_param
 
     def parse_lambda_parameter_pattern(self) -> tuple[Node, list[str], str | None]:
+        """Parse a lambda's parameters, returning the pattern, plain names and rest name."""
         items: list[Node] = []
         params: list[str] = []
         rest_param: str | None = None
@@ -340,7 +466,7 @@ class Parser:
             item = self.parse_pattern_atom()
             if isinstance(item, RestPattern):
                 if rest_param is not None:
-                    raise SyntaxError("Lambda can only have one rest parameter")
+                    raise self._syntax_at_node("Lambda can only have one rest parameter", item)
                 rest_param = item.name
             items.append(item)
             if isinstance(item, Var):
@@ -352,7 +478,9 @@ class Parser:
             if self.at("RPAREN"):
                 break
             if rest_param is not None:
-                raise SyntaxError("Lambda rest parameter must be final")
+                raise self._syntax_at_node(
+                    "Lambda rest parameter must be final",
+                    next(it for it in items if isinstance(it, RestPattern)))
         return TuplePattern(items), params, rest_param
 
     def try_parse_function_header(self) -> tuple[str, list[str], str | None, Token] | None:
@@ -387,9 +515,9 @@ class Parser:
             target = self.try_parse_bindable_toplevel()
             if target is None:
                 bad = self.peek()
-                raise SyntaxError(
+                raise self._syntax_at_token(
                     "Prefix annotations must be followed by a top-level function definition "
-                    f"or simple-name assignment, got {bad.text!r} ({bad.kind}) at {bad.pos}"
+                    "or simple-name assignment", bad, legacy=bad.pos
                 )
             return AnnotatedNode(
                 annotations,
@@ -405,20 +533,22 @@ class Parser:
         if bindable is not None:
             return bindable
 
+        expr_start = self.peek()
         expr = self.parse_expr()
         if isinstance(expr, Var) and expr.name == "Format" and self.at("STRING"):
-            raise SyntaxError('Format constructor requires call syntax: Format("...")')
+            raise self._syntax_at_node('Format constructor requires call syntax: Format("...")', expr)
         if self.at("ASSIGN", "IMMUTABLE_ASSIGN"):
-            raise SyntaxError("Assignment target must be a simple name")
+            raise self._syntax_at_target(expr_start, expr)
         return ExprStmt(expr, span=expr.span)
 
     def try_parse_import_stmt(self) -> ImportStmt | None:
+        """Parse an `import` statement, or return None when the next token does not start one."""
         if self.at("IDENT") and self.peek().text == "import":
             import_tok = self.eat("IDENT")
             self.skip_newlines()
             if not self.at("IDENT"):
                 bad = self.peek()
-                raise SyntaxError(f"import expected a module name identifier, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+                raise self._syntax_expected(bad, ("identifier",), bad.pos)
             module_tok = self.eat("IDENT")
             module_name = module_tok.text
             alias = module_name
@@ -429,7 +559,7 @@ class Parser:
                 self.skip_newlines()
                 if not self.at("IDENT"):
                     bad = self.peek()
-                    raise SyntaxError(f"import as expected an alias identifier, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+                    raise self._syntax_expected(bad, ("identifier",), bad.pos)
                 end_tok = self.eat("IDENT")
                 alias = end_tok.text
             return ImportStmt(module_name, alias, span=self.span_for_tokens(import_tok, end_tok))
@@ -483,14 +613,20 @@ class Parser:
             # Keep the existing reserved-name and wildcard restrictions.
             for name in params + ([rest_param] if rest_param is not None else []):
                 if name in RESERVED_LITERAL_IDENTIFIERS or name == "_":
-                    raise SyntaxError("Function definition cannot use reserved parameter " + repr(name))
+                    # Appendix A "T": the name token, so `..nil` spans `nil`, not `..`.
+                    item_span = _parameter_span(pattern, name)
+                    message = "Function definition cannot use reserved parameter " + quote_text(name)
+                    if item_span is None or item_span.end_pos < 0:
+                        raise self._syntax_at_node(message, item_span)
+                    raise syntax_invalid(message, item_span.end_pos - len(name), item_span.end_pos)
         closed = self.at("IMMUTABLE_ASSIGN")
         if "." in name_tok.text and (closed or not legacy):
-            raise SyntaxError("Function declaration target must be a simple name")
+            raise self._syntax_at_token("Function declaration target must be a simple name", name_tok)
         docstring = None
+        body_tok = self.peek()  # updated below once `=` is consumed: the body opener
         if self.at("ARROW"):
             if not legacy:
-                raise SyntaxError("pattern/guard function headers cannot use ->")
+                raise self._syntax_at_token("pattern/guard function headers cannot use ->", self.peek())
             self.eat("ARROW")
             self.skip_separators()
             body = self.parse_expr()
@@ -499,9 +635,10 @@ class Parser:
         else:
             self.eat("IMMUTABLE_ASSIGN" if closed else "ASSIGN")
             self.skip_separators()
+            body_tok = self.peek()
             if legacy and self.at("STRING"):
                 save = self.i
-                candidate = parse_string_literal(self.eat("STRING").text)
+                candidate = self._decode_literal(parse_string_literal, self.eat("STRING"))
                 if self.at_expr_start():
                     docstring = candidate
                 else:
@@ -511,7 +648,8 @@ class Parser:
             grouped = isinstance(body, CaseExpr) or (isinstance(body, Block)
                 and body.exprs and isinstance(body.exprs[-1], CaseExpr))
             if grouped:
-                raise SyntaxError("pattern/guard function header cannot have a grouped case body")
+                raise self._syntax_at_token(
+                    "pattern/guard function header cannot have a grouped case body", body_tok)
         span = self.merge_spans(self.span_for_tokens(name_tok, name_tok), body.span)
         declaration = (FuncDef(name_tok.text, params, rest_param, docstring, body, span=span)
                        if legacy else PatternFuncDef(name_tok.text, pattern, guard, body, span=span))
@@ -533,7 +671,8 @@ class Parser:
                     and isinstance(previous_target, (FuncDef, PatternFuncDef, ClosedFuncDef))
                     and target.name == previous_target.name):
                 if isinstance(target, ClosedFuncDef) != isinstance(previous_target, ClosedFuncDef):
-                    raise SyntaxError("mixed-function-declaration-operators")
+                    raise self._syntax_at_token(
+                        "mixed-function-declaration-operators", self._declaration_operator(target))
                 if isinstance(target, ClosedFuncDef):
                     previous_target.declarations.extend(target.declarations)
                     previous_target.span = self.merge_spans(previous_target.span, target.span)
@@ -544,6 +683,7 @@ class Parser:
         return False
 
     def try_parse_named_pattern_def(self) -> NamedPatternDef | None:
+        """Parse a `pattern Name(x) = ...` definition, or return None when none starts here."""
         if not (self.at("IDENT") and self.peek().text == "pattern"):
             return None
 
@@ -551,20 +691,23 @@ class Parser:
         self.skip_newlines()
         if not self.at("IDENT"):
             bad = self.peek()
-            raise SyntaxError(f"pattern expected a name identifier, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+            raise self._syntax_expected(bad, ("identifier",), bad.pos)
         name_tok = self.eat("IDENT")
         name = name_tok.text
         self.skip_newlines()
-        self.eat("LPAREN")
+        params_open = self.eat("LPAREN")
         self.skip_newlines()
 
         if not self.at("IDENT"):
-            raise SyntaxError(f"named pattern {name} expects exactly one parameter")
+            raise self._syntax_at_token(
+                f"named pattern {name} expects exactly one parameter", params_open, self.peek())
         param_tok = self.eat("IDENT")
         param = self.validate_parameter_name(param_tok, context="Named pattern")
         self.skip_newlines()
         if self.at("COMMA"):
-            raise SyntaxError(f"named pattern {name} expects exactly one parameter")
+            raise self._syntax_at_token(
+                f"named pattern {name} expects exactly one parameter", params_open,
+                self._through_closer(params_open))
         self.eat("RPAREN")
         self.skip_newlines()
         self.eat("ASSIGN")
@@ -661,10 +804,10 @@ class Parser:
         (plain-identifier) header is flattened here into one IrCaseClause per
         arm so grouped and repeated local clause syntax normalize to an
         identical ordered clause list (contract §3.1, design doc §2.1)."""
-        self.eat("LPAREN")
+        params_open = self.eat("LPAREN")
         self.skip_newlines()
         pattern, _params, rest_param = self.parse_lambda_parameter_pattern()
-        self.eat("RPAREN")
+        params_close = self.eat("RPAREN")
         self.skip_newlines()
         guard: Node | None = None
         if self.at("QMARK"):
@@ -688,20 +831,19 @@ class Parser:
 
         if case_expr is not None:
             if guard is not None:
-                raise SyntaxError(
-                    f"open clause with a grouped case body cannot also have a header guard at {header_tok.pos}"
-                )
+                raise self._syntax_at_node(
+                    "open clause with a grouped case body cannot also have a header guard",
+                    guard, legacy=header_tok.pos)
             if not self._open_header_is_trivial(pattern):
-                raise SyntaxError(
+                raise self._syntax_at_token(
                     "open clause with a grouped case body requires plain identifier parameters "
-                    f"(dispatch belongs in the case arms) at {header_tok.pos}"
-                )
+                    "(dispatch belongs in the case arms)", params_open, params_close, legacy=header_tok.pos)
             capture = find_header_capture(pattern, case_expr.clauses)
             if capture is not None:
-                raise SyntaxError(
-                    f"open-function-header-capture: {capture[0]!r} is a header name of "
-                    f"{header_tok.text.split('.')[-1]!r} and is not bound in this clause"
-                )
+                raise self._syntax_at_node(
+                    f"open-function-header-capture: {quote_text(capture[0])} is a header name of "
+                    f"{quote_text(header_tok.text.split('.')[-1])} and is not bound in this clause",
+                    capture[1] if len(capture) > 1 else None)
             return [CaseClause(arm.pattern, arm.guard, arm.result, span=arm.span) for arm in case_expr.clauses]
 
         clause = CaseClause(pattern, guard, body, span=self.merge_spans(self.span_for_tokens(header_tok, header_tok), body.span))
@@ -719,9 +861,9 @@ class Parser:
         name = name_tok.text
         if open_tok is not None:
             if name in self._open_names:
-                raise SyntaxError(
-                    f"open-function-redeclaration: {name!r} is already declared open in this module at {name_tok.pos}"
-                )
+                raise self._syntax_at_token(
+                    f"open-function-redeclaration: {quote_text(name)} is already declared open in this module",
+                    name_tok, legacy=name_tok.pos)
             self._open_names.add(name)
         clauses = self._parse_open_clause_list(name_tok)
         start_tok = open_tok if open_tok is not None else name_tok
@@ -739,7 +881,7 @@ class Parser:
         qualified_tok = self.eat("IDENT")
         parts = qualified_tok.text.split(".")
         if len(parts) != 2 or not all(parts):
-            raise SyntaxError(f"extend target must be spelled alias.name at {qualified_tok.pos}")
+            raise self._syntax_at_token("extend target must be spelled alias.name", qualified_tok, legacy=qualified_tok.pos)
         alias, target_name = parts
         clauses = self._parse_open_clause_list(qualified_tok)
         span = self.merge_spans(self.span_for_tokens(extend_tok, extend_tok), clauses[-1].span)
@@ -758,12 +900,12 @@ class Parser:
         self.skip_newlines()
         if not self.at("IDENT"):
             bad = self.peek()
-            raise SyntaxError(f"use ... from expected a module alias identifier, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+            raise self._syntax_expected(bad, ("identifier",), bad.pos)
         base_alias_tok = self.eat("IDENT")
         self.skip_newlines()
         if not (self.at("IDENT") and self.peek().text == "with"):
             bad = self.peek()
-            raise SyntaxError(f"use ... from {base_alias_tok.text} expected 'with' at {bad.pos}")
+            raise self._syntax_expected(bad, ('"with"',), bad.pos)
         self.eat("IDENT")
         self.skip_newlines()
         contribution_aliases: list[str] = []
@@ -772,7 +914,7 @@ class Parser:
         while True:
             if not self.at("IDENT"):
                 bad = self.peek()
-                raise SyntaxError(f"use ... with expected a contribution module alias, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+                raise self._syntax_expected(bad, ("identifier",), bad.pos)
             last_tok = self.eat("IDENT")
             contribution_aliases.append(last_tok.text)
             contribution_spans.append(self.span_for_tokens(last_tok, last_tok))
@@ -786,16 +928,17 @@ class Parser:
                           contribution_spans=tuple(contribution_spans))
 
     def parse_prefix_annotations(self) -> list[Annotation]:
+        """Parse the `@name value` annotations that precede a declaration."""
         annotations: list[Annotation] = []
         while self.at("AT"):
             start_tok = self.eat("AT")
             if not self.at("IDENT"):
                 bad = self.peek()
-                raise SyntaxError(f"Annotation expected a name identifier, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+                raise self._syntax_expected(bad, ("identifier",), bad.pos)
             name_tok = self.eat("IDENT")
             if not self.at_expr_start():
                 bad = self.peek()
-                raise SyntaxError(f"Annotation @{name_tok.text} expected a value expression, got {bad.text!r} ({bad.kind}) at {bad.pos}")
+                raise self._syntax_at_token(f"Annotation @{name_tok.text} expected a value expression", bad, legacy=bad.pos)
             value = self.parse_expr()
             end_tok = self.peek(-1)
             annotations.append(
@@ -807,9 +950,7 @@ class Parser:
             )
             if not self.at("NEWLINE", "SEMI", "EOF"):
                 bad = self.peek()
-                raise SyntaxError(
-                    f"Annotation @{name_tok.text} must end at a newline before its target, got {bad.text!r} ({bad.kind}) at {bad.pos}"
-                )
+                raise self._syntax_expected(bad, ("end of line",), bad.pos)
             self.skip_separators()
         return annotations
 
@@ -821,7 +962,7 @@ class Parser:
         name = name_tok.text
         immutable = self.at("IMMUTABLE_ASSIGN")
         if immutable and "." in name:
-            raise SyntaxError("Assignment target must be a simple name")
+            raise self._syntax_at_token("Assignment target must be a simple name", name_tok)
         self.eat("IMMUTABLE_ASSIGN" if immutable else "ASSIGN")
         self.skip_separators()
         expr = self.parse_expr()
@@ -918,15 +1059,16 @@ class Parser:
                 exprs.append(case_expr)
                 self.skip_separators()
                 if not self.at("RBRACE"):
-                    raise SyntaxError("Case expression must be final in a block")
+                    raise self._syntax_at_node("Case expression must be final in a block", case_expr)
                 break
             assign = self.try_parse_name_assignment()
             if assign is not None:
                 exprs.append(assign)
             else:
+                expr_start = self.peek()
                 expr = self.parse_expr()
                 if self.at("ASSIGN", "IMMUTABLE_ASSIGN"):
-                    raise SyntaxError("Assignment target must be a simple name")
+                    raise self._syntax_at_target(expr_start, expr)
                 exprs.append(expr)
             self.skip_separators()
         end = self.eat("RBRACE")
@@ -1013,23 +1155,26 @@ class Parser:
         return TuplePattern([atom], span=atom.span)
 
     def parse_pattern_atom(self) -> Node:
+        """Parse one pattern atom: a literal, name, tuple, list, map, glob or named pattern use."""
         tok = self.peek()
         if tok.kind == "NUMBER":
             self.i += 1
             return _number_node(tok, self.span_for_tokens(tok, tok))
         if tok.kind == "STRING":
             self.i += 1
-            return String(parse_string_literal(tok.text), span=self.span_for_tokens(tok, tok))
+            return String(self._decode_literal(parse_string_literal, tok), span=self.span_for_tokens(tok, tok))
         if tok.kind == "GLOB":
             self.i += 1
-            return GlobPattern(parse_glob_literal(tok.text), span=self.span_for_tokens(tok, tok))
+            return GlobPattern(self._decode_literal(parse_glob_literal, tok), span=self.span_for_tokens(tok, tok))
         if tok.kind == "DOTDOT":
             self.i += 1
             if self.at("IDENT"):
-                name = self.eat("IDENT").text
+                name_tok = self.eat("IDENT")
+                name = name_tok.text
+                # R33 (Appendix A): a rest item spans `..` and its name.
                 if name == "_":
-                    return RestPattern(None, span=self.span_for_tokens(tok, tok))
-                return RestPattern(name, span=self.span_for_tokens(tok, tok))
+                    return RestPattern(None, span=self.span_for_tokens(tok, name_tok))
+                return RestPattern(name, span=self.span_for_tokens(tok, name_tok))
             return RestPattern(None, span=self.span_for_tokens(tok, tok))
         if tok.kind == "IDENT":
             self.i += 1
@@ -1056,14 +1201,14 @@ class Parser:
                     self.skip_newlines()
                     if self.at("COMMA"):
                         comma = self.eat("COMMA")
-                        raise SyntaxError(f"some(...) pattern expects at most 2 inner patterns at {comma.pos}")
+                        raise self._syntax_at_token("some(...) pattern expects at most 2 inner patterns", comma, legacy=comma.pos)
                 end = self.eat("RPAREN")
                 return SomePattern(inner, context, span=self.span_for_tokens(tok, end))
             if tok.text == "err" and self.at("LPAREN"):
                 start = self.eat("LPAREN")
                 self.skip_newlines()
                 if self.at("RPAREN"):
-                    raise SyntaxError(f"err(...) pattern expects 1 or 2 inner patterns at {self.peek().pos}")
+                    raise self._syntax_at_token("err(...) pattern expects 1 or 2 inner patterns", self.peek(), legacy=self.peek().pos)
                 reason = self.parse_none_reason_pattern_atom()
                 self.skip_newlines()
                 context: Node | None = None
@@ -1074,20 +1219,23 @@ class Parser:
                     self.skip_newlines()
                     if self.at("COMMA"):
                         comma = self.eat("COMMA")
-                        raise SyntaxError(f"err(...) pattern expects at most 2 inner patterns at {comma.pos}")
+                        raise self._syntax_at_token("err(...) pattern expects at most 2 inner patterns", comma, legacy=comma.pos)
                 end = self.eat("RPAREN")
                 return ErrPattern(reason, context, span=self.span_for_tokens(tok, end))
             if tok.text == "_":
                 return WildcardPattern(span=self.span_for_tokens(tok, tok))
             if self.at("LPAREN"):
-                self.eat("LPAREN")
+                lparen = self.eat("LPAREN")
                 self.skip_newlines()
                 if self.at("RPAREN"):
-                    raise SyntaxError(f"named pattern {tok.text} expects exactly one pattern argument")
+                    raise self._syntax_at_token(
+                        f"named pattern {tok.text} expects exactly one pattern argument", lparen, self.peek())
                 inner = self.parse_pattern_atom()
                 self.skip_newlines()
                 if self.at("COMMA"):
-                    raise SyntaxError(f"named pattern {tok.text} expects exactly one pattern argument")
+                    raise self._syntax_at_token(
+                        f"named pattern {tok.text} expects exactly one pattern argument", lparen,
+                        self._through_closer(lparen))
                 end = self.eat("RPAREN")
                 return NamedPatternUse(tok.text, inner, span=self.span_for_tokens(tok, end))
             return Var(tok.text, span=self.span_for_tokens(tok, tok))
@@ -1100,7 +1248,7 @@ class Parser:
                 while True:
                     item = self.parse_pattern_atom()
                     if saw_rest:
-                        raise SyntaxError("..rest must be the final item in a list pattern")
+                        raise self._syntax_at_node("..rest must be the final item in a list pattern", items[-1])
                     items.append(item)
                     if isinstance(item, RestPattern):
                         saw_rest = True
@@ -1112,16 +1260,17 @@ class Parser:
             return ListPattern(items, span=self.span_for_tokens(start, end))
         if tok.kind == "LBRACE":
             return self.parse_map_pattern()
-        raise SyntaxError(f"Invalid pattern token {tok.text!r} ({tok.kind}) at {tok.pos}")
+        raise self._syntax_unexpected(tok, tok.pos)
 
     def parse_none_reason_pattern_atom(self) -> Node:
+        """Parse the reason pattern inside `none(...)`."""
         tok = self.peek()
         if tok.kind == "NUMBER":
             self.i += 1
             return _number_node(tok, self.span_for_tokens(tok, tok))
         if tok.kind == "STRING":
             self.i += 1
-            return String(parse_string_literal(tok.text), span=self.span_for_tokens(tok, tok))
+            return String(self._decode_literal(parse_string_literal, tok), span=self.span_for_tokens(tok, tok))
         if tok.kind == "IDENT":
             self.i += 1
             if tok.text == "true":
@@ -1135,13 +1284,14 @@ class Parser:
             if tok.text == "_":
                 return WildcardPattern(span=self.span_for_tokens(tok, tok))
             return Var(tok.text, span=self.span_for_tokens(tok, tok))
-        raise SyntaxError(f"none(...) reason pattern expects a literal, symbol label, or _ at {tok.pos}")
+        raise self._syntax_at_token("none(...) reason pattern expects a literal, symbol label, or _", tok, legacy=tok.pos)
 
     def finish_none_pattern(self, none_tok: Token) -> Node:
+        """Parse the `(reason[, context])` after `none` in a pattern."""
         self.eat("LPAREN")
         self.skip_newlines()
         if self.at("RPAREN"):
-            raise SyntaxError(f"none(...) pattern expects 1 or 2 inner patterns at {self.peek().pos}")
+            raise self._syntax_at_token("none(...) pattern expects 1 or 2 inner patterns", self.peek(), legacy=self.peek().pos)
         reason = self.parse_none_reason_pattern_atom()
         self.skip_newlines()
         context: Node | None = None
@@ -1152,15 +1302,16 @@ class Parser:
             self.skip_newlines()
             if self.at("COMMA"):
                 comma = self.eat("COMMA")
-                raise SyntaxError(f"none(...) pattern expects at most 2 inner patterns at {comma.pos}")
+                raise self._syntax_at_token("none(...) pattern expects at most 2 inner patterns", comma, legacy=comma.pos)
         end = self.eat("RPAREN")
         return NoneOption(reason, context, span=self.span_for_tokens(none_tok, end))
 
     def finish_none_expr(self, none_tok: Token) -> Node:
+        """Parse the `(reason[, context])` after `none` in an expression."""
         self.eat("LPAREN")
         self.skip_newlines()
         if self.at("RPAREN"):
-            raise SyntaxError(f"none(...) expects 1 or 2 arguments at {self.peek().pos}")
+            raise self._syntax_at_token("none(...) expects 1 or 2 arguments", self.peek(), legacy=self.peek().pos)
         reason = self.parse_expr()
         self.skip_newlines()
         context: Node | None = None
@@ -1171,7 +1322,7 @@ class Parser:
             self.skip_newlines()
             if self.at("COMMA"):
                 comma = self.eat("COMMA")
-                raise SyntaxError(f"none(...) expects at most 2 arguments at {comma.pos}")
+                raise self._syntax_at_token("none(...) expects at most 2 arguments", comma, legacy=comma.pos)
         end = self.eat("RPAREN")
         return NoneOption(reason, context, span=self.span_for_tokens(none_tok, end))
 
@@ -1210,13 +1361,14 @@ class Parser:
         return left
 
     def parse_prefix(self) -> Node:
+        """Parse a prefix expression: a literal, name, group, collection, lambda or unary operator."""
         tok = self.peek()
         if tok.kind == "NUMBER":
             self.i += 1
             return _number_node(tok, self.span_for_tokens(tok, tok))
         if tok.kind == "STRING":
             self.i += 1
-            return String(parse_string_literal(tok.text), span=self.span_for_tokens(tok, tok))
+            return String(self._decode_literal(parse_string_literal, tok), span=self.span_for_tokens(tok, tok))
         if tok.kind == "SHELL_STAGE":
             self.i += 1
             return ShellStage(tok.text, span=self.span_for_tokens(tok, tok))
@@ -1275,9 +1427,10 @@ class Parser:
             return self.parse_list_literal()
         if tok.kind == "LBRACE":
             return self.parse_brace_expr()
-        raise SyntaxError(f"Unexpected token {tok.text!r} ({tok.kind}) at {tok.pos}")
+        raise self._syntax_unexpected(tok, tok.pos)
 
     def parse_dotted_identifier_expr(self, tok: Token) -> Node:
+        """Turn a dotted identifier token into module access or named-field access."""
         parts = tok.text.split(".")
         if len(parts) == 2 and all(parts):
             span = self.span_for_tokens(tok, tok)
@@ -1289,7 +1442,7 @@ class Parser:
                 span=span,
             )
         if parts and parts[-1] == "":
-            raise SyntaxError(f"named access requires an identifier after '.' at {tok.pos}")
+            raise self._syntax_expected(self.peek(), ("identifier",), tok.pos)
         return Var(tok.text, span=self.span_for_tokens(tok, tok))
 
     def parse_brace_expr(self) -> Node:
@@ -1325,14 +1478,15 @@ class Parser:
         return ListLiteral(items, span=self.span_for_tokens(start, end))
 
     def parse_map_literal_key(self) -> Node:
+        """Parse a map literal key: an identifier or a string."""
         if self.at("IDENT"):
             tok = self.eat("IDENT")
             return Var(tok.text, span=self.span_for_tokens(tok, tok))
         if self.at("STRING"):
             tok = self.eat("STRING")
-            return String(parse_string_literal(tok.text), span=self.span_for_tokens(tok, tok))
+            return String(self._decode_literal(parse_string_literal, tok), span=self.span_for_tokens(tok, tok))
         tok = self.peek()
-        raise SyntaxError(f"Invalid map key token {tok.text!r} ({tok.kind}) at {tok.pos}")
+        raise self._syntax_unexpected(tok, tok.pos)
 
     def parse_map_literal(self) -> MapLiteral:
         start = self.eat("LBRACE")
@@ -1358,6 +1512,7 @@ class Parser:
         return MapLiteral(items, span=self.span_for_tokens(start, end))
 
     def parse_map_pattern(self) -> MapPattern:
+        """Parse a `{key: pattern, ...}` map pattern."""
         start = self.eat("LBRACE")
         self.skip_newlines()
         items: list[tuple[str, Node]] = []
@@ -1374,15 +1529,16 @@ class Parser:
                     items.append((key, value_pattern))
                 elif self.at("STRING"):
                     key_tok = self.eat("STRING")
-                    key = parse_string_literal(key_tok.text)
+                    key = self._decode_literal(parse_string_literal, key_tok)
                     if not self.maybe("COLON"):
-                        raise SyntaxError(f"Map pattern shorthand is only allowed for identifier keys at {key_tok.pos}")
+                        raise self._syntax_at_token(
+                            "Map pattern shorthand is only allowed for identifier keys", key_tok, legacy=key_tok.pos)
                     self.skip_newlines()
                     value_pattern = self.parse_pattern_atom()
                     items.append((key, value_pattern))
                 else:
                     bad = self.peek()
-                    raise SyntaxError(f"Invalid map pattern key token {bad.text!r} ({bad.kind}) at {bad.pos}")
+                    raise self._syntax_unexpected(bad, bad.pos)
 
                 self.skip_newlines()
                 if not self.maybe("COMMA"):
@@ -1401,21 +1557,28 @@ class Parser:
             return assign
         if not self.at("LPAREN") and self.looks_like_case_start():
             return self.parse_case_expr(single_param_shorthand_ok=True)
+        expr_start = self.peek()
         expr = self.parse_expr()
         if self.at("ASSIGN", "IMMUTABLE_ASSIGN"):
-            raise SyntaxError("Assignment target must be a simple name")
+            raise self._syntax_at_target(expr_start, expr)
         return expr
 
     def finish_call(self, fn: Node) -> Node:
-        self.eat("LPAREN")
+        """Parse a call's argument list after its callee, including the quote/delay special forms."""
+        lparen = self.eat("LPAREN")
         self.skip_newlines()
         if isinstance(fn, Var) and fn.name in {"quote", "quasiquote"}:
             if self.at("RPAREN"):
-                raise SyntaxError(f"{fn.name}(...) expects exactly one argument")
+                raise self._syntax_at_node(
+                    f"{fn.name}(...) expects exactly one argument",
+                    self.merge_spans(fn.span, self.span_for_tokens(self.peek(), self.peek())))
             expr = self.parse_quoted_form()
             self.skip_separators()
             if self.maybe("COMMA"):
-                raise SyntaxError(f"{fn.name}(...) expects exactly one argument")
+                close = self._through_closer(lparen)
+                raise self._syntax_at_node(
+                    f"{fn.name}(...) expects exactly one argument",
+                    self.merge_spans(fn.span, self.span_for_tokens(close, close)))
             self.skip_newlines()
             end = self.eat("RPAREN")
             if isinstance(fn, Var) and fn.name == "quote":
@@ -1440,22 +1603,23 @@ class Parser:
                 self.skip_newlines()
         self.skip_newlines()
         end = self.eat("RPAREN")
+        call_span = self.merge_spans(fn.span, self.span_for_tokens(end, end))
         if isinstance(fn, Var) and fn.name == "delay":
             if len(args) != 1:
-                raise SyntaxError("delay(...) expects exactly one argument")
+                raise self._syntax_at_node("delay(...) expects exactly one argument", call_span)
             if isinstance(args[0], Spread):
-                raise SyntaxError("delay(...) does not accept spread arguments")
+                raise self._syntax_at_node("delay(...) does not accept spread arguments", args[0])
             return Delay(args[0], span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
         if isinstance(fn, Var) and fn.name == "unquote":
             if len(args) != 1:
-                raise SyntaxError("unquote(...) expects exactly one argument")
+                raise self._syntax_at_node("unquote(...) expects exactly one argument", call_span)
             if isinstance(args[0], Spread):
-                raise SyntaxError("unquote(...) does not accept spread arguments")
+                raise self._syntax_at_node("unquote(...) does not accept spread arguments", args[0])
             return Unquote(args[0], span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
         if isinstance(fn, Var) and fn.name == "unquote_splicing":
             if len(args) != 1:
-                raise SyntaxError("unquote_splicing(...) expects exactly one argument")
+                raise self._syntax_at_node("unquote_splicing(...) expects exactly one argument", call_span)
             if isinstance(args[0], Spread):
-                raise SyntaxError("unquote_splicing(...) does not accept spread arguments")
+                raise self._syntax_at_node("unquote_splicing(...) does not accept spread arguments", args[0])
             return UnquoteSplicing(args[0], span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))
         return Call(fn, args, span=self.merge_spans(fn.span, self.span_for_tokens(end, end)))

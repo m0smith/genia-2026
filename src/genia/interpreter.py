@@ -25,7 +25,7 @@ if __package__ in (None, ""):
     from genia.utf8 import (
         format_debug,
     )
-    from genia.lexer import lex
+    from genia.lexer import GeniaSyntaxError, lex, span_in
     from genia import diagnostics
     from genia.parser import Parser
     from genia.environment import Env
@@ -96,7 +96,7 @@ else:
         _normalize_absence,
         GeniaOutputSink,
     )
-    from .lexer import lex
+    from .lexer import GeniaSyntaxError, lex, span_in
     from . import diagnostics
     from .parser import Parser
     from .optimizer import (
@@ -219,10 +219,15 @@ def run_source(
         tokens = lex(source)
         parser = Parser(tokens, source=source, filename=filename)
         ast_nodes = parser.parse_program()
+        # Lowering rejects source form too (annotation placement, glob patterns): parse phase.
+        ir_nodes = lower_program(ast_nodes)
     except Exception as exc:
         diagnostics.note_phase(exc, "parse")  # R33 design §2.4
+        if isinstance(exc, GeniaSyntaxError) and exc.start >= 0:
+            # The parser and lexer know positions, not the file: the span is made here (§4.1).
+            diagnostics.note_span(
+                exc, span_in(filename, source, exc.start, exc.end), env.source_units())
         raise
-    ir_nodes = lower_program(ast_nodes)
     assert_portable_core_ir(ir_nodes)
     ir_nodes = optimize_program(ir_nodes, debug=os.getenv("GENIA_DEBUG_OPT", "") == "1")
     state.debug_hooks = effective_hooks

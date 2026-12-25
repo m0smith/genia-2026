@@ -545,20 +545,16 @@ def _related_object(entry: RelatedEntry) -> dict[str, Any]:
 _LONE_SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 
-def render_json(diag: Diagnostic) -> str:
-    """The C§7.2 JSON line, without its trailing newline.
-
-    Members are written in contract order, absent members are skipped, and non-ASCII text is
-    literal UTF-8. A lone surrogate (from a surrogate-escaped path) is written as a JSON
-    `\\udcxx` escape so the line can always be encoded.
-    """
-    obj: dict[str, Any] = {
-        "schema": SCHEMA,
+def json_object(diag: Diagnostic, *, schema: bool = True) -> dict[str, Any]:
+    """The C§7.2 JSON projection as an ordered dict; without `schema` for the parse
+    protocol's `diagnostic` key (design §8.1)."""
+    obj: dict[str, Any] = {"schema": SCHEMA} if schema else {}
+    obj.update({
         "code": diag.code,
         "severity": diag.severity,
         "message": diag.message,
         "params": _params_object(diag.params),
-    }
+    })
     if diag.span is not None:
         obj["span"] = _span_object(diag.span)
     if diag.help:
@@ -567,6 +563,17 @@ def render_json(diag: Diagnostic) -> str:
         obj["related"] = [_related_object(entry) for entry in diag.related]
     if diag.related_truncated > 0:
         obj["related_truncated"] = diag.related_truncated
+    return obj
+
+
+def render_json(diag: Diagnostic) -> str:
+    """The C§7.2 JSON line, without its trailing newline.
+
+    Members are written in contract order, absent members are skipped, and non-ASCII text is
+    literal UTF-8. A lone surrogate (from a surrogate-escaped path) is written as a JSON
+    `\\udcxx` escape so the line can always be encoded.
+    """
+    obj = json_object(diag)
     line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return _LONE_SURROGATE_RE.sub(lambda match: f"\\u{ord(match.group()):04x}", line)
 

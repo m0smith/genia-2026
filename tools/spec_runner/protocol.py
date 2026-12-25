@@ -23,8 +23,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
-import re
 import os
+import re
 import signal
 import subprocess
 from typing import Any, Mapping, Sequence

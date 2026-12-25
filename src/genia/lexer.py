@@ -143,6 +143,159 @@ class SourceSpan:
     end_pos: int = field(default=-1, compare=False, repr=False)
 
 
+
+# --- R33 parse errors (design §4.1) ----------------------------------------------------------
+
+_KIND_NAMES = {
+    "IDENT": "identifier",
+    "NUMBER": "number",
+    "STRING": "string",
+    "GLOB": "glob pattern",
+    "SHELL_STAGE": "shell stage",
+    "NEWLINE": "end of line",
+    "EOF": "end of input",
+}
+_FIXED_TEXT = dict(PUNCTUATION_TOKENS)
+END_OF_INPUT = "end of input"
+
+
+def quote_text(text: str) -> str:
+    """`text` as a Genia debug string: double-quoted with R19 escaping (C§4.2)."""
+    from .utf8 import _escape_for_debug
+
+    return '"' + _escape_for_debug(text) + '"'
+
+
+def render_kind(kind: str) -> str:
+    """An `expected` item for a token kind: fixed text quoted, or a closed-list kind name."""
+    if kind in _FIXED_TEXT:
+        return quote_text(_FIXED_TEXT[kind])
+    return _KIND_NAMES.get(kind, kind.lower())
+
+
+def render_found(tok: Token) -> str:
+    """A `found` token: its source text quoted, or `end of input` (C§4.2)."""
+    if tok.kind == "EOF":
+        return END_OF_INPUT
+    return quote_text(tok.text)
+
+
+class GeniaSyntaxError(SyntaxError):
+    """A Genia syntax error: `genia.parse.syntax` with its params and source positions.
+
+    It stays a `SyntaxError`, so every existing catch still works. `start` and `end` are
+    translated code-point positions in the source being parsed (end exclusive; -1 when the
+    site has no position); whoever knows the file name turns them into a span.
+    `legacy_offset` is the position the pre-R33 message embedded as ` at N` (DF3), used only
+    by the MCP readers; it is None where the old message had none.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        expected: tuple[str, ...] = (),
+        found: str | None = None,
+        incomplete: bool = False,
+        start: int = -1,
+        end: int = -1,
+        legacy_offset: int | None = None,
+    ) -> None:
+        """Build the error and seed its diagnostic (design §4.1, seeding)."""
+        super().__init__(message)
+        self.expected = tuple(expected)
+        self.found = found
+        self.incomplete = incomplete
+        self.start = start
+        self.end = end
+        self.legacy_offset = legacy_offset
+        from . import diagnostics
+
+        params: dict = {"incomplete": incomplete}
+        if self.expected:
+            params["expected"] = list(self.expected)
+        if found is not None:
+            params["found"] = found
+        diagnostics.tag(self, "genia.parse.syntax", **params)
+
+    def __str__(self) -> str:
+        """The message alone, never Python's SyntaxError location decoration."""
+        return self.msg if isinstance(self.msg, str) else super().__str__()
+
+
+def span_in(filename: str, source: str, start: int, end: int) -> SourceSpan:
+    """A SourceSpan for translated positions `start`..`end` (exclusive) of `source`."""
+    def line_col(pos: int) -> tuple[int, int]:
+        """The 1-based line and column of code-point offset `pos` in `source`."""
+        line_start = source.rfind("\n", 0, pos) + 1
+        return source.count("\n", 0, pos) + 1, pos - line_start + 1
+
+    line, column = line_col(start)
+    end_line, end_column = line_col(max(end - 1, start))
+    return SourceSpan(filename, line, column, end_line, end_column, start_pos=start, end_pos=end)
+
+
+def found_message(expected: tuple[str, ...], found: str) -> str:
+    """The C§4.2 template built from the fields alone."""
+    if not expected:
+        return f"Unexpected {found}"
+    if len(expected) == 1:
+        return f"Expected {expected[0]}, found {found}"
+    return f"Expected one of {', '.join(expected)}, found {found}"
+
+
+def _token_extent(tok: Token) -> tuple[int, int]:
+    """A token's positions; `EOF` is zero-width where it sits (the end of input)."""
+    if tok.kind == "EOF":
+        return tok.pos, tok.pos
+    return tok.pos, tok.end
+
+
+def syntax_expected(tok: Token, items: tuple[str, ...], *, legacy_offset: int | None) -> GeniaSyntaxError:
+    """A check named what it wanted (§4.1.2 `expected`)."""
+    found = render_found(tok)
+    start, end = _token_extent(tok)
+    return GeniaSyntaxError(
+        found_message(items, found), expected=items, found=found,
+        incomplete=tok.kind == "EOF", start=start, end=end, legacy_offset=legacy_offset,
+    )
+
+
+def syntax_unexpected(tok: Token, *, legacy_offset: int | None) -> GeniaSyntaxError:
+    """No specific expectation (§4.1.2 `unexpected`)."""
+    return syntax_expected(tok, (), legacy_offset=legacy_offset)
+
+
+def syntax_unclosed(
+    opener: Token, end_of_input: int, expected: tuple[str, ...] = (), *, legacy_offset: int | None
+) -> GeniaSyntaxError:
+    """An open construct at end of input (R3): from the opener to the end of input."""
+    return GeniaSyntaxError(
+        f"Unclosed {quote_text(opener.text)}", expected=expected, incomplete=True,
+        start=opener.pos, end=end_of_input, legacy_offset=legacy_offset,
+    )
+
+
+def syntax_unterminated(
+    what: str, start: int, end_of_input: int, *, legacy_offset: int | None
+) -> GeniaSyntaxError:
+    """An unterminated string, glob or shell stage (R3): from its start to the end of input."""
+    return GeniaSyntaxError(
+        f"Unterminated {what}", incomplete=True, start=start, end=end_of_input,
+        legacy_offset=legacy_offset,
+    )
+
+
+def syntax_invalid(
+    message: str, start: int = -1, end: int = -1, *, incomplete: bool = False,
+    legacy_offset: int | None = None,
+) -> GeniaSyntaxError:
+    """Every other rejection: the message says in words what is wrong (§4.1.2 `invalid`)."""
+    return GeniaSyntaxError(
+        message, incomplete=incomplete, start=start, end=end, legacy_offset=legacy_offset,
+    )
+
+
 def lex(source: str) -> list[Token]:
     """Split `source` into tokens ending with `EOF`; raise `SyntaxError` on a lexical error."""
     tokens: list[Token] = []
@@ -174,7 +327,15 @@ def lex(source: str) -> list[Token]:
             if pos < length and source[pos] in "eE":
                 exp_match = _EXPONENT_PART_RE.match(source, pos)
                 if exp_match is None:
-                    raise SyntaxError(f"Malformed exponent in numeric literal at {pos}")
+                    # Lexer.py:159 (Appendix A): incomplete exactly when nothing but an
+                    # optional sign follows the `e`.
+                    rest = pos + 1
+                    if rest < length and source[rest] in "+-":
+                        rest += 1
+                    raise syntax_invalid(
+                        "Malformed exponent in numeric literal", start, rest,
+                        incomplete=rest >= length, legacy_offset=pos,
+                    )
                 pos = exp_match.end()
             text = source[start:pos]
             tokens.append(Token("NUMBER", text, start))
@@ -194,7 +355,7 @@ def lex(source: str) -> list[Token]:
                     break
                 i += 1
             else:
-                raise SyntaxError(f"Unterminated glob pattern literal at {pos}")
+                raise syntax_unterminated("glob pattern", pos, length, legacy_offset=pos)
             continue
 
         if ch in "\"'":
@@ -212,11 +373,11 @@ def lex(source: str) -> list[Token]:
                         continue
                     i += 1
                 else:
-                    raise SyntaxError(f"Unterminated triple-quoted string at {pos}")
+                    raise syntax_unterminated("triple-quoted string", pos, length, legacy_offset=pos)
             else:
                 string_match = STRING_RE.match(source, pos)
                 if string_match is None:
-                    raise SyntaxError(f"Unexpected character {ch!r} at {pos}")
+                    raise syntax_unterminated("string", pos, length, legacy_offset=pos)
                 text = string_match.group()
                 tokens.append(Token("STRING", text, pos))
                 pos += len(text)
@@ -229,7 +390,7 @@ def lex(source: str) -> list[Token]:
             while i < length and depth > 0:
                 c = source[i]
                 if c == "$" and i + 1 < length and source[i + 1] == "(":
-                    raise SyntaxError(f"nested shell stages are not supported at {i}")
+                    raise syntax_invalid("nested shell stages are not supported", i, i + 2, legacy_offset=i)
                 if c == "(":
                     depth += 1
                 elif c == ")":
@@ -237,10 +398,10 @@ def lex(source: str) -> list[Token]:
                 if depth > 0:
                     i += 1
             if depth != 0:
-                raise SyntaxError(f"Unterminated shell stage $(...) at {pos}")
+                raise syntax_unterminated("shell stage $(...)", pos, length, legacy_offset=pos)
             command = source[cmd_start:i].strip()
             if not command:
-                raise SyntaxError(f"shell stage: empty command at {pos}")
+                raise syntax_invalid("shell stage: empty command", pos, i + 1, legacy_offset=pos)
             tokens.append(Token("SHELL_STAGE", command, pos, source_end=i + 1))
             pos = i + 1
             continue
@@ -264,13 +425,15 @@ def lex(source: str) -> list[Token]:
                 break
         if matched_punctuation:
             continue
-        raise SyntaxError(f"Unexpected character {source[pos]!r} at {pos}")
+        raise syntax_invalid(
+            f"Unexpected character {quote_text(source[pos])}", pos, pos + 1, legacy_offset=pos)
 
     tokens.append(Token("EOF", "", len(source)))
     return tokens
 
 
 def parse_string_literal(text: str) -> str:
+    """Decode a string token's text (plain or triple-quoted) to its value; a seeded syntax error if malformed."""
     if text.startswith('"""') and text.endswith('"""') and len(text) >= 6:
         quote = '"'
         content = text[3:-3]
@@ -281,7 +444,7 @@ def parse_string_literal(text: str) -> str:
         quote = text[0]
         content = text[1:-1]
     else:
-        raise SyntaxError(f"Invalid string literal: {text!r}")
+        raise syntax_invalid(f"Invalid string literal: {quote_text(text)}")
     out: list[str] = []
     i = 0
     while i < len(content):
@@ -293,7 +456,7 @@ def parse_string_literal(text: str) -> str:
 
         i += 1
         if i >= len(content):
-            raise SyntaxError("Trailing backslash in string literal")
+            raise syntax_invalid("Trailing backslash in string literal")
         esc = content[i]
         i += 1
 
@@ -311,22 +474,23 @@ def parse_string_literal(text: str) -> str:
             out.append("'")
         elif esc == "u":
             if i + 4 > len(content):
-                raise SyntaxError("Invalid \\u escape in string literal")
+                raise syntax_invalid("Invalid \\u escape in string literal")
             hex_part = content[i:i + 4]
             if not re.fullmatch(r"[0-9A-Fa-f]{4}", hex_part):
-                raise SyntaxError("Invalid \\u escape in string literal")
+                raise syntax_invalid("Invalid \\u escape in string literal")
             out.append(chr(int(hex_part, 16)))
             i += 4
         elif esc == quote:
             out.append(quote)
         else:
-            raise SyntaxError(f"Unsupported escape sequence: \\{esc}")
+            raise syntax_invalid(f"Unsupported escape sequence: \\{esc}")
     return "".join(out)
 
 
 def parse_glob_literal(text: str) -> str:
+    """Decode a `glob"..."` token's text to its pattern; a seeded syntax error if malformed."""
     if not (text.startswith('glob"') and text.endswith('"') and len(text) >= 6):
-        raise SyntaxError(f"Invalid glob literal: {text!r}")
+        raise syntax_invalid(f"Invalid glob literal: {quote_text(text)}")
     content = text[5:-1]
     out: list[str] = []
     i = 0
@@ -338,11 +502,11 @@ def parse_glob_literal(text: str) -> str:
             continue
         i += 1
         if i >= len(content):
-            raise SyntaxError("Invalid glob literal: trailing backslash")
+            raise syntax_invalid("Invalid glob literal: trailing backslash")
         esc = content[i]
         i += 1
         if esc in {"*", "?", "[", "]", "\\"}:
             out.append("\\" + esc)
             continue
-        raise SyntaxError(f"Invalid glob literal escape: \\{esc}")
+        raise syntax_invalid(f"Invalid glob literal escape: \\{esc}")
     return "".join(out)

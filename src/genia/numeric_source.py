@@ -115,7 +115,9 @@ def classify_numeric_literal(text: str) -> NumericSource:
     """
     match = _NUMERIC_LITERAL_RE.match(text)
     if match is None:
-        raise SyntaxError(f"Malformed numeric literal: {text!r}")
+        from .lexer import quote_text, syntax_invalid
+
+        raise syntax_invalid(f"Malformed numeric literal: {quote_text(text)}")
 
     int_part, frac_part, exp_part = match.groups()
 

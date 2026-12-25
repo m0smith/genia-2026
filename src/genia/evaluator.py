@@ -21,6 +21,7 @@ if __package__ in (None, ""):
     from genia.environment import Env
     from genia.errors import GeniaQuietBrokenPipe
     from genia import diagnostics
+    from genia.lexer import syntax_invalid
     from genia.ast_nodes import (
         Assign, Binary, Block, Boolean, Call, CaseClause, CaseExpr, Delay,
         GlobPattern, Lambda, ListLiteral, ListPattern, MapLiteral, MapPattern,
@@ -68,6 +69,7 @@ else:
     from .environment import Env
     from .errors import GeniaQuietBrokenPipe
     from . import diagnostics
+    from .lexer import syntax_invalid
     from .ast_nodes import (
         Assign, Binary, Block, Boolean, Call, CaseClause, CaseExpr, Delay,
         GlobPattern, Lambda, ListLiteral, ListPattern, MapLiteral, MapPattern,
@@ -1518,7 +1520,10 @@ class Evaluator:
                 return self._eval_closed_declaration(node)
             return self._eval_immutable_bind(node)
         if isinstance(node, IrShellStage):
-            raise SyntaxError("shell stage $(...) is only valid as a pipeline stage")
+            span = node.span
+            raise syntax_invalid(
+                "shell stage $(...) is only valid as a pipeline stage",
+                span.start_pos if span is not None else -1, span.end_pos if span is not None else -1)
         if isinstance(node, IrExprStmt):
             return self.eval(node.expr)
         if isinstance(node, IrLiteral):

@@ -1,3 +1,6 @@
+"""Python parse adapter for the shared parse contract: normalized AST, or a parse error
+with its R33 diagnostic record (design §8.1)."""
+
 # Minimal Python parse adapter for shared parse contract
 # All normalization logic is here. No raw AST escapes.
 
@@ -109,13 +112,45 @@ def normalize_ast(node):
     return {'kind': node_type}
 
 
+def parse_or_raise(source, filename="<memory>"):
+    """Lex and parse `source`, returning the normalised AST or raising the parse error."""
+    tokens = lex(source)
+    parser = Parser(tokens, source=source, filename=filename)
+    return normalize_ast(parser.parse_program())
+
+
+def _is_genia_syntax_error(error):
+    """A Genia syntax error, from either import path of the package (duck-typed)."""
+    return isinstance(error, SyntaxError) and hasattr(error, "legacy_offset")
+
+
+def _diagnostic(error, source, filename):
+    """The C§3 record for a seeded parse error as the JSON projection without `schema`."""
+    from src.genia import diagnostics
+    from src.genia.lexer import span_in
+
+    if getattr(error, diagnostics._SEED_ATTR, None) is None:
+        return None
+    units = diagnostics.SourceUnits()
+    units.register_text(filename, source, display=filename, user=True)
+    start = getattr(error, "start", -1)
+    if isinstance(start, int) and start >= 0:
+        diagnostics.note_span(error, span_in(filename, source, start, error.end), units)
+    return diagnostics.json_object(diagnostics.build(error, units=units, related_limit=16), schema=False)
+
+
 def parse_and_normalize(source, filename="<memory>"):
+    """The parse protocol result: `ok` with the AST, or `error` with type, message and,
+    for a seeded error, the optional `diagnostic` record (design §8.1)."""
     try:
-        tokens = lex(source)
-        parser = Parser(tokens, source=source, filename=filename)
-        ast = parser.parse_program()
-        return {"kind": "ok", "ast": normalize_ast(ast)}
+        return {"kind": "ok", "ast": parse_or_raise(source, filename)}
     except Exception as e:
-        etype = type(e).__name__
-        msg = str(e)
-        return {"kind": "error", "type": etype, "message": msg}
+        etype = "SyntaxError" if _is_genia_syntax_error(e) else type(e).__name__
+        result = {"kind": "error", "type": etype, "message": str(e)}
+        try:
+            diagnostic = _diagnostic(e, source, filename)
+        except Exception:  # the record is optional; never lose the error result
+            diagnostic = None
+        if diagnostic is not None:
+            result["diagnostic"] = diagnostic
+        return result

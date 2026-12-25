@@ -108,6 +108,7 @@ if __package__ in (None, ""):
     )
     from genia.values import symbol
     from genia.numeric_source import numeric_literal_payload
+    from genia.lexer import GeniaSyntaxError, quote_text, syntax_invalid
 else:
     from .ast_nodes import (
         AnnotatedNode,
@@ -206,7 +207,16 @@ else:
     )
     from .values import symbol
     from .numeric_source import numeric_literal_payload
+    from .lexer import GeniaSyntaxError, quote_text, syntax_invalid
 
+
+
+def _syntax_at(message: str, node: object) -> GeniaSyntaxError:
+    """A lowering-time `genia.parse.syntax` error spanning `node` (Appendix A)."""
+    span = getattr(node, "span", None)
+    if span is None:
+        return syntax_invalid(message)
+    return syntax_invalid(message, span.start_pos, span.end_pos)
 
 def lower_program(nodes: Iterable[Node]) -> list[IrNode]:
     return [lower_node(node) for node in nodes]
@@ -280,19 +290,23 @@ def lower_node(node: Node) -> IrNode:
             # R20 (contract §7.2.1): interface metadata belongs to the single
             # interface declaration, and only as @doc/@meta, at most once each.
             if not target.is_declaration:
-                raise SyntaxError(
-                    f"annotations on open interface {target.name!r} belong on its `open` declaration, "
-                    "not on a repeated clause"
+                raise _syntax_at(
+                    f"annotations on open interface {quote_text(target.name)} belong on its `open` declaration, "
+                    "not on a repeated clause",
+                    node.annotations[0] if node.annotations else node,
                 )
             for annotation in node.annotations:
                 if annotation.name not in ("doc", "meta"):
-                    raise SyntaxError(
-                        f"@{annotation.name} is not supported on the open declaration of {target.name!r}; "
-                        "supported: @doc, @meta"
+                    raise _syntax_at(
+                        f"@{annotation.name} is not supported on the open declaration of {quote_text(target.name)}; "
+                        "supported: @doc, @meta",
+                        annotation,
                     )
             for allowed in ("doc", "meta"):
-                if sum(annotation.name == allowed for annotation in node.annotations) > 1:
-                    raise SyntaxError(f"duplicate @{allowed} annotation on open interface {target.name!r}")
+                same = [annotation for annotation in node.annotations if annotation.name == allowed]
+                if len(same) > 1:
+                    raise _syntax_at(
+                        f"duplicate @{allowed} annotation on open interface {quote_text(target.name)}", same[1])
             return IrOpenFuncDef(
                 target.name,
                 [_lower_open_clause(clause) for clause in target.clauses],
@@ -304,9 +318,10 @@ def lower_node(node: Node) -> IrNode:
             # R20 (contract §7.2): a contribution or selection cannot supply
             # interface metadata, so its annotations are rejected rather than
             # silently promoted to interface metadata.
-            raise SyntaxError(
+            raise _syntax_at(
                 "Prefix annotations are not supported on extend/use declarations: "
-                "interface metadata belongs on the open declaration"
+                "interface metadata belongs on the open declaration",
+                node.annotations[0] if node.annotations else node,
             )
         raise RuntimeError(f"Annotated target is not bindable during lowering: {type(target).__name__}")
     if isinstance(node, ExprStmt):
@@ -491,7 +506,15 @@ def _lower_pattern_value(pattern: Node) -> IrPattern:
     if isinstance(pattern, MapPattern):
         return IrPatMap([(key, lower_pattern(value)) for key, value in pattern.items])
     if isinstance(pattern, GlobPattern):
-        return IrPatGlob(compile_glob_pattern(pattern.pattern))
+        try:
+            compiled = compile_glob_pattern(pattern.pattern)
+        except GeniaSyntaxError as exc:
+            # Appendix A: a pattern-compilation error spans the glob literal.
+            span = getattr(pattern, "span", None)
+            if exc.start < 0 and span is not None:
+                exc.start, exc.end = span.start_pos, span.end_pos
+            raise
+        return IrPatGlob(compiled)
     if isinstance(pattern, SomePattern):
         return IrPatSome(
             lower_pattern(pattern.inner),
