@@ -531,52 +531,48 @@ def construct_secret_view(
 
 
 def contains_protected(value: Any, _seen: set[int] | None = None) -> bool:
-    """Find protected leaves recursively in supported containers without revealing payloads.
+    """Find protected leaves in supported containers without recursion or revealing payloads.
 
     Inspect Outcome value/reason/context, list/tuple, GeniaMap keys/values, pair
-    head/tail, represented carried values and Sheet names/columns. Other values return False; opaque objects,
-    callable closures and lazy sources are not traversed. Track container identity
-    to terminate cycles, mutating a supplied internal _seen set when provided.
+    head/tail, represented carried values and Sheet names/columns with an
+    explicit stack, so nesting depth cannot exhaust the host stack (#1419).
+    Other values return False; opaque objects, callable closures and lazy
+    sources are not traversed. Each container is visited once by identity,
+    which also ends cycles; a supplied internal _seen set is updated in place.
     Traversal/access failures propagate; no generic whole-object scan is promised.
     """
-    if isinstance(value, GeniaProtected):
-        return True
     if _seen is None:
         _seen = set()
-    value_id = id(value)
-    if value_id in _seen:
-        return False
-    if isinstance(value, (GeniaOptionSome, GeniaOptionNone, GeniaOptionErr)):
-        _seen.add(value_id)
-        return (
-            contains_protected(getattr(value, "value", None), _seen)
-            or contains_protected(getattr(value, "reason", None), _seen)
-            or contains_protected(value.context, _seen)
-        )
-    if isinstance(value, (list, tuple)):
-        _seen.add(value_id)
-        return any(contains_protected(item, _seen) for item in value)
-    if isinstance(value, GeniaMap):
-        _seen.add(value_id)
-        return any(
-            contains_protected(key, _seen) or contains_protected(item, _seen)
-            for key, item in value.items()
-        )
-    if value.__class__.__name__ == "GeniaPair":
-        _seen.add(value_id)
-        return contains_protected(value.head, _seen) or contains_protected(
-            value.tail, _seen
-        )
-    if isinstance(value, GeniaRepresented):
-        _seen.add(value_id)
-        return contains_protected(value.value, _seen)
-    if value.__class__.__name__ == "GeniaSheet":
-        _seen.add(value_id)
-        return any(
-            contains_protected(name, _seen)
-            or contains_protected(list(column), _seen)
-            for name, column in value.columns
-        )
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, GeniaProtected):
+            return True
+        item_id = id(item)
+        if item_id in _seen:
+            continue
+        if isinstance(item, (GeniaOptionSome, GeniaOptionNone, GeniaOptionErr)):
+            _seen.add(item_id)
+            pending.extend(
+                (item.context, getattr(item, "reason", None), getattr(item, "value", None))
+            )
+        elif isinstance(item, (list, tuple)):
+            _seen.add(item_id)
+            pending.extend(reversed(item))
+        elif isinstance(item, GeniaMap):
+            _seen.add(item_id)
+            for key, entry in reversed(list(item.items())):
+                pending.extend((entry, key))
+        elif item.__class__.__name__ == "GeniaPair":
+            _seen.add(item_id)
+            pending.extend((item.tail, item.head))
+        elif isinstance(item, GeniaRepresented):
+            _seen.add(item_id)
+            pending.append(item.value)
+        elif item.__class__.__name__ == "GeniaSheet":
+            _seen.add(item_id)
+            for name, column in reversed(item.columns):
+                pending.extend((list(column), name))
     return False
 
 
