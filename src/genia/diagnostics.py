@@ -78,9 +78,10 @@ _LOCATED_CODES = frozenset({
 
 _SEED_ATTR = "__genia_diagnostic__"
 _SPAN_ATTR = "__genia_span__"
-# The source unit the span was recorded against, so a retry that replaces the unit before
-# the report is built cannot move or drop the failure's location (GREEN re-review of #1451).
-_SPAN_UNIT_ATTR = "__genia_span_unit__"
+# The span converted when it was recorded, so a retry that replaces the unit before the report
+# is built cannot move or drop the failure's location, and the exception keeps only this small
+# immutable record, never the source text (GREEN re-reviews of #1451).
+_LOCATED_ATTR = "__genia_located__"
 _PHASE_ATTR = "__genia_phase__"
 
 Params = tuple[tuple[str, Any], ...]
@@ -350,28 +351,26 @@ def note_span(exc: BaseException, span: Optional[SourceSpan], units: SourceUnits
     try:
         if not _is_user_span(span, units):
             return
-        existing = getattr(exc, _SPAN_ATTR, None)
-        if _is_user_span(existing, _recorded_units(exc, existing, units)):
+        if isinstance(getattr(exc, _LOCATED_ATTR, None), DiagnosticSpan):
+            return
+        located = convert(span, units)
+        if located is None:
             return
         setattr(exc, _SPAN_ATTR, span)
-        setattr(exc, _SPAN_UNIT_ATTR, units.get(span.filename))
+        setattr(exc, _LOCATED_ATTR, located)
     except Exception:  # noqa: BLE001
         return
 
 
-def _recorded_units(exc: BaseException, span: Any, units: SourceUnits) -> SourceUnits:
-    """`units`, with the unit `span` was recorded against taking precedence for its file."""
+def _located(exc: BaseException, raw_span: Any, units: SourceUnits) -> Optional[DiagnosticSpan]:
+    """The span converted when it was recorded, else `raw_span` converted against `units`."""
     try:
-        unit = getattr(exc, _SPAN_UNIT_ATTR, None)
+        located = getattr(exc, _LOCATED_ATTR, None)
     except Exception:  # noqa: BLE001
-        return units
-    if not isinstance(unit, SourceUnit) or not isinstance(span, SourceSpan):
-        return units
-    if units.get(span.filename) is unit:
-        return units
-    overlay = SourceUnits()
-    overlay.add(span.filename, unit)
-    return overlay
+        located = None
+    if isinstance(located, DiagnosticSpan):
+        return located
+    return convert(raw_span, units) if isinstance(raw_span, SourceSpan) else None
 
 
 # --- Construction (design §2.2, §2.3) ------------------------------------------------------
@@ -466,10 +465,7 @@ def _record(exc: BaseException, units: SourceUnits) -> Diagnostic:
     """The record for `exc` alone: code, params, message and span, without related."""
     seed, phase, raw_span = _seed_parts(exc)
     message = _message(exc)
-    span = (
-        convert(raw_span, _recorded_units(exc, raw_span, units))
-        if isinstance(raw_span, SourceSpan) else None
-    )
+    span = _located(exc, raw_span, units)
     if seed is None:
         return make(f"genia.{phase}.unclassified", message, {}, phase=phase, span=span)
     code, params = seed
