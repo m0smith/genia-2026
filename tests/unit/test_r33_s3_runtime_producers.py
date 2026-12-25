@@ -725,14 +725,61 @@ def test_alias_locations_stay_out_of_structural_keys_and_equality():
         assert structural_key(cleared, {}) == structural_key(node, {})
 
 
-def test_a_losing_module_attempt_registers_no_source_unit(tmp_path: Path):
-    """Only the reserved load attempt registers its unit (Codex 7)."""
+def test_a_losing_module_attempt_registers_no_source_unit(tmp_path: Path, monkeypatch):
+    """Only the reserved load attempt registers its unit (Codex 7).
+
+    The other attempt wins while this one is reading the file: it registers its own text and
+    publishes the module. This attempt must then return the winner's module and leave the
+    winner's unit in place.
+    """
+    from genia import diagnostics
     from genia.interpreter import make_global_env
 
-    (tmp_path / "m.genia").write_text("x = 1\n", encoding="utf-8")
+    module = tmp_path / "m.genia"
+    module.write_text("x = 1\n", encoding="utf-8")
+    key = str(module.resolve())
     env = make_global_env()
     root = env.root()
-    root.loading_modules.add("m")
-    with pytest.raises(RuntimeError, match="import cycle"):
+    winner = object()
+    real_read = diagnostics.read_source
+
+    def read_while_another_attempt_wins(path):
+        """Read the file, then let a concurrent attempt register and publish first."""
+        text = real_read(path)
+        root.source_units().register_file(key, "winner = 2\n", display="m.genia", user=True)
+        root.loaded_modules["m"] = winner
+        return text
+
+    monkeypatch.setattr(diagnostics, "read_source", read_while_another_attempt_wins)
+    assert env.load_module("m", str(tmp_path / "main.genia")) is winner
+    assert root.source_units().get(key).original == "winner = 2\n"
+
+
+def test_a_failed_load_keeps_its_location_after_a_retry_replaces_the_unit(tmp_path: Path):
+    """A failure's span converts against the text it was raised from (Codex re-review 1)."""
+    from genia import diagnostics
+    from genia.interpreter import make_global_env
+
+    module = tmp_path / "m.genia"
+    module.write_text("a = 1\nb = 2\nc(missing)\n", encoding="utf-8")
+    env = make_global_env()
+    root = env.root()
+    with pytest.raises(Exception) as caught:
         env.load_module("m", str(tmp_path / "main.genia"))
-    assert root.source_units().get(str((tmp_path / "m.genia").resolve())) is None
+    module.write_text("x = 1\n", encoding="utf-8")
+    env.load_module("m", str(tmp_path / "main.genia"))
+    diag = diagnostics.build(caught.value, units=root.source_units())
+    assert diag.span is not None
+    assert (diag.span.line, diag.span.column) == (3, 3)
+
+
+def test_embedded_explicit_pipe_run_keeps_its_spelling():
+    """Only the generated `-p` suffix is shown as `run`, also when no unit is registered."""
+    from genia import diagnostics
+    from genia.interpreter import make_global_env, run_source
+
+    env = make_global_env()
+    with pytest.raises(Exception) as caught:
+        run_source("1 |> _pipe_run", env)
+    diag = diagnostics.build(caught.value, units=env.source_units())
+    assert dict(diag.params)["stage_text"] == "_pipe_run"
