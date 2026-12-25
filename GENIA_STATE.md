@@ -2275,7 +2275,7 @@ See `docs/releases/R18.md` for the release summary and
 - **U1 — code-point semantics.** Strings are Unicode scalar sequences. Internal `utf8_codepoints` (`src/genia/utf8.py`)
   iterates scalars, never graphemes or bytes; `utf8_safe_slice_by_codepoint(s, start, end)` slices by code-point index (omitted
   start `0`, omitted end the length, negative from the end, out-of-range clamps, `start >= end` gives `""`). `"e" + U+0301` is
-  two code points; no normalization, so `==` is unchanged. These helpers are internal; R19 added no public indexing or slicing.
+  two code points; no normalization, so `==` is unchanged. Internal; R19 added no public indexing or slicing.
 - **U2 — strict UTF-8.** `utf8_byte_length(s)` and `utf8_is_boundary(s, offset)` report byte length and scalar boundaries;
   `0` and the byte length always are, even for `""`, and an interior offset only at a scalar's first byte. Public
   `utf8_decode(bytes)` (`src/genia/builtins.py`) is strict: malformed input raises `utf8_decode invalid UTF-8 at byte offset N`
@@ -2305,13 +2305,13 @@ unknown value is omitted. Codes are identities; messages are for people. Record 
   `genia.argument.invalid` has no producer. A handled `err(...)` is a value, not a diagnostic.
 - Spans: `file` is the path as given, `<command>`, `<pipe>`, or a module path beside its importer or relative to the base
   directory; lines and columns from 1, code-point offsets from 0, exclusive ends. Library failures report the user call
-  site; load failures the triggering reference (an `import`).
-- Human output (default) keeps `Error: <message>`, adds `  --> <file>:<line>:<column>` only for the five classified
+  site; load failures the triggering `import` or reference; an unreadable entry file has none.
+- Human output keeps `Error: <message>`, adds `  --> <file>:<line>:<column>` only for the five classified
   non-usage codes with a span, then any `help` lines; unclassified spans are JSON-only. stdout and exit codes are unchanged.
 - `--error-format=json` writes each diagnostic to stderr as one compact JSON line, `schema` `genia.diagnostic.v1` first,
   starting a line after Genia's stderr sink output (raw host writes are untracked). `--diagnostic-related-limit=N`
-  (0-256, default 16; no effect in human mode) bounds `related`; `related_truncated` counts the rest. Both options take the
-  space form, last wins, and both are usage errors with the REPL, `--test`, `--debug-stdio`, `serve` and `test`.
+  (0-256, default 16; no effect in human mode) bounds `related`; `related_truncated` counts the rest. Both take the
+  space form, last wins, and are usage errors with the REPL, `--test`, `--debug-stdio`, `serve` and `test`.
 - `genia.cli.usage` keeps argparse `usage:`/`error:` text in human form; JSON only once the main parser accepted
   `--error-format=json`.
 - Parse messages use Genia quoting and no character offset: `Expected ")", found ","`, `Unexpected end of input`,

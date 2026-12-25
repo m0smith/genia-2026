@@ -20,15 +20,16 @@ Error: Undefined name: g
   --> app.genia:3:1
 ```
 
-Classification: **Valid** (directly tested: contract §13 minimal example; `spec/error` `r33-*` location cases)
+Classification: **Valid** (directly tested: `tests/doc/test_r33_diagnostics_cheatsheet.py` runs this transcript)
 
 The `-->` line appears only when two things hold:
 - the error has one of the five classified non-usage codes (parse syntax, undefined name, the two match
   codes, pipeline stage);
 - its location is known.
 
-Unclassified errors, such as `exact division by zero`, keep a single `Error:` line, and their span
-appears only in JSON. Help lines, such as pipe-mode guidance, follow the `-->` line. stdout and exit
+Human output prefixes the original message with `Error: `, and the message may span several lines. An
+unclassified error, such as `exact division by zero`, gets no `-->` line; its span appears only in JSON. Some pipe-mode guidance is a `help` list, printed after the `-->` line (for example `-p 'map(parse_int) |> sum'`
+suggests `collect |> sum`). Other guidance is still part of `message`, so the `-->` line follows it. stdout and exit
 codes are the same as before R33.
 
 ## JSON lines for tools
@@ -40,7 +41,7 @@ $ genia app.genia --error-format=json
 {"schema":"genia.diagnostic.v1","code":"genia.name.undefined","severity":"error","message":"Undefined name: g","params":{"name":"g"},"span":{"file":"app.genia","line":3,"column":1,"end_line":3,"end_column":2,"start_offset":12,"end_offset":13}}
 ```
 
-Classification: **Valid** (directly tested: contract §13; `spec/cli/r33-cli-pipe-json-user-text-span.yaml` pins a pipe-mode record)
+Classification: **Valid** (directly tested: `tests/doc/test_r33_diagnostics_cheatsheet.py` runs this transcript)
 
 **Rules for consumers:**
 - **Matching:** match on `code` and `params`, never on `message`. Codes are stable identities, and
@@ -62,8 +63,8 @@ Classification: **Valid** (directly tested: contract §13; `spec/cli/r33-cli-pip
 |---|---|---|
 | `genia.parse.syntax` | lex or parse error | `incomplete`; `expected` and `found` when known |
 | `genia.name.undefined` | unbound name | `name` |
-| `genia.match.no_case` | no clause or case matched | contract §4.4 |
-| `genia.match.no_function` | no function of that name and arity | contract §4.4 |
+| `genia.match.no_case` | no clause or case matched, including an anonymous function called with the wrong arity | contract §4.4 (for example `arity`, `expected_arity`) |
+| `genia.match.no_function` | a named function has no clause of that arity | `function`, `arity`, `available` |
 | `genia.pipeline.stage_failed` | a `|>` stage failed | `stage`, `mode`, `stage_text`, `received` |
 | `genia.cli.usage` | bad CLI arguments | none |
 | `genia.eval.unclassified` / `genia.load.unclassified` / `genia.parse.unclassified` | anything not yet classified, by phase | none |
@@ -81,7 +82,8 @@ ordinary value, not a diagnostic: `genia -c 'err("bad")'` prints `err("bad")` an
 
 - Lines and columns count from 1. Offsets count Unicode code points from 0, and ends are exclusive.
 - A failure inside library code reports your call site.
-- A load failure, such as a missing module, reports the triggering `import`.
+- A failed explicit import, such as a missing module, reports its `import` statement. A library file that fails to load reports the user reference that triggered it, such as `sum`.
+- An unreadable program file has no span.
 
 ## Options
 
@@ -124,6 +126,6 @@ same character offsets.
   - HTTP, MCP or `serve` error mappings.
 - Tracked follow-ups:
   - #1280: the C++ host;
-  - #1441: `during` relations;
+  - #1441: too-large values in messages, and the `during` link;
   - #1443: inherited host text;
   - #1445: the omitted `arguments` param.
