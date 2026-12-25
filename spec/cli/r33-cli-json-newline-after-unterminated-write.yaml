@@ -1,0 +1,18 @@
+id: r33-cli-json-newline-after-unterminated-write
+name: r33-cli-json-newline-after-unterminated-write
+category: cli
+description: "R9: after stderr output with no newline, the CLI writes one newline before the JSON line (C§7.2)"
+requires: [diagnostic_locations, diagnostics_json]
+input:
+  source: "write(stderr, \"warn\")\nnope"
+  file: null
+  command: "write(stderr, \"warn\")\nnope"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "warn\n{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.name.undefined\",\"severity\":\"error\",\"message\":\"Undefined name: nope\",\"params\":{\"name\":\"nope\"},\"span\":{\"file\":\"<command>\",\"line\":2,\"column\":1,\"end_line\":2,\"end_column\":5,\"start_offset\":22,\"end_offset\":26}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), iteration 2 (OpenClaw B1): the contract §7.2 R9 newline table, row by row.
