@@ -1,0 +1,19 @@
+id: r33-cli-json-load-unclassified
+name: r33-cli-json-load-unclassified
+category: cli
+description: "genia.load.unclassified for a missing module, spanning the import (C§4.7, C§5.1, C§14)"
+requires: [diagnostics_json, diagnostic_locations]
+input:
+  source: "import nosuch_audit_module"
+  file: null
+  command: "import nosuch_audit_module"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.load.unclassified\",\"severity\":\"error\",\"message\":\"Module not found: nosuch_audit_module\",\"params\":{},\"span\":{\"file\":\"<command>\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":27,\"start_offset\":0,\"end_offset\":26}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.

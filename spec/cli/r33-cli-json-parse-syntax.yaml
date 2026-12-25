@@ -1,0 +1,19 @@
+id: r33-cli-json-parse-syntax
+name: r33-cli-json-parse-syntax
+category: cli
+description: "genia.parse.syntax as a CLI JSON record with expected, found and incomplete (C§4.2, C§14)"
+requires: [diagnostics_json, diagnostic_locations]
+input:
+  source: "(1, 2"
+  file: null
+  command: "(1, 2"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.parse.syntax\",\"severity\":\"error\",\"message\":\"Expected \\\")\\\", found \\\",\\\"\",\"params\":{\"expected\":[\"\\\")\\\"\"],\"found\":\"\\\",\\\"\",\"incomplete\":false},\"span\":{\"file\":\"<command>\",\"line\":1,\"column\":3,\"end_line\":1,\"end_column\":4,\"start_offset\":2,\"end_offset\":3}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.

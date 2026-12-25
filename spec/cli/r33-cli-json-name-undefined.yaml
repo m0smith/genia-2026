@@ -1,0 +1,19 @@
+id: r33-cli-json-name-undefined
+name: r33-cli-json-name-undefined
+category: cli
+description: "genia.name.undefined as a JSON record with its name param and span (C§4.3, C§14 one case per code)"
+requires: [diagnostics_json, diagnostic_locations]
+input:
+  source: "x = 1\nnope"
+  file: null
+  command: "x = 1\nnope"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.name.undefined\",\"severity\":\"error\",\"message\":\"Undefined name: nope\",\"params\":{\"name\":\"nope\"},\"span\":{\"file\":\"<command>\",\"line\":2,\"column\":1,\"end_line\":2,\"end_column\":5,\"start_offset\":6,\"end_offset\":10}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.

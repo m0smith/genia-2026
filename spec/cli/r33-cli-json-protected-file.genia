@@ -1,0 +1,4 @@
+provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: "AUDIT_PAYLOAD_SENTINEL"}}]) |> unwrap_or(none)
+token = secret_get(provider, "AUDIT_KEY_SENTINEL", quote(fixture_use)) |> unwrap_or(none)
+f(1) = 0
+f(some(token))

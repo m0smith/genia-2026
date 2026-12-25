@@ -539,6 +539,19 @@ def test_module_next_to_the_importer_is_named_from_the_importer_directory(tmp_pa
         b"Error: Undefined name: nope\n  --> src/util.genia:1:12\n")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a backslash is a path separator on Windows")
+def test_module_beside_an_importer_keeps_a_literal_backslash_in_its_directory(tmp_path: Path):
+    """#1283 audit: on POSIX a backslash is part of a directory name, so the module's `file`
+    keeps it (contract §5: the importer's directory plus the module name)."""
+    folder = tmp_path / "data\\set"
+    folder.mkdir()
+    (folder / "main.genia").write_text("import util\nutil.f(1)\n", encoding="utf-8")
+    (folder / "util.genia").write_text("f(x) = x + nope\n", encoding="utf-8")
+    record = _record(["data\\set/main.genia"], cwd=tmp_path)
+    assert record["code"] == "genia.name.undefined"
+    assert record["span"] == _span("data\\set/util.genia", 1, 12, 1, 16, 11, 15)
+
+
 def test_module_in_the_base_directory_is_named_relative_to_it(tmp_path: Path):
     base = tmp_path / "base"
     base.mkdir()
@@ -622,6 +635,24 @@ def test_genia_type_name_is_total():
             raise RuntimeError("no class for you")
 
     assert diagnostics.genia_type_name(Hostile()) == "value"
+
+
+def test_tail_call_into_a_library_function_reports_the_user_call():
+    """#1283 audit: `upper` is prelude code whose own tail calls carry library spans. The
+    user-source tail call `upper(x)` must still win over the outer `f(1)` (C§5.1, innermost)."""
+    source = "f(x) = upper(x)\nf(1)"
+    record = _record(["-c", source])
+    assert record["code"] == "genia.eval.unclassified"
+    assert record["span"] == _command_span(source, "upper(x)")
+
+
+def test_cli_invoked_main_tail_failure_keeps_the_user_span(tmp_path: Path):
+    """#1283 audit: `main/1` is invoked by the CLI with no call node, so only the tail call's
+    own span can locate the failure; a library tail span must not replace it (C§5.1 row 2)."""
+    (tmp_path / "app.genia").write_text("main(args) = upper(1)\n", encoding="utf-8")
+    record = _record(["app.genia"], cwd=tmp_path)
+    assert record["code"] == "genia.eval.unclassified"
+    assert record["span"] == _span("app.genia", 1, 14, 1, 22, 13, 21)
 
 
 def test_pipeline_tail_stage_cause_points_at_the_stage_not_the_outer_call():

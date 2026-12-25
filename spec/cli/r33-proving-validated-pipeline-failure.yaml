@@ -1,0 +1,21 @@
+id: r33-proving-validated-pipeline-failure
+name: r33-proving-validated-pipeline-failure
+category: cli
+description: "R33 proving case: the same pipeline then misuses sum; the handled reasons are followed by exactly one located JSON diagnostic and exit 1"
+requires: [diagnostics_json, diagnostic_locations]
+input:
+  source: "examples/r33_diagnostics_proving_case.genia"
+  file: "examples/r33_diagnostics_proving_case.genia"
+  command: null
+  stdin: ""
+  argv: ["--error-format=json", "fail"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "record_validation_failed\nrecord_validation_failed\n{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"sum expected a list of numbers; item 1 received map. Use keep_some(...), keep_some_else(...), flat_map_some(...), or unwrap_or(...) before sum.\",\"params\":{},\"span\":{\"file\":\"examples/r33_diagnostics_proving_case.genia\",\"line\":36,\"column\":20,\"end_line\":36,\"end_column\":37,\"start_offset\":1309,\"end_offset\":1326}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 3: the #1281 proving case folded into Phases 3-4.
+  Records come from an unbounded evolve source bounded by take(4): finishing proves bounded demand.
+  Handled validation failures are Outcome values written by the program; they never become records.
+  The record's span is the user-source tail call sum(report.clean) inside the CLI-invoked main path (C§5.1).

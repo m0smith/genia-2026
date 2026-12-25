@@ -1,0 +1,38 @@
+# R33 proving case: a validated-data pipeline with structured CLI diagnostics
+"""
+# Validated records with structured diagnostics
+
+Builds records lazily from an unbounded source, bounded by `take(4)`, validates them, returns
+the clean count (printed on stdout) and writes one handled reason per bad record on stderr. Handled
+validation failures are ordinary Outcome values: they never become CLI diagnostics. With the
+program argument `fail`, the program also calls `sum` on a list of records, which is
+reported as exactly one structured diagnostic.
+
+## Run
+
+```bash
+genia examples/r33_diagnostics_proving_case.genia
+genia --error-format=json examples/r33_diagnostics_proving_case.genia fail
+```
+"""
+
+valid_age(age) = age >= 0 && age <= 150
+
+check(record) =
+  validate_record(record, {
+    id: (r) -> validate_required("id", r),
+    name: (r) -> validate_required("name", r),
+    age: (r) -> validate_field("age", valid_age, "age between 0 and 150", r)
+  })
+
+make_record(3) = {id: 3, age: 70}
+make_record(n) = {id: n, name: "row", age: n * 40 - 50}
+
+records = evolve(1, (n) -> n + 1) |> map(make_record) |> take(4) |> collect
+report = records |> ((items) -> validate_each(items, check)) |> collect_validated
+
+report.diagnostics |> each((d) -> writeln(stderr, diagnostic_reason(d))) |> run
+
+finish(["fail"]) = sum(report.clean)
+finish(args) = length(report.clean)
+main(args) = finish(args)

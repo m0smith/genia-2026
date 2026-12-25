@@ -1,0 +1,20 @@
+id: r33-cli-json-protected-file
+name: r33-cli-json-protected-file
+category: cli
+description: "File mode: a protected argument in a JSON record stays <protected> and the span names the file as given (C§5, C§9, C§14)"
+requires: [diagnostics_json, diagnostic_locations]
+input:
+  source: "spec/cli/r33-cli-json-protected-file.genia"
+  file: "spec/cli/r33-cli-json-protected-file.genia"
+  command: null
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.match.no_case\",\"severity\":\"error\",\"message\":\"No matching case for function f/1 with arguments [some(<protected>)]\",\"params\":{\"function\":\"f\",\"arity\":1,\"arguments\":\"[some(<protected>)]\"},\"span\":{\"file\":\"spec/cli/r33-cli-json-protected-file.genia\",\"line\":4,\"column\":1,\"end_line\":4,\"end_column\":15,\"start_offset\":226,\"end_offset\":240}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.
+  The payload sentinel AUDIT_PAYLOAD_SENTINEL must never appear.
