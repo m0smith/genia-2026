@@ -296,7 +296,7 @@ supplies it. Evidence: `spec/cli/r33-cli-json-protected-pipe.yaml`
 
 | Row | Mechanism |
 |---|---|
-| A deferred tail call fails after its stage returned | `TailCall` gains `span: SourceSpan \| None`, set where the evaluator creates a tail call from a call node. The trampoline (callable.py, about line 825) calls `note_span(exc, tail.span, units)` when the deferred call raises. That covers the no-match error raised inside the trampoline loop |
+| A deferred tail call fails after its stage returned | `TailCall` gains `span: SourceSpan \| None`, set where the evaluator creates a tail call from a call node. The trampoline (callable.py, about line 825) keeps the latest **user-source** tail span, so a library function's own tail calls do not replace the user call that led into it (#1283 audit), and calls `note_span(exc, tail.span, units)` when the deferred call raises. That covers the no-match error raised inside the trampoline loop |
 | `import` fails | The import statement's `eval` is the innermost user-source node, so the hook covers it (V: `requester` uses `node.span`) |
 | A library file fails while loading | The library's nodes are not user source. The autoload is triggered while evaluating the user's `Var` or `Call`, whose `eval` frame tags it |
 | The program file cannot be read | No `eval` frame is active, so no span |

@@ -1116,7 +1116,7 @@ class Env:
             requester = Path(requester_filename)
             importer = units.get(requester_filename)
             importer_dir = (
-                str(Path(importer.display).parent).replace("\\", "/") if importer is not None else None
+                Path(importer.display).parent.as_posix() if importer is not None else None
             )
             display = file_name if importer_dir in (None, ".", "") else f"{importer_dir}/{file_name}"
             candidates.append(((requester.parent / file_name).resolve(), display))
