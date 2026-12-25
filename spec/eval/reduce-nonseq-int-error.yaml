@@ -7,10 +7,12 @@ input:
     42 |> reduce(sum, 0)
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at reduce(sum, 0) [<command>:2]: stage received int; reduce expected a Seq-compatible value (list or Flow); received int.\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at reduce(sum, 0) [<command>:2]: stage received int; reduce expected a Seq-compatible value (list or Flow); received int.\n  --> <command>:2:7\n"
   exit_code: 1
 notes: |
   issue: #305
   invariant: reduce-nonseq-diagnostic
   42 is not Seq-compatible. reduce must fail with the standard Seq-compatible error style.
   Diagnostic must not claim only lists are valid. Must include both list and Flow.
+requires:
+  - diagnostic_locations

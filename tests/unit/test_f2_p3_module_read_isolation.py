@@ -129,4 +129,5 @@ def test_cli_file_run_denies_module_read_without_warning_regardless_of_the_old_s
     """The CLI file path reports the ordinary diagnostic, exit 1, and never the old warning."""
     result = _run_cli(tmp_path, "import lib\nentry_only = 5\nlib.read_entry()\n", "read_entry() = entry_only\n", strict)
     assert result.returncode == 1 and result.stdout == ""
-    assert result.stderr == "Error: Undefined name: entry_only\n"
+    # R33 S3 (#1279): the location line names the module from the entry path as given (C§5).
+    assert result.stderr == f"Error: Undefined name: entry_only\n  --> {tmp_path / 'lib.genia'}:1:16\n"

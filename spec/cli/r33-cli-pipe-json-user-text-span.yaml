@@ -1,0 +1,18 @@
+id: r33-cli-pipe-json-user-text-span
+name: r33-cli-pipe-json-user-text-span
+category: cli
+description: "A -p failure in the user's text: spans index the typed text, not the wrapper (C\u00a75 P6), with the cause entry."
+requires: [cli_pipe_mode, diagnostics_json, diagnostic_locations]
+input:
+  source: "map(nope)"
+  file: null
+  command: "map(nope)"
+  stdin: "x\n"
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.pipeline.stage_failed\",\"severity\":\"error\",\"message\":\"pipeline stage 2 failed in Flow mode at map(nope) [<pipe>:1]: stage received flow; Undefined name: nope. Pipe mode stages receive a Flow, not one row at a time. Use Flow stages such as map(...), filter(...), head(...), each(...), or keep_some(...); use -c/--command for reducers such as sum or count.\",\"params\":{\"stage\":2,\"mode\":\"Flow\",\"stage_text\":\"map(nope)\",\"received\":\"flow\"},\"span\":{\"file\":\"<pipe>\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":10,\"start_offset\":0,\"end_offset\":9},\"related\":[{\"relation\":\"cause\",\"of\":0,\"code\":\"genia.name.undefined\",\"message\":\"Undefined name: nope\",\"params\":{\"name\":\"nope\"},\"span\":{\"file\":\"<pipe>\",\"line\":1,\"column\":5,\"end_line\":1,\"end_column\":9,\"start_offset\":4,\"end_offset\":8}}]}"
+  exit_code: 1
+notes: |
+  R33 S3 (#1279), design §10 item 8: a pipe-mode JSON record through the S2 runner change (§8.3).

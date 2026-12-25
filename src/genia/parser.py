@@ -144,6 +144,13 @@ class Parser:
             start_pos=start_tok.pos, end_pos=end_tok.end,
         )
 
+    def _span_for_text(self, start: int, length: int) -> SourceSpan:
+        """Span of `length` characters from position `start`, e.g. part of one token."""
+        line, col = self._line_col(start)
+        end_line, end_col = self._line_col(start + max(length - 1, 0))
+        return SourceSpan(self.filename, line, col, end_line, end_col,
+                          start_pos=start, end_pos=start + length)
+
     def merge_spans(self, start: SourceSpan | None, end: SourceSpan | None) -> SourceSpan | None:
         """Span from the start of `start` to the end of `end`; either may be missing."""
         if start is None:
@@ -722,6 +729,11 @@ class Parser:
         return OpenFuncDef(name, clauses, None, span=span, is_declaration=open_tok is not None)
 
     def _try_parse_extend_clause(self, extend_tok: Token) -> OpenExtendDef | None:
+        """Parse `extend alias.name(...) = ...` after `extend`, or None if it is not one.
+
+        The node keeps where the module alias is written (`target_span`) so an undefined
+        alias reports that text (R33, C§4.3).
+        """
         if not (self.at("IDENT") and "." in self.peek().text and self.peek(1).kind == "LPAREN"):
             return None
         qualified_tok = self.eat("IDENT")
@@ -731,9 +743,11 @@ class Parser:
         alias, target_name = parts
         clauses = self._parse_open_clause_list(qualified_tok)
         span = self.merge_spans(self.span_for_tokens(extend_tok, extend_tok), clauses[-1].span)
-        return OpenExtendDef(alias, target_name, clauses, span=span)
+        return OpenExtendDef(alias, target_name, clauses, span=span,
+                             target_span=self._span_for_text(qualified_tok.pos, len(alias)))
 
     def _try_parse_use_stmt(self, use_tok: Token) -> OpenUseDef | None:
+        """Parse `use name from alias with units`, keeping the `from` target's span (C§4.3)."""
         if not self.at("IDENT"):
             return None
         name_tok = self.eat("IDENT")
@@ -753,6 +767,7 @@ class Parser:
         self.eat("IDENT")
         self.skip_newlines()
         contribution_aliases: list[str] = []
+        contribution_spans: list[SourceSpan] = []
         last_tok = base_alias_tok
         while True:
             if not self.at("IDENT"):
@@ -760,12 +775,15 @@ class Parser:
                 raise SyntaxError(f"use ... with expected a contribution module alias, got {bad.text!r} ({bad.kind}) at {bad.pos}")
             last_tok = self.eat("IDENT")
             contribution_aliases.append(last_tok.text)
+            contribution_spans.append(self.span_for_tokens(last_tok, last_tok))
             self.skip_newlines()
             if not self.maybe("COMMA"):
                 break
             self.skip_newlines()
         span = self.merge_spans(self.span_for_tokens(use_tok, use_tok), self.span_for_tokens(last_tok, last_tok))
-        return OpenUseDef(name_tok.text, base_alias_tok.text, name_tok.text, contribution_aliases, span=span)
+        return OpenUseDef(name_tok.text, base_alias_tok.text, name_tok.text, contribution_aliases, span=span,
+                          target_span=self.span_for_tokens(base_alias_tok, base_alias_tok),
+                          contribution_spans=tuple(contribution_spans))
 
     def parse_prefix_annotations(self) -> list[Annotation]:
         annotations: list[Annotation] = []
@@ -1158,6 +1176,8 @@ class Parser:
         return NoneOption(reason, context, span=self.span_for_tokens(none_tok, end))
 
     def parse_expr(self, min_prec: int = 0) -> Node:
+        """Parse an expression by precedence; a call on a parenthesized callee spans its `(`."""
+        prefix_start = self.peek()
         left = self.parse_prefix()
         while True:
             tok = self.peek()
@@ -1170,6 +1190,13 @@ class Parser:
                     break
             if tok.kind == "LPAREN":
                 left = self.finish_call(left)
+                # R33 (C§4.4): a call on a parenthesized callee spans from the grouping `(`, so
+                # the call expression's span is balanced.
+                span = getattr(left, "span", None)
+                if (prefix_start.kind == "LPAREN" and isinstance(left, Call) and span is not None
+                        and span.start_pos > prefix_start.pos):
+                    left.span = self.merge_spans(
+                        self.span_for_tokens(prefix_start, prefix_start), span)
                 continue
             prec = PRECEDENCE.get(tok.kind)
             if prec is None or prec < min_prec:

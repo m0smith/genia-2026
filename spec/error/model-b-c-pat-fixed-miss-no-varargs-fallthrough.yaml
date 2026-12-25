@@ -2,7 +2,7 @@ name: model-b-c-pat-fixed-miss-no-varargs-fallthrough
 id: model-b-c-pat-fixed-miss-no-varargs-fallthrough
 category: error
 description: "Slice C RED (#1269): D1/D3 strata"
-requires: [default_open_functions]
+requires: [default_open_functions, diagnostic_locations]
 input:
   source: |-
     f(0) = 1
@@ -12,6 +12,7 @@ expected:
   stdout: ''
   stderr: |
     Error: No matching case for function f/1 with arguments [5]
+      --> <command>:3:1
   exit_code: 1
 notes: |
   Kind: Model B future-behavior case (fails until Slice C GREEN).

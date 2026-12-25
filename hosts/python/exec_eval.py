@@ -56,7 +56,11 @@ def run_eval_subprocess(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(contents, encoding="utf-8")
             completed = subprocess.run(
-                [sys.executable, str(interpreter_path), str(root / module_entry)],
+                # The entry path is given relative to the temporary root (the working
+                # directory), so the R33 location line names it as the case does. A name
+                # starting with `-` gets `./` so the CLI cannot read it as an option.
+                [sys.executable, str(interpreter_path),
+                 f"./{module_entry}" if module_entry.startswith("-") else module_entry],
                 cwd=str(root), input=stdin if stdin is not None else None,
                 capture_output=True, text=True, encoding="utf-8", env=env,
             )

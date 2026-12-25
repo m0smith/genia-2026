@@ -2,7 +2,7 @@ name: model-b-c-d8-terminal-grouped-miss
 id: model-b-c-d8-terminal-grouped-miss
 category: error
 description: "Slice C RED (#1269): D8 terminal miss"
-requires: [default_open_functions]
+requires: [default_open_functions, diagnostic_locations]
 input:
   source: |-
     f(x) = (0 -> x)
@@ -12,6 +12,7 @@ expected:
   stdout: ''
   stderr: |
     Error: No matching case for function f/1 with arguments [9]
+      --> <command>:3:1
   exit_code: 1
 notes: |
   Kind: Model B future-behavior case (fails until Slice C GREEN).

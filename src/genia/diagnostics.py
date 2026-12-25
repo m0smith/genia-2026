@@ -78,6 +78,10 @@ _LOCATED_CODES = frozenset({
 
 _SEED_ATTR = "__genia_diagnostic__"
 _SPAN_ATTR = "__genia_span__"
+# The span converted when it was recorded, so a retry that replaces the unit before the report
+# is built cannot move or drop the failure's location, and the exception keeps only this small
+# immutable record, never the source text (GREEN re-reviews of #1451).
+_LOCATED_ATTR = "__genia_located__"
 _PHASE_ATTR = "__genia_phase__"
 
 Params = tuple[tuple[str, Any], ...]
@@ -143,6 +147,15 @@ class SourceUnit:
     shift: int
 
 
+def file_unit(original: str, *, display: str, user: bool) -> tuple[str, SourceUnit]:
+    """The text to lex and the unit for text read from a file, without registering it."""
+    text, collapsed = _translate_newlines(original)
+    return text, SourceUnit(
+        display=display, user=user, original=original, collapsed=collapsed,
+        user_range=(0, len(text)), shift=0,
+    )
+
+
 class SourceUnits:
     """The source-unit table for one run or one standalone parse (design §3.2).
 
@@ -159,12 +172,13 @@ class SourceUnits:
         The returned text applies the translation Python's universal-newline reading applies
         (`\\r\\n`, then a lone `\\r`, become `\\n`), so lexing and evaluation are unchanged.
         """
-        text, collapsed = _translate_newlines(original)
-        self._units[key] = SourceUnit(
-            display=display, user=user, original=original, collapsed=collapsed,
-            user_range=(0, len(text)), shift=0,
-        )
+        text, unit = file_unit(original, display=display, user=user)
+        self._units[key] = unit
         return text
+
+    def add(self, key: str, unit: SourceUnit) -> None:
+        """Register a unit built earlier with `file_unit`, e.g. once a load is reserved."""
+        self._units[key] = unit
 
     def register_text(
         self, key: str, text: str, *, display: str, user: bool, shift: int = 0
@@ -233,11 +247,26 @@ def _user_positions(span: SourceSpan, units: SourceUnits) -> Optional[tuple[Sour
     return unit, start - unit.shift, end - unit.shift
 
 
+PIPE_UNIT = "<pipe>"
+
+
+def is_pipe_wrapper_suffix(span: Any, units: SourceUnits) -> bool:
+    """Whether `span` lies in the generated suffix of a registered `-p` wrapper.
+
+    Only text the CLI added after the user's `-p` text qualifies: a span from any other
+    source, or from `<pipe>` text that was never registered, does not (DF1).
+    """
+    if not isinstance(span, SourceSpan) or span.filename != PIPE_UNIT:
+        return False
+    unit = units.get(PIPE_UNIT)
+    return unit is not None and span.start_pos >= unit.user_range[1]
+
+
 def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
     """Whether `span` is a known position in user source (C§5.1)."""
     # Recording and conversion share one rule. A span without known positions is not a
     # usable location (C§10.5), so it never blocks a later known span.
-    return span is not None and _user_positions(span, units) is not None
+    return isinstance(span, SourceSpan) and _user_positions(span, units) is not None
 
 
 def _original_offset(unit: SourceUnit, position: int) -> int:
@@ -317,18 +346,31 @@ def note_span(exc: BaseException, span: Optional[SourceSpan], units: SourceUnits
     A span already set that is not user source (a library parse error's span) is replaced, so
     the innermost user-source node that led to the error wins (C§5.1, R6, R13).
     """
-    if not _is_user_span(span, units):
-        return
+    # Annotation runs while an error unwinds, so it must never raise: a failure here would
+    # replace the error being reported (GREEN review of #1451).
     try:
-        existing = getattr(exc, _SPAN_ATTR, None)
-    except Exception:  # noqa: BLE001
-        return
-    if existing is not None and _is_user_span(existing, units):
-        return
-    try:
+        if not _is_user_span(span, units):
+            return
+        if isinstance(getattr(exc, _LOCATED_ATTR, None), DiagnosticSpan):
+            return
+        located = convert(span, units)
+        if located is None:
+            return
         setattr(exc, _SPAN_ATTR, span)
+        setattr(exc, _LOCATED_ATTR, located)
     except Exception:  # noqa: BLE001
-        pass
+        return
+
+
+def _located(exc: BaseException, raw_span: Any, units: SourceUnits) -> Optional[DiagnosticSpan]:
+    """The span converted when it was recorded, else `raw_span` converted against `units`."""
+    try:
+        located = getattr(exc, _LOCATED_ATTR, None)
+    except Exception:  # noqa: BLE001
+        located = None
+    if isinstance(located, DiagnosticSpan):
+        return located
+    return convert(raw_span, units) if isinstance(raw_span, SourceSpan) else None
 
 
 # --- Construction (design §2.2, §2.3) ------------------------------------------------------
@@ -423,7 +465,7 @@ def _record(exc: BaseException, units: SourceUnits) -> Diagnostic:
     """The record for `exc` alone: code, params, message and span, without related."""
     seed, phase, raw_span = _seed_parts(exc)
     message = _message(exc)
-    span = convert(raw_span, units) if isinstance(raw_span, SourceSpan) else None
+    span = _located(exc, raw_span, units)
     if seed is None:
         return make(f"genia.{phase}.unclassified", message, {}, phase=phase, span=span)
     code, params = seed
@@ -549,3 +591,56 @@ def write_json_line(stream: Any, line: str, *, at_line_start: bool) -> None:
         flush()
     buffer.write(text.encode("utf-8"))
     buffer.flush()
+
+
+# --- Genia type names for `received` (design §4.3, DF5) -------------------------------------
+
+# Names `_runtime_type_name` already gives explicitly; anything else it returns is a host
+# class name (its fallback), which C§4.8 keeps out of params.
+_GENIA_TYPE_NAMES = frozenset({
+    "none", "err", "bool", "int", "decimal", "rational", "float", "symbol", "string", "list",
+    "map", "named-pattern", "flow", "rng", "ref", "process", "sink", "bytes", "zip_entry",
+    "python_handle", "pair", "stdin", "format", "represented", "protected",
+    "declassification-authority", "config-provider", "model-provider", "index-handle",
+    "function", "meta_env", "promise",
+})
+
+# Runtime value classes that reach `_runtime_type_name`'s class-name fallback (DF5 table).
+_CLASS_TYPE_NAMES = {
+    "GeniaCell": "cell",
+    "GeniaSheet": "sheet",
+    "GeniaSeq": "seq",
+    "ModuleValue": "module",
+    "GeniaLifecycleScope": "lifecycle-scope",
+    "GeniaProcessCapability": "process-capability",
+    "GeniaOpenContributionUnit": "open-contribution",
+    "GeniaEmbedProvider": "embed-provider",
+    "GeniaIndexProvider": "index-provider",
+    "GeniaRerankProvider": "rerank-provider",
+    "GeniaRetrieveProvider": "retrieve-provider",
+}
+
+
+def genia_type_name(value: Any) -> str:
+    """The Genia type name of a runtime value, never a host class name (C§4.8, DF5).
+
+    It agrees with `_runtime_type_name` wherever that gives a Genia name, names the other
+    runtime classes Genia exposes, and gives `value` for a foreign host object. Option values
+    are named recursively, as `some(cell)`.
+    """
+    from .values import GeniaOptionSome, _runtime_type_name
+
+    # Computed on the failure path, so it is total: any inspection failure gives `value`.
+    try:
+        if isinstance(value, GeniaOptionSome):
+            return f"some({genia_type_name(value.value)})"
+        name = _runtime_type_name(value)
+        if name in _GENIA_TYPE_NAMES:
+            return name
+        for cls in type(value).__mro__:
+            mapped = _CLASS_TYPE_NAMES.get(cls.__name__)
+            if mapped is not None:
+                return mapped
+    except Exception:  # noqa: BLE001
+        return "value"
+    return "value"

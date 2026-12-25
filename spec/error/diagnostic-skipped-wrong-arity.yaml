@@ -6,10 +6,12 @@ input:
     diagnostic_skipped(1, "name", "blank", {}, 5)
 expected:
   stdout: ""
-  stderr: "Error: No matching function: diagnostic_skipped/5. Available: diagnostic_skipped/4\n"
+  stderr: "Error: No matching function: diagnostic_skipped/5. Available: diagnostic_skipped/4\n  --> <command>:1:1\n"
   exit_code: 1
 notes: |
   issue: 393
   error_phase: eval
   error_category: TypeError
   contract: diagnostic_skipped has arity four.
+requires:
+  - diagnostic_locations

@@ -1,7 +1,7 @@
 name: flow-take-single-use-error
 category: flow
 description: a bounded Flow is still single-use
-requires: [flow_phase_1]
+requires: [flow_phase_1, diagnostic_locations]
 input:
   source: |
     x = stdin |> lines |> take(1)
@@ -10,5 +10,5 @@ input:
   stdin: "a\nb\n"
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Explicit bridge mode at collect [<command>:3]: stage received flow; Flow has already been consumed\n"
+  stderr: "Error: pipeline stage 1 failed in Explicit bridge mode at collect [<command>:3]: stage received flow; Flow has already been consumed\n  --> <command>:3:6\n"
   exit_code: 1

@@ -6,9 +6,11 @@ input:
     undefined_name
 expected:
   stdout: ""
-  stderr: "Error: Undefined name: undefined_name\n"
+  stderr: "Error: Undefined name: undefined_name\n  --> <command>:1:1\n"
   exit_code: 1
 notes: |
   error_phase: eval
   error_category: NameError
   message_source: spec/eval/error-undefined-name.yaml (passing)
+requires:
+  - diagnostic_locations

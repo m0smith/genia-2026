@@ -17,10 +17,11 @@ input:
           lib.read_entry()
 expected:
   stdout: ""
-  stderr: "Error: Undefined name: entry_only\n"
+  stderr: "Error: Undefined name: entry_only\n  --> lib.genia:1:16\n"
   exit_code: 1
 requires:
   - multi_file_eval
+  - diagnostic_locations
 notes: |
   error_phase: eval
   error_category: NameError

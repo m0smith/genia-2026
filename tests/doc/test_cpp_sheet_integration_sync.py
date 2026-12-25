@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from tests.r33_s3_locations import requires_before_s3
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC_ROOT = ROOT / "spec"
@@ -78,7 +79,8 @@ def test_original_sheet_cases_keep_their_capability_gate():
         if "sheet_values" in spec.requires and "sheet_relational" not in spec.requires
     ]
     assert len(original) == 46
-    assert {spec.requires for spec in original} == {
+    # R33 S3 (#1279) adds `diagnostic_locations` to cases whose stderr gains a location line.
+    assert {requires_before_s3(spec.name, spec.requires) for spec in original} == {
         ("sheet_values",),
         ("flow_phase_1", "sheet_values"),
     }

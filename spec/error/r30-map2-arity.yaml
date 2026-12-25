@@ -5,5 +5,7 @@ input:
     map2((x) -> x, [1], [2])
 expected:
   stdout: ""
-  stderr: "Error: lambda expected 1 args, got 2\n"
+  stderr: "Error: lambda expected 1 args, got 2\n  --> <command>:1:1\n"
   exit_code: 1
+requires:
+  - diagnostic_locations

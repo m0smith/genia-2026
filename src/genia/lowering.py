@@ -424,6 +424,7 @@ def lower_node(node: Node) -> IrNode:
             node.target_name,
             [_lower_open_clause(clause) for clause in node.clauses],
             span=node.span,
+            target_span=node.target_span,
         )
     if isinstance(node, OpenUseDef):
         return IrOpenUse(
@@ -432,6 +433,8 @@ def lower_node(node: Node) -> IrNode:
             node.target_name,
             list(node.contribution_module_aliases),
             span=node.span,
+            target_span=node.target_span,
+            contribution_spans=tuple(node.contribution_spans),
         )
     if isinstance(node, ShellStage):
         return IrShellStage(node.command, span=node.span)

@@ -20,6 +20,7 @@ if __package__ in (None, ""):
     from genia.equality import genia_equal
     from genia.environment import Env
     from genia.errors import GeniaQuietBrokenPipe
+    from genia import diagnostics
     from genia.ast_nodes import (
         Assign, Binary, Block, Boolean, Call, CaseClause, CaseExpr, Delay,
         GlobPattern, Lambda, ListLiteral, ListPattern, MapLiteral, MapPattern,
@@ -47,7 +48,7 @@ if __package__ in (None, ""):
         make_none, symbol, truthy,
     )
     from genia.callable import (
-        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, TailCall, invoke_callable as _invoke_callable,
+        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, TailCall, _no_case_error, invoke_callable as _invoke_callable,
         _callable_explicitly_handles_some,
         GeniaLinkedOpenFunction, GeniaOpenContributionUnit, GeniaOpenFunction, OpenClauseRecord,
         OpenFunctionDuplicateSelectionError, OpenFunctionIncompatibleContributionError,
@@ -66,6 +67,7 @@ else:
     from .equality import genia_equal
     from .environment import Env
     from .errors import GeniaQuietBrokenPipe
+    from . import diagnostics
     from .ast_nodes import (
         Assign, Binary, Block, Boolean, Call, CaseClause, CaseExpr, Delay,
         GlobPattern, Lambda, ListLiteral, ListPattern, MapLiteral, MapPattern,
@@ -93,7 +95,7 @@ else:
         make_none, symbol, truthy,
     )
     from .callable import (
-        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, TailCall, invoke_callable as _invoke_callable,
+        DebugHooks, NOOP_DEBUG_HOOKS, GeniaFunction, GeniaFunctionGroup, GeniaClosedFunction, TailCall, _no_case_error, invoke_callable as _invoke_callable,
         _callable_explicitly_handles_some,
         GeniaLinkedOpenFunction, GeniaOpenContributionUnit, GeniaOpenFunction, OpenClauseRecord,
         OpenFunctionDuplicateSelectionError, OpenFunctionIncompatibleContributionError,
@@ -943,6 +945,7 @@ class Evaluator:
         return len(candidates) == 1 and candidates[0].body is body
 
     def eval_case_expr(self, args: tuple[Any, ...], case_expr: IrCase, fn_name: str | None = None) -> Any:
+        """Select the first matching clause; a miss is tagged `genia.match.no_case` (C§4.4)."""
         for clause in case_expr.clauses:
             try:
                 match_env = self.match_pattern(clause.pattern, args)
@@ -957,25 +960,34 @@ class Evaluator:
                 continue
             return Evaluator(local, self.debug_hooks, self.debug_mode).eval_tail(clause.result)
         if fn_name is not None:
-            raise RuntimeError(
-                f"No matching case for function {fn_name}/{len(args)} with arguments {_format_args_for_diagnostic(args)}"
+            raise _no_case_error(
+                lambda rendered: f"No matching case for function {fn_name}/{len(args)} with arguments {rendered}",
+                function=fn_name, args=args,
             )
-        raise RuntimeError(f"No matching case for arguments {_format_args_for_diagnostic(args)}")
+        raise _no_case_error(
+            lambda rendered: f"No matching case for arguments {rendered}", function=None, args=args)
 
     def eval_tail(self, node: IrNode) -> Any:
-        if isinstance(node, IrCall):
-            return self.eval_call(node, tail_position=True)
-        if isinstance(node, IrPipeline):
-            return self.eval_pipeline(node, tail_position=True)
-        if isinstance(node, IrBlock):
-            local = Env(self.env)
-            ev = Evaluator(local, self.debug_hooks, self.debug_mode)
-            for expr in node.exprs[:-1]:
-                ev.eval(expr)
-            if not node.exprs:
-                return OPTION_NONE
-            return ev.eval_tail(node.exprs[-1])
-        return self.eval(node)
+        """Evaluate `node` in tail position; record its span on a failure (R33 design §3.4)."""
+        try:
+            if isinstance(node, IrCall):
+                return self.eval_call(node, tail_position=True)
+            if isinstance(node, IrPipeline):
+                return self.eval_pipeline(node, tail_position=True)
+            if isinstance(node, IrBlock):
+                local = Env(self.env)
+                ev = Evaluator(local, self.debug_hooks, self.debug_mode)
+                for expr in node.exprs[:-1]:
+                    ev.eval(expr)
+                if not node.exprs:
+                    return OPTION_NONE
+                return ev.eval_tail(node.exprs[-1])
+            return self.eval(node)
+        except GeniaQuietBrokenPipe:
+            raise
+        except Exception as exc:
+            diagnostics.note_span(exc, getattr(node, "span", None), self.env.source_units())
+            raise
 
     def eval_call(self, node: IrCall, tail_position: bool) -> Any:
         """Evaluate a call: arguments left to right (spreads expanded), then the callee.
@@ -996,12 +1008,15 @@ class Evaluator:
                 args.append(self.eval(arg_node))
 
         if isinstance(node.fn, IrVar):
-            name = node.fn.name
-            fn = self._resolve_identifier(name, len(args))
+            fn = self._resolve_named(node.fn, len(args))
         else:
             fn = self.eval(node.fn)
 
-        return self.invoke_callable(fn, args, tail_position=tail_position, callee_node=node.fn)
+        result = self.invoke_callable(fn, args, tail_position=tail_position, callee_node=node.fn)
+        if tail_position and isinstance(result, TailCall) and result.span is None:
+            result.span = node.span
+            result.span_env = self.env
+        return result
 
     def _pipeline_stage_name(self, node: IrNode) -> str | None:
         if isinstance(node, IrShellStage):
@@ -1113,6 +1128,10 @@ class Evaluator:
         An unreadable preservation marker is treated as absent. Inspect the
         actual exception type without invoking its attribute hooks.
         """
+        # A host or library stage fails without a user-source frame of its own: the stage is
+        # the user-source node that led into it (C§5.1). Recorded before the preservation
+        # checks, so a preserved error gets it too; an inner user-source span still wins.
+        diagnostics.note_span(exc, getattr(node, "span", None), self.env.source_units())
         try:
             if getattr(exc, "_genia_preserve_pipeline_error", False):
                 return exc
@@ -1140,9 +1159,25 @@ class Evaluator:
         if message:
             rendered += f"; {message}"
         try:
-            return exc_type(rendered)
+            wrapped = exc_type(rendered)
         except Exception:  # pragma: no cover - defensive fallback
-            return RuntimeError(rendered)
+            wrapped = RuntimeError(rendered)
+        # R33 (C§4.5, design §4.3): the stage failure's code and params, and the stage's span.
+        # The `-p` wrapper's own `_pipe_run` step (the synthetic suffix, which is not user
+        # source) is shown as `run`, the name the CLI help gives it (DF1). A `_pipe_run` the
+        # user wrote keeps its spelling, matching the message.
+        units = self.env.source_units()
+        if stage_text == "_pipe_run" and diagnostics.is_pipe_wrapper_suffix(getattr(node, "span", None), units):
+            stage_text = "run"
+        diagnostics.tag(
+            wrapped, "genia.pipeline.stage_failed",
+            stage=stage_index + 1,
+            mode=mode_text[: -len(" mode")] if mode_text.endswith(" mode") else mode_text,
+            stage_text=stage_text,
+            received=diagnostics.genia_type_name(stage_input),
+        )
+        diagnostics.note_span(wrapped, getattr(node, "span", None), units)
+        return wrapped
 
     def eval_pipeline(self, node: IrPipeline, tail_position: bool) -> Any:
         """Apply stages in order, chaining new wrappers and keeping preserved errors intact.
@@ -1170,6 +1205,10 @@ class Evaluator:
                 raise wrapped from exc
             if isinstance(result, TailCall) and result.stage_error is None:
                 result.stage_error = partial(self._deferred_stage_error, index, stage, stage_value)
+                if result.span is None:
+                    # R33 (C§5.1 row 3): a failure after this stage returned reports the stage.
+                    result.span = getattr(stage, "span", None)
+                    result.span_env = self.env
             stage_value = result
         return stage_value
 
@@ -1240,15 +1279,14 @@ class Evaluator:
                     args.append(self.eval(arg_node))
 
             if isinstance(node.fn, IrVar):
-                name = node.fn.name
-                fn = self._resolve_identifier(name, len(args) + 1)
+                fn = self._resolve_named(node.fn, len(args) + 1)
             else:
                 fn = self.eval(node.fn)
 
             return invoke_with_pipeline_option_lifting(fn, args, node.fn)
 
         if isinstance(node, IrVar):
-            fn_value = self._resolve_identifier(node.name, 1)
+            fn_value = self._resolve_named(node, 1)
         else:
             fn_value = self.eval(node)
         return invoke_with_pipeline_option_lifting(fn_value, [], node)
@@ -1305,6 +1343,20 @@ class Evaluator:
         if was_some and not isinstance(out, (GeniaOptionSome, GeniaOptionNone, GeniaOptionErr)):
             out = GeniaOptionSome(out, stage_value.context)
         return out
+
+    def _resolve_named(self, var: IrVar, autoload_arity: int) -> Any:
+        """Resolve a callee written as a name; a failure records the name's span (C§4.3).
+
+        The call itself is never evaluated through `eval`, so without this the span hook would
+        see the call, not the name reference (R33 design §4.2).
+        """
+        try:
+            return self._resolve_identifier(var.name, autoload_arity)
+        except GeniaQuietBrokenPipe:
+            raise
+        except Exception as exc:
+            diagnostics.note_span(exc, var.span, self.env.source_units())
+            raise
 
     def _resolve_identifier(self, name: str, autoload_arity: int) -> Any:
         """Resolve identifier `name` in the evaluating scope, retrying one autoload.
@@ -1434,9 +1486,17 @@ class Evaluator:
         )
 
     def eval(self, node: IrNode) -> Any:
+        """Evaluate `node`; a failure records the innermost user-source span (R33 design §3.4)."""
         if self.debug_mode:
             self.debug_hooks.before_node(node, self.env)
-        result = self._eval_impl(node)
+        try:
+            result = self._eval_impl(node)
+        except GeniaQuietBrokenPipe:
+            raise
+        except Exception as exc:
+            # R33 (design §3.4): the innermost user-source node records its span.
+            diagnostics.note_span(exc, getattr(node, "span", None), self.env.source_units())
+            raise
         if self.debug_mode:
             self.debug_hooks.after_node(node, self.env, result)
         return result
@@ -1534,13 +1594,22 @@ class Evaluator:
             internal_access = self.env.internal_access
 
             def fn(*args):
+                """Run the lambda; a plain-lambda arity miss is tagged `genia.match.no_case` (R14)."""
                 frame = Env(closure, internal_access=internal_access)
                 if pattern is None:
                     if rest_param is None:
                         if len(args) != len(params):
-                            raise TypeError(f"lambda expected {len(params)} args, got {len(args)}")
+                            raise diagnostics.tag(
+                                TypeError(f"lambda expected {len(params)} args, got {len(args)}"),
+                                "genia.match.no_case", arity=len(args),
+                                expected_arity=len(params), at_least=False,
+                            )
                     elif len(args) < len(params):
-                        raise TypeError(f"lambda expected at least {len(params)} args, got {len(args)}")
+                        raise diagnostics.tag(
+                            TypeError(f"lambda expected at least {len(params)} args, got {len(args)}"),
+                            "genia.match.no_case", arity=len(args),
+                            expected_arity=len(params), at_least=True,
+                        )
                     for p, a in zip(params, args):
                         frame.set(p, a)
                     if rest_param is not None:
@@ -1548,7 +1617,10 @@ class Evaluator:
                 else:
                     match_env = Evaluator(closure, self.debug_hooks, self.debug_mode).match_lambda_pattern(pattern, args)
                     if match_env is None:
-                        raise RuntimeError(f"No matching case for arguments {_format_args_for_diagnostic(args)}")
+                        raise _no_case_error(
+                            lambda rendered: f"No matching case for arguments {rendered}",
+                            function=None, args=args,
+                        )
                     for name, value in match_env.items():
                         frame.set(name, value)
                 return Evaluator(frame, self.debug_hooks, self.debug_mode).eval(body)
@@ -1642,7 +1714,11 @@ class Evaluator:
             self.env.set(node.name, open_fn, assignable=True)
             return open_fn
         if isinstance(node, IrOpenContribution):
-            target_module = self.env.get(node.target_module_alias)
+            try:
+                target_module = self.env.get(node.target_module_alias)
+            except NameError as exc:
+                diagnostics.note_span(exc, node.target_span, self.env.source_units())
+                raise
             if not isinstance(target_module, ModuleValue):
                 raise OpenFunctionTargetNotOpenError(node.target_module_alias)
             target = target_module.get_export(node.target_name)
@@ -1666,7 +1742,11 @@ class Evaluator:
             return unit
         if isinstance(node, IrOpenUse):
             self.env.check_rebind_target(node.local_name)
-            base_module = self.env.get(node.target_module_alias)
+            try:
+                base_module = self.env.get(node.target_module_alias)
+            except NameError as exc:
+                diagnostics.note_span(exc, node.target_span, self.env.source_units())
+                raise
             if not isinstance(base_module, ModuleValue):
                 raise OpenFunctionTargetNotOpenError(node.target_module_alias)
             base = base_module.get_export(node.target_name)
@@ -1681,8 +1761,14 @@ class Evaluator:
                 raise OpenFunctionTargetNotOpenError(f"{node.target_module_alias}.{node.target_name}")
             seen_unit_module_ids: set[str] = set()
             units: list[GeniaOpenContributionUnit] = []
-            for contrib_alias in node.contribution_module_aliases:
-                contrib_module = self.env.get(contrib_alias)
+            for index, contrib_alias in enumerate(node.contribution_module_aliases):
+                try:
+                    contrib_module = self.env.get(contrib_alias)
+                except NameError as exc:
+                    if index < len(node.contribution_spans):
+                        diagnostics.note_span(
+                            exc, node.contribution_spans[index], self.env.source_units())
+                    raise
                 if not isinstance(contrib_module, ModuleValue):
                     raise OpenFunctionIncompatibleContributionError(base.interface_key, contrib_alias)
                 if isinstance(base, FrozenOrdinaryBase):

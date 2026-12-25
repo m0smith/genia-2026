@@ -26,7 +26,8 @@ from .pattern_match import (
     IrPatTuple,
 )
 
-_SPAN_FIELDS = frozenset({"span"})
+# Location metadata, never part of a structural key (R33 adds the R20 alias locations).
+_SPAN_FIELDS = frozenset({"span", "target_span", "contribution_spans"})
 
 # Nodes whose structure is known and walked field-by-field. Host-local optimized
 # nodes (`IrListTraversalLoop`) are deliberately absent: they never appear in

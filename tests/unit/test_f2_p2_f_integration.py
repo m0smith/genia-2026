@@ -36,7 +36,10 @@ def test_cli_file_mode_denies_module_read_of_entry_name(tmp_path):
     """The CLI file path registers E: the module read of an entry name is the ordinary name error, no warning."""
     result = run_cli(tmp_path)
     assert result.returncode == 1
-    assert result.stderr == "Error: Undefined name: shared_name\n" and result.stdout == ""
+    # R33 S3 (#1279): the location line names the module from the entry path as given (C§5).
+    assert result.stderr == (
+        f"Error: Undefined name: shared_name\n  --> {tmp_path / 'lib.genia'}:3:16\n"
+    ) and result.stdout == ""
 
 
 def test_cli_command_mode_runs_in_a_registered_entry_with_unit_reflection(tmp_path):

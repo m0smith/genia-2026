@@ -35,7 +35,8 @@ from tests.spec.test_model_b_slice_c_red import (
 # supported name. Slice E2.4 RED (issue #1250) adds `closed_functions`, staged `unsupported`.
 # R32 E32-6 (issue #1393) adds `datastore_tabular`, enabled by the E32-9 SQLite proof.
 # R33 S2 (issue #1279) adds `diagnostics_json`, staged at RED and supported at GREEN.
-GREEN_CAPABILITY_MAP_NAMES = 43
+# R33 S3 (issue #1279) adds `diagnostic_locations` the same way.
+GREEN_CAPABILITY_MAP_NAMES = 44
 
 
 def _specs():

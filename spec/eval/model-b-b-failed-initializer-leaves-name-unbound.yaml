@@ -6,7 +6,8 @@ input:
     x =: undefined_name
 expected:
   stdout: ""
-  stderr: "Error: Undefined name: undefined_name\n"
+  stderr: "Error: Undefined name: undefined_name\n  --> <command>:1:6\n"
   exit_code: 1
 requires:
   - immutable_bindings
+  - diagnostic_locations

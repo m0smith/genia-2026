@@ -6,5 +6,7 @@ input:
     [1] |> map(nope)
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at map(nope) [<command>:1]: stage received list; Undefined name: nope\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at map(nope) [<command>:1]: stage received list; Undefined name: nope\n  --> <command>:1:8\n"
   exit_code: 1
+requires:
+  - diagnostic_locations

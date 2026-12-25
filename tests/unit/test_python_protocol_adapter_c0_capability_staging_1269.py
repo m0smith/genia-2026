@@ -86,7 +86,9 @@ CURRENT_R29_CAPABILITY_MAP = {**GREEN_CAPABILITY_MAP, "closed_functions": "suppo
 PHASE_MAP = {**CURRENT_R29_CAPABILITY_MAP, "lifecycle": "supported", "datastore_core": "supported",
              "datastore_tabular": "supported",
              # R33 S2 (issue #1279): staged `unsupported` at RED, supported at GREEN.
-             "diagnostics_json": "supported"}
+             "diagnostics_json": "supported",
+             # R33 S3 (issue #1279): staged `unsupported` at RED, supported at GREEN.
+             "diagnostic_locations": "supported"}
 
 
 def _stage(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
@@ -130,7 +132,7 @@ def test_phase_capability_map_equals_the_expected_map_and_keeps_history_unchange
     claimed = _python_claimed_capabilities()
     assert claimed == PHASE_MAP
     assert {
-        k: v for k, v in claimed.items() if k not in ("default_open_functions", "closed_functions", "sheet_values", "sheet_relational", "lifecycle", "datastore_core", "datastore_tabular", "diagnostics_json")
+        k: v for k, v in claimed.items() if k not in ("default_open_functions", "closed_functions", "sheet_values", "sheet_relational", "lifecycle", "datastore_core", "datastore_tabular", "diagnostics_json", "diagnostic_locations")
     } == PRE_C0_CAPABILITY_MAP
 
 

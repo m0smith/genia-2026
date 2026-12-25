@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 SourceSpan = Any
@@ -295,6 +295,9 @@ class OpenExtendDef(Node):
     target_name: str
     clauses: list[CaseClause]
     span: SourceSpan | None = None
+    # R33 (C§4.3): where the module alias is written, for an undefined-name span. Location
+    # metadata only: not part of equality or structural keys.
+    target_span: SourceSpan | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -306,6 +309,10 @@ class OpenUseDef(Node):
     target_name: str
     contribution_module_aliases: list[str]
     span: SourceSpan | None = None
+    # R33 (C§4.3): where the `from` target and each `with` alias are written, for an
+    # undefined-name span. Location metadata only: not part of equality or structural keys.
+    target_span: SourceSpan | None = field(default=None, compare=False)
+    contribution_spans: tuple[SourceSpan, ...] = field(default=(), compare=False)
 
 
 @dataclass

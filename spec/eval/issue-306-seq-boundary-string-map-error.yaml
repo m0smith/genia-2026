@@ -5,5 +5,7 @@ input:
     "abc" |> map((x) -> x)
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at map((x) -> ...) [<command>:1]: stage received string; map expected a Seq-compatible value (list or Flow); received string.\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at map((x) -> ...) [<command>:1]: stage received string; map expected a Seq-compatible value (list or Flow); received string.\n  --> <command>:1:10\n"
   exit_code: 1
+requires:
+  - diagnostic_locations

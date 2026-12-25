@@ -8,4 +8,7 @@ expected:
   stdout: ""
   stderr: |
     Error: No matching case for function first/1 with arguments [<flow evolve ready>]
+      --> <command>:2:1
   exit_code: 1
+requires:
+  - diagnostic_locations

@@ -2,7 +2,7 @@ name: model-b-c-hdr-guard-error
 id: model-b-c-hdr-guard-error
 category: eval
 description: "Slice C RED (#1269): C1/C6 guard error propagates"
-requires: [default_open_functions]
+requires: [default_open_functions, diagnostic_locations]
 input:
   source: |-
     t(s, r) = { print(s); r }
@@ -15,6 +15,7 @@ expected:
     a
   stderr: |
     Error: Undefined name: undefined_guard
+      --> <command>:3:8
   exit_code: 1
 notes: |
   Kind: Model B future-behavior case (fails until Slice C GREEN).

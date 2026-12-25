@@ -1,6 +1,6 @@
 name: flow-error-propagation-sum-on-flow
 category: flow
-requires: [flow_phase_1]
+requires: [flow_phase_1, diagnostic_locations]
 input:
   source: |
     stdin |> lines |> map(parse_int) |> sum |> collect
@@ -9,7 +9,5 @@ input:
     2
 expected:
   stdout: ""
-  stderr: 'Error: pipeline stage 3 failed in Flow mode at sum [<command>:1]: stage received flow; sum expected a list, received flow
-
-    '
+  stderr: "Error: pipeline stage 3 failed in Flow mode at sum [<command>:1]: stage received flow; sum expected a list, received flow\n  --> <command>:1:37\n"
   exit_code: 1

@@ -215,9 +215,13 @@ def run_source(
     state = env.debug_state_scope()
     effective_hooks = debug_hooks or state.debug_hooks or NOOP_DEBUG_HOOKS
     effective_debug_mode = debug_mode or state.debug_mode
-    tokens = lex(source)
-    parser = Parser(tokens, source=source, filename=filename)
-    ast_nodes = parser.parse_program()
+    try:
+        tokens = lex(source)
+        parser = Parser(tokens, source=source, filename=filename)
+        ast_nodes = parser.parse_program()
+    except Exception as exc:
+        diagnostics.note_phase(exc, "parse")  # R33 design §2.4
+        raise
     ir_nodes = lower_program(ast_nodes)
     assert_portable_core_ir(ir_nodes)
     ir_nodes = optimize_program(ir_nodes, debug=os.getenv("GENIA_DEBUG_OPT", "") == "1")
@@ -227,15 +231,26 @@ def run_source(
     env.internal_access = previous_internal_access or internal_access
     try:
         result = Evaluator(env, debug_hooks=effective_hooks, debug_mode=effective_debug_mode).eval_program(ir_nodes)
+    except Exception as exc:
+        diagnostics.note_phase(exc, "eval")  # R33 design §2.4
+        raise
     finally:
         env.internal_access = previous_internal_access
     return _normalize_absence(result)
 
 
-def _scan_pipe_mode_reserved_usage(node: Node, bound_names: set[str]) -> tuple[bool, bool]:
-    """Return whether unbound stdin/run identifiers appear in a pipe stage expression."""
+def _scan_pipe_mode_reserved_usage(node: Node, bound_names: set[str]) -> tuple[Any, Any]:
+    """Find unbound `stdin`/`run` identifiers in a pipe stage expression.
+
+    Returns a pair (stdin, run): each is the first offending `Var` (so its span can be
+    reported, R33 design §4.3), or a falsy value when that name is not used unbound.
+    """
     if isinstance(node, Var):
-        return node.name == "stdin" and node.name not in bound_names, node.name == "run" and node.name not in bound_names
+        # R33 (design §4.3): the offending Var itself, so its span can be reported.
+        return (
+            node if node.name == "stdin" and node.name not in bound_names else None,
+            node if node.name == "run" and node.name not in bound_names else None,
+        )
 
     if isinstance(node, Lambda):
         nested_bound = set(bound_names)
@@ -304,7 +319,8 @@ def _pattern_bound_names(pattern: Node) -> set[str]:
     return set()
 
 
-def _scan_pipe_mode_reserved_usage_value(value: Any, bound_names: set[str]) -> tuple[bool, bool]:
+def _scan_pipe_mode_reserved_usage_value(value: Any, bound_names: set[str]) -> tuple[Any, Any]:
+    """`_scan_pipe_mode_reserved_usage` for a node field: a node, a sequence, or a leaf."""
     if isinstance(value, Node):
         return _scan_pipe_mode_reserved_usage(value, bound_names)
     if isinstance(value, (list, tuple)):
@@ -320,23 +336,80 @@ def _scan_pipe_mode_reserved_usage_value(value: Any, bound_names: set[str]) -> t
     return False, False
 
 
-def _validate_pipe_mode_expr(source: str) -> None:
-    tokens = lex(source)
-    parser = Parser(tokens, source=source, filename="<pipe>")
-    ast_nodes = parser.parse_program()
+def _pipe_shape_error(message: str, node: Any, units: Any) -> ValueError:
+    """A wrong-shaped `-p` text error: `genia.parse.unclassified`, with the node's span (R5)."""
+    exc = ValueError(message)
+    diagnostics.note_phase(exc, "parse")
+    if units is not None and node is not None:
+        diagnostics.note_span(exc, getattr(node, "span", None), units)
+    return exc
+
+
+def _validate_pipe_mode_expr(source: str, units: Any = None) -> None:
+    """Check that `-p` text is one stage expression without `stdin` or `run` (R5).
+
+    Each shape error is parse-phase and, when `units` is given, carries the offending node's
+    span in the user's text.
+    """
+    try:
+        tokens = lex(source)
+        parser = Parser(tokens, source=source, filename="<pipe>")
+        ast_nodes = parser.parse_program()
+    except Exception as exc:
+        diagnostics.note_phase(exc, "parse")
+        raise
     if len(ast_nodes) != 1 or not isinstance(ast_nodes[0], ExprStmt):
-        raise ValueError("-p/--pipe expects a single stage expression")
+        # No statement: no span. One non-expression statement: it. Two or more: the second.
+        culprit = None if not ast_nodes else ast_nodes[0] if len(ast_nodes) == 1 else ast_nodes[1]
+        raise _pipe_shape_error("-p/--pipe expects a single stage expression", culprit, units)
 
-    uses_stdin, uses_run = _scan_pipe_mode_reserved_usage(ast_nodes[0].expr, set())
-    if uses_stdin:
-        raise ValueError("-p/--pipe stage expression must omit stdin; it is added automatically")
-    if uses_run:
-        raise ValueError("-p/--pipe stage expression must omit run; it is added automatically")
+    stdin_node, run_node = _scan_pipe_mode_reserved_usage(ast_nodes[0].expr, set())
+    if stdin_node:
+        raise _pipe_shape_error(
+            "-p/--pipe stage expression must omit stdin; it is added automatically", stdin_node, units)
+    if run_node:
+        raise _pipe_shape_error(
+            "-p/--pipe stage expression must omit run; it is added automatically", run_node, units)
 
 
-def _wrap_pipe_mode_expr(source: str) -> str:
-    _validate_pipe_mode_expr(source)
-    return f"stdin |> lines |> {source} |> _pipe_run"
+_PIPE_PREFIX = "stdin |> lines |> "
+
+
+def _wrap_pipe_mode_expr(source: str, units: Any = None) -> str:
+    """Validate `-p` text and wrap it as `stdin |> lines |> <text> |> _pipe_run`."""
+    _validate_pipe_mode_expr(source, units)
+    return f"{_PIPE_PREFIX}{source} |> _pipe_run"
+
+
+def _read_entry_source(env: Env, program_path: str) -> tuple[str, str]:
+    """Read the entry file, register it as a user unit and return its text and parser key.
+
+    The unit's display name is the path as given (C§5); the key stays the resolved path. A
+    failure to read the file is tagged `load` and has no span (C§5.1).
+    """
+    # Read first, then resolve, both inside the load boundary: a path that cannot be opened
+    # or resolved (e.g. a symlink loop) is a load failure with the open's own error class.
+    try:
+        original = diagnostics.read_source(program_path)
+        key = str(Path(program_path).resolve())
+    except Exception as exc:
+        diagnostics.note_phase(exc, "load")
+        raise
+    return env.source_units().register_file(key, original, display=program_path, user=True), key
+
+
+def _split_pipe_mode_message(base: str, text: str) -> tuple[str, tuple[str, ...]]:
+    """Split `-p` text into its message and the guidance lines it adds (`help`, R5).
+
+    Guidance a branch puts on later lines becomes `help`; guidance on the same line stays in
+    the message, so no line is split. The base message's own text is never split.
+    """
+    if text.startswith(base + "\n"):
+        return base, tuple(text[len(base) + 1:].split("\n"))
+    if text != base and "\n" in text and base not in text:
+        first, rest = text.split("\n", 1)
+        return first, tuple(rest.split("\n"))
+    return text, ()
 
 
 def _emit_result(env: Env, value: Any) -> None:
@@ -560,17 +633,19 @@ def _check_mode_accepts_diagnostic_options(
 
 
 def _report_error(env: "Env", exc: BaseException, mode: "ExecutionMode", *,
-                  reword: Optional[Callable[[str], str]] = None) -> None:
+                  reword: Optional[Callable[[str], tuple[str, tuple[str, ...]]]] = None) -> None:
     """Report a program error from file, -c or -p mode in the selected format (design §6.3).
 
-    The record is built once, so the exception is rendered once (A7). `reword`, when given,
-    turns the record's message into the mode's own text (the `-p` guidance wording).
+    The record is built once against the run's source units, so the exception is rendered
+    once (A7). `reword`, when given, turns the record's message into the mode's own message
+    and `help` lines (the `-p` guidance, R5).
     """
     from dataclasses import replace
 
-    diag = diagnostics.build(exc, units=diagnostics.SourceUnits(), related_limit=mode.related_limit)
+    diag = diagnostics.build(exc, units=env.source_units(), related_limit=mode.related_limit)
     if reword is not None:
-        diag = replace(diag, message=reword(diag.message))
+        message, help_lines = reword(diag.message)
+        diag = replace(diag, message=message, help=tuple(help_lines))
     if mode.error_format != "json":
         _emit_error(env, "\n".join(diagnostics.render_human(diag)))
         return
@@ -793,7 +868,11 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         assert mode.source is not None
         env = make_program_env(cli_args=mode.script_args)
         try:
-            wrapped_source = _wrap_pipe_mode_expr(mode.source)
+            units = env.source_units()
+            units.register_text("<pipe>", mode.source, display="<pipe>", user=True)
+            wrapped_source = _wrap_pipe_mode_expr(mode.source, units)
+            units.register_text(
+                "<pipe>", mode.source, display="<pipe>", user=True, shift=len(_PIPE_PREFIX))
             run_source(wrapped_source, env, filename="<pipe>")
             return 0
         except GeniaQuietBrokenPipe:
@@ -802,7 +881,8 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
             stage_expr = mode.source
             _report_error(
                 env, e, mode,
-                reword=lambda message: _format_pipe_mode_message(message, stage_expr=stage_expr),
+                reword=lambda message: _split_pipe_mode_message(
+                    message, _format_pipe_mode_message(message, stage_expr=stage_expr)),
             )
             return 1
 
@@ -810,6 +890,7 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         assert mode.source is not None
         env = make_program_env(cli_args=mode.script_args)
         try:
+            env.source_units().register_text("<command>", mode.source, display="<command>", user=True)
             run_result = run_source(mode.source, env, filename="<command>")
             result = _resolve_program_result(run_result, env)
             if result is not None and not _is_nil_none(result):
@@ -825,8 +906,8 @@ def _run_execution_mode(mode: ExecutionMode) -> int:
         assert mode.program_path is not None
         env = make_program_env(cli_args=mode.script_args)
         try:
-            with open(mode.program_path, "r", encoding="utf-8") as f:
-                run_result = run_source(f.read(), env, filename=str(Path(mode.program_path).resolve()))
+            source, key = _read_entry_source(env, mode.program_path)
+            run_result = run_source(source, env, filename=key)
             result = _resolve_program_result(run_result, env)
             if result is not None and not _is_nil_none(result):
                 _emit_result(env, result)

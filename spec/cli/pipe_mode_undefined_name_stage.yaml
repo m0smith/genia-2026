@@ -2,7 +2,7 @@ id: pipe_mode_undefined_name_stage
 name: pipe_mode_undefined_name_stage
 category: cli
 description: Pipe mode wraps an undefined stage name with generic Flow-stage guidance.
-requires: [cli_pipe_mode]
+requires: [cli_pipe_mode, diagnostic_locations]
 input:
   source: "undefined_fn"
   file: null
@@ -12,5 +12,5 @@ input:
   debug_stdio: false
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 2 failed in Flow mode at undefined_fn [<pipe>:1]: stage received flow; Undefined name: undefined_fn. Pipe mode stages receive a Flow, not one row at a time. Use Flow stages such as map(...), filter(...), head(...), each(...), or keep_some(...); use -c/--command for reducers such as sum or count."
+  stderr: "Error: pipeline stage 2 failed in Flow mode at undefined_fn [<pipe>:1]: stage received flow; Undefined name: undefined_fn. Pipe mode stages receive a Flow, not one row at a time. Use Flow stages such as map(...), filter(...), head(...), each(...), or keep_some(...); use -c/--command for reducers such as sum or count.\n  --> <pipe>:1:1"
   exit_code: 1

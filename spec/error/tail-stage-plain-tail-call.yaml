@@ -9,5 +9,7 @@ input:
     f()
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at g [<command>:3]: stage received int; exact division by zero\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at g [<command>:3]: stage received int; exact division by zero\n  --> <command>:3:12\n"
   exit_code: 1
+requires:
+  - diagnostic_locations

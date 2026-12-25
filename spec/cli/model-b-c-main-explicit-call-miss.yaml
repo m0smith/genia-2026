@@ -2,7 +2,7 @@ name: model-b-c-main-explicit-call-miss
 id: model-b-c-main-explicit-call-miss
 category: cli
 description: "Slice C RED (#1269): C-MAIN"
-requires: [default_open_functions]
+requires: [default_open_functions, diagnostic_locations]
 input:
   source: spec/cli/model-b-c-main-explicit-call-miss.genia
   file: spec/cli/model-b-c-main-explicit-call-miss.genia
@@ -12,7 +12,7 @@ input:
   debug_stdio: false
 expected:
   stdout: ''
-  stderr: "Error: No matching case for function main/1 with arguments [[\"--y\"]]"
+  stderr: "Error: No matching case for function main/1 with arguments [[\"--y\"]]\n  --> spec/cli/model-b-c-main-explicit-call-miss.genia:5:1"
   exit_code: 1
 notes: |
   Kind: Model B future-behavior case (fails until Slice C GREEN).

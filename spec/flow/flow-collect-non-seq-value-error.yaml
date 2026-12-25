@@ -1,11 +1,11 @@
 name: flow-collect-non-seq-value-error
 category: flow
 description: collect rejects a non-Seq-compatible value through the stage wrapper
-requires: [flow_phase_1]
+requires: [flow_phase_1, diagnostic_locations]
 input:
   source: |
     5 |> collect
 expected:
   stdout: ""
-  stderr: "Error: pipeline stage 1 failed in Value mode at collect [<command>:1]: stage received int; collect expected a Seq-compatible value (list or Flow); received int.\n"
+  stderr: "Error: pipeline stage 1 failed in Value mode at collect [<command>:1]: stage received int; collect expected a Seq-compatible value (list or Flow); received int.\n  --> <command>:1:6\n"
   exit_code: 1
