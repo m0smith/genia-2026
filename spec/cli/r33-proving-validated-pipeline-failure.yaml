@@ -12,7 +12,7 @@ input:
   debug_stdio: false
 expected:
   stdout: ""
-  stderr: "record_validation_failed\nrecord_validation_failed\n{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"sum expected a list of numbers; item 1 received map. Use keep_some(...), keep_some_else(...), flat_map_some(...), or unwrap_or(...) before sum.\",\"params\":{},\"span\":{\"file\":\"examples/r33_diagnostics_proving_case.genia\",\"line\":36,\"column\":20,\"end_line\":36,\"end_column\":37,\"start_offset\":1309,\"end_offset\":1326}}"
+  stderr: "record_validation_failed\nrecord_validation_failed\n{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"sum expected a list of numbers; item 1 received map. Use keep_some(...), keep_some_else(...), flat_map_some(...), or unwrap_or(...) before sum.\",\"params\":{},\"span\":{\"file\":\"examples/r33_diagnostics_proving_case.genia\",\"line\":40,\"column\":20,\"end_line\":40,\"end_column\":37,\"start_offset\":1574,\"end_offset\":1591}}"
   exit_code: 1
 notes: |
   R33 Phase 8 audit (#1283), blocking finding 3: the #1281 proving case folded into Phases 3-4.
