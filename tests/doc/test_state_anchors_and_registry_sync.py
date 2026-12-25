@@ -36,6 +36,7 @@ REQUIRED_ANCHORS = {
     "state:mcp-language-profile",
     "state:validated-pipelines",
     "state:outcome-propagation",  # A9 (#1084)
+    "state:structured-diagnostics",
     "state:flow-semantics",  # A10 (#1084): intentionally red until the implementation phase
 }
 LANGUAGE_ANCHORS = {
@@ -46,6 +47,7 @@ LANGUAGE_ANCHORS = {
     "state:tail-calls",
     "state:validated-pipelines",
     "state:outcome-propagation",  # A9 (#1084)
+    "state:structured-diagnostics",
     "state:flow-semantics",  # A10 (#1084)
     "state:sheet-records",  # Experimental explicit Sheet conversion
     "state:sheet-shaped-computation",

@@ -45,7 +45,7 @@ Implemented today:
 
 - The implemented shared Semantic Spec System executes **parse**, **ir**, **eval**, **cli**, **flow**, and **error** cases. The runner
   compares normalized `stdout`, `stderr`, and `exit_code` for eval, cli, flow, and error cases; portable normalized Core IR output for
-  IR cases; and, for parse cases, the normalized AST (exact match for `kind: ok`) or error type plus message substring (`kind: error`).
+  IR cases; and, for parse cases, the normalized AST (exact match for `kind: ok`) or the error `type` or diagnostic `code` plus a message substring (`kind: error`).
 
 - The working Python implementation lives in `src/genia/` (core runtime), `src/genia/std/prelude/`, `tests/`, and `hosts/python/` (adapter,
   normalization, and category execution modules). Multi-host documentation and spec scaffolding live in `docs/host-interop/`,
@@ -140,14 +140,7 @@ Scaffolded or planned, not implemented as hosts:
   diagnostic shapes (`none("json-parse-error", ...)`, `err("invalid_jsonl_record", ...)`, `none("json-stringify-error", ...)`,
   `err("json_nesting_too_deep", ...)`). These changed no value mapping, limit, or Outcome shape for well-behaved input.
 
-- The current shared semantic-spec runner asserts `stdout`, `stderr`, and `exit_code` for eval cases.
-- The current shared semantic-spec runner asserts `stdout`, `stderr`, and `exit_code` for CLI cases.
-- The current shared semantic-spec runner asserts `stdout`, `stderr`, and `exit_code` for error cases.
-- The current shared semantic-spec runner compares normalized portable Core IR output for IR cases.
-- The current shared semantic-spec runner compares normalized parse output for parse cases: exact AST for `kind: ok`, type and message substring for `kind: error`.
 - Only the minimal portable Core IR node families are used in the contract; host-local optimized nodes (e.g., `IrListTraversalLoop`) are excluded.
-
-**GENIA_STATE.md is the final authority for implemented behavior. All other docs/specs must align with this contract.**
 ## 0.1) Browser playground status
 <!-- anchor: state:browser -->
 
@@ -187,7 +180,6 @@ LANGUAGE CONTRACT:
   - flow (**active**, executable shared spec files; first-wave coverage only)
   - error (**active**, executable shared spec files; initial coverage only)
 - `eval`, `ir`, `cli`, first-wave `flow`, initial `error`, and initial `parse` behavior are implemented as executable shared spec files in the Python reference host.
-- The spec is authoritative for covered categories; uncovered behavior is not guaranteed.
 
 - Coverage is partial and experimental. The spec is authoritative for covered categories; uncovered behavior is not guaranteed and may differ in future hosts.
 - Eval shared cases (`spec/eval/`) cover deterministic command-source output: final rendered results, `stdout`/`stderr` separation, stdin-fed cases,
@@ -203,14 +195,13 @@ LANGUAGE CONTRACT:
 - CLI cases (`spec/cli/`) prove deterministic non-interactive file mode, `-c` command mode, `-p` pipe mode, `main(argv())` dispatch, trailing `argv()`,
   explicit `stdin`/`run` rejection, pipe-mode guidance diagnostics, selected native `--test` outcomes, and three `requires: [repl]` REPL cases; every
   other REPL scenario is uncovered. The observable CLI and error contracts are limited to `stdout`, `stderr`, and `exit_code`.
-- Parse cases (`spec/parse/`) call the Python host parse adapter directly (exact AST for `kind: ok`; error type exact and message substring for
-  `kind: error`); IR cases (`spec/ir/`) compare normalized portable Core IR before host-local optimization (host-local nodes such as
+- Parse cases (`spec/parse/`) call the Python host parse adapter directly (exact AST for `kind: ok`; error `type` or diagnostic `code` exact and message
+  substring for `kind: error`); IR cases (`spec/ir/`) compare normalized portable Core IR before host-local optimization (host-local nodes such as
   `IrListTraversalLoop` are excluded).
 
 - Normalization is limited to line endings for `stdout` and `stderr` (`\r\n` and `\r` become `\n`); comparison is otherwise exact (error cases:
   `stdout` must be `""`, `exit_code` must be `1`). YAML loading prefers `PyYAML` and can fall back to a Ruby YAML bridge. The runner accepts
   `-v`/`--verbose` (spec name before execution, then `<name>\t<elapsed>s`).
-- Uncovered or partial categories are not guaranteed and may differ in future implementations.
 
 **Host implementation location:** the working Python implementation lives in `src/genia/`, `tests/`, and `src/genia/std/prelude/`; `hosts/python/` is the
 host adapter layer (not the core runtime). `hosts/python/adapter.py::run_case(spec: LoadedSpec) -> ActualResult` is the canonical adapter entrypoint,
@@ -2281,47 +2272,51 @@ See `docs/releases/R18.md` for the release summary and
 `docs/design/r18-portable-value-equality-contract.md` for the approved contract.
 ### Unicode and diagnostic portability (Experimental, R19 complete)
 
-- **U1 — code-point semantics.** Genia strings are sequences of Unicode
-  scalar values. `src/genia/utf8.py`'s internal `utf8_codepoints` iterates
-  scalar values (never grapheme clusters, never UTF-8 bytes), and
-  `utf8_safe_slice_by_codepoint(s, start, end)` slices by code-point index
-  with exact bound normalization: an omitted start is `0`, an omitted end is
-  the code-point length, a negative index counts from the end, a bound below
-  `0` after adjustment clamps to `0`, a bound above length clamps to length,
-  and a normalized `start >= end` yields the empty string. A combining
-  sequence such as `"e" + U+0301` is two code points, not one grapheme — no
-  implicit normalization is performed and canonically equivalent but
-  differently encoded sequences remain distinct values, so this never
-  changes `==` (R18 unaffected). These helpers are internal today; no new
-  public string-indexing syntax or slicing builtin was added by E19-1.
-- **U2 — strict UTF-8 boundaries.** `utf8_byte_length(s)` and
-  `utf8_is_boundary(s, offset)` (`src/genia/utf8.py`) report UTF-8 byte
-  length and whether a byte offset is a valid scalar boundary (`0` and the
-  byte length are always boundaries; an interior offset is a boundary only
-  at the first byte of an encoded scalar). The public `utf8_decode(bytes)`
-  builtin (`src/genia/builtins.py`) decodes strict UTF-8: on malformed input
-  it raises deterministically with the message
-  `utf8_decode invalid UTF-8 at byte offset N`, where `N` is the byte offset
-  of the first invalid byte — a portable integer fact, not host-specific
-  decoder wording. No implicit U+FFFD replacement occurs and no raw
-  Python/host decoder exception text crosses this boundary.
-- **U3 — deterministic debug escaping.** `format_debug` on a string
-  (`src/genia/utf8.py`) surrounds it with ASCII double quotes and escapes
-  `\` -> `\\`, `"` -> `\"`, newline -> `\n`, carriage return -> `\r`, tab ->
-  `\t`; every other C0 control (`U+0000..U+001F`), DEL (`U+007F`), and every
-  C1 control (`U+0080..U+009F`) renders as lowercase `\uXXXX` (exactly four
-  hex digits); every other Unicode scalar value renders literally.
-  `format_display` on a string remains the raw character content with no
-  surrounding quotes. Neither rule depends on host terminal behavior,
-  locale, or a Unicode printability table.
+- **U1 — code-point semantics.** Strings are Unicode scalar sequences. Internal `utf8_codepoints` (`src/genia/utf8.py`)
+  iterates scalars, never graphemes or bytes; `utf8_safe_slice_by_codepoint(s, start, end)` slices by code-point index (omitted
+  start `0`, omitted end the length, negative from the end, out-of-range clamps, `start >= end` gives `""`). `"e" + U+0301` is
+  two code points; no normalization, so `==` is unchanged. Internal; R19 added no public indexing or slicing.
+- **U2 — strict UTF-8.** `utf8_byte_length(s)` and `utf8_is_boundary(s, offset)` report byte length and scalar boundaries;
+  `0` and the byte length always are, even for `""`, and an interior offset only at a scalar's first byte. Public
+  `utf8_decode(bytes)` (`src/genia/builtins.py`) is strict: malformed input raises `utf8_decode invalid UTF-8 at byte offset N`
+  (first invalid byte `N`, a portable integer fact), with no U+FFFD replacement and no host decoder text.
+- **U3 — debug escaping.** `format_debug` on a string adds `"` quotes and escapes `\` as `\\`, `"` as `\"`, and `\n`, `\r`,
+  `\t`; other C0 (`U+0000..U+001F`), DEL (`U+007F`) and C1 (`U+0080..U+009F`) controls become lowercase `\uXXXX`; all else is
+  literal. `format_display` is raw. Neither depends on terminal, locale or printability tables.
+- **Diagnostic text.** "No matching case" renders arguments with `format_debug` as a list (`with arguments ["hello"]`), not a
+  host `repr()`; "expected X, received Y" uses Genia's `_runtime_type_name` table. Deliberately host-local: shell stdout decoding
+  with `errors="replace"`, the `python.*` bridge's exception wrapper, and `str(exc)` detail in `builtins.py` Outcomes (`read_file`,
+  `write_file`, `zip_read`/`zip_write`, config backends). The `spec/error` and `spec/parse` inventory classifies family and portability class
+  (`docs/analysis/r19-diagnostic-mechanical-inventory.md`); `docs/analysis/r19-host-default-leak-audit.md` found no other fixable leak.
+- No grapheme model, normalization, collation, locale formatting, numeric-model change, public string API or Core IR change; R19 is **complete** (`docs/design/r19-unicode-diagnostic-portability-contract.md`,
+  `docs/analysis/r19-release-truth-audit.md`, `docs/releases/R19.md`).
 
-- **Diagnostic portability (E19-2 through E19-4).** A mechanical inventory of the exact-stderr `spec/error` and `spec/parse` failure cases (`docs/analysis/r19-diagnostic-mechanical-inventory.md`) classified each by semantic
-  family and portability class. The one confirmed host-`repr()` leak was fixed: a "No matching case" runtime-dispatch failure renders its call arguments with Genia's own `format_debug` as a list, for example
-  `with arguments ["hello"]` rather than a Python tuple repr. The large "expected X, received Y" family already renders through `_runtime_type_name`, a Genia-authored type-name table. A cross-surface leak audit
-  (`docs/analysis/r19-host-default-leak-audit.md`) found no further fixable leak; recorded, deliberately unchanged items are shell-pipeline stdout decoding with `errors="replace"`, the explicit `python.*` bridge's exception
-  wrapper, and incidental `str(exc)` detail in some `builtins.py` Outcome contexts (`read_file`, `write_file`, `zip_read`/`zip_write`, config-resource backends), which is never part of the portable diagnostic contract.
-- R19 adds no grapheme-cluster model, normalization or collation, locale-aware formatting, numeric-model change, new public string API, or Core IR change. R19 is **complete**
-  (`docs/design/r19-unicode-diagnostic-portability-contract.md`, `docs/analysis/r19-release-truth-audit.md`, `docs/releases/R19.md`).
+### Structured CLI diagnostics (Experimental, Python reference host)
+<!-- anchor: state:structured-diagnostics -->
+
+Each file, `-c` or `-p` failure is one diagnostic: a stable `code`, `severity` `"error"`, `message`, typed `params`, a
+`span` when the location is known, and `help`, `related` or `related_truncated` only when non-empty. No field is ever null; an
+unknown value is omitted. Codes are identities; messages are for people. Record shape, codes, spans and framing are portable
+(`docs/design/r33-structured-diagnostics-contract.md`); Python alone implements them. Evidence: `spec/*/r33-*` cases.
+
+- Codes: `genia.parse.syntax` (param `incomplete`, plus `expected` and `found` when known), `genia.name.undefined`,
+  `genia.match.no_case`, `genia.match.no_function`, `genia.pipeline.stage_failed` (a wrapped failure is its `cause`
+  entry), `genia.cli.usage`, and `genia.eval.unclassified`, `genia.load.unclassified`, `genia.parse.unclassified`.
+  `genia.argument.invalid` has no producer. A handled `err(...)` is a value, not a diagnostic.
+- Spans: `file` is the path as given, `<command>`, `<pipe>`, or a module path beside its importer or relative to the base
+  directory; lines and columns from 1, code-point offsets from 0, exclusive ends. Library failures report the user call
+  site; load failures the triggering `import` or reference; an unreadable entry file has none.
+- Human output keeps `Error: <message>`, adds `  --> <file>:<line>:<column>` only for the five classified
+  non-usage codes with a span, then any `help` lines; unclassified spans are JSON-only. stdout and exit codes are unchanged.
+- `--error-format=json` writes each diagnostic to stderr as one compact JSON line, `schema` `genia.diagnostic.v1` first,
+  starting a line after Genia's stderr sink output (raw host writes are untracked). `--diagnostic-related-limit=N`
+  (0-256, default 16; no effect in human mode) bounds `related`; `related_truncated` counts the rest. Both take the
+  space form, last wins, and are usage errors with the REPL, `--test`, `--debug-stdio`, `serve` and `test`.
+- `genia.cli.usage` keeps argparse `usage:`/`error:` text in human form; JSON only once the main parser accepted
+  `--error-format=json`.
+- Parse messages use Genia quoting and no character offset: `Expected ")", found ","`, `Unexpected end of input`,
+  `Unclosed "("`. MCP results are unchanged (no records, same offsets).
+- C++ produces no records: cases needing them require `diagnostics_json` or `diagnostic_locations` (`spec/known_host_gaps.json`).
 
 ### Host-backed persistent associative maps (Phase 1 bridge; ordering Experimental, R17 complete)
 

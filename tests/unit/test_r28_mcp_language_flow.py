@@ -179,6 +179,7 @@ def test_a10_idioms_gain_exactly_the_flow_member():
         "sheet_records",
         "sort_rows",
         "inner_join",
+        "diagnostics",  # R33 structured diagnostics (#1282)
     }
 
 

@@ -30,6 +30,7 @@ nav:
       - Pipeline Flow vs Value: cheatsheet/piepline-flow-vs-value.md
       - Unix Power Mode: cheatsheet/unix-power-mode.md
       - Unix to Genia: cheatsheet/unix-to-genia.md
+      - Diagnostics: cheatsheet/diagnostics.md
 
   - Style:
       - "@doc Style Guide": style/doc-style.md
