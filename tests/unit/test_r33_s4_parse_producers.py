@@ -831,3 +831,110 @@ def test_every_parse_failing_error_case_has_a_parse_twin_with_the_same_message()
         "error-r20-open-grouped-header-capture.yaml",
         "model-b-closed-mixed-operators.yaml",
     ]
+
+
+# --- GREEN review round 1 (Codex on 6f7d8089): failing first ------------------------------------
+
+
+def _span_text(source: str) -> tuple[str, dict]:
+    """The record for `source` and the text its span points at."""
+    record = _record_in_process(source)
+    span = record["span"]
+    return source[span["start_offset"]:span["end_offset"]], record
+
+
+def test_pipe_mode_parse_errors_keep_their_span():
+    """`-p` validation parses before `run_source`, so it must attach the span too."""
+    completed = _run(["-p", "f(1", "--error-format=json"])
+    record = json.loads(completed.stderr)
+    assert record["message"] == 'Unclosed "("'
+    assert record["span"] == {"file": "<pipe>", "line": 1, "column": 2, "end_line": 1,
+                              "end_column": 4, "start_offset": 1, "end_offset": 3}
+
+
+def test_a_non_syntax_lowering_failure_keeps_its_eval_phase():
+    """Only lowering's syntax errors are parse phase; a deep flat sum overflows in lowering and
+    stays `genia.eval.unclassified`, as before S4."""
+    from genia import diagnostics
+    from genia.interpreter import make_global_env, run_source
+
+    source = "1" + " + 1" * 1199
+    with pytest.raises(RecursionError) as caught:
+        run_source(source, make_global_env())
+    assert getattr(caught.value, "__genia_phase__", None) != "parse"
+    diag = diagnostics.build(caught.value, units=diagnostics.SourceUnits())
+    assert diag.code == "genia.eval.unclassified"
+
+
+@pytest.mark.parametrize("failure", [MemoryError, RecursionError, RuntimeError])
+def test_a_failure_while_building_the_parse_record_is_not_swallowed(monkeypatch, failure):
+    """Never lose an error: a failure projecting the record propagates (A7)."""
+    import hosts.python.parse_adapter as adapter
+
+    def broken(error, source, filename):
+        """Stand-in projection that fails."""
+        raise failure("projection failed")
+
+    monkeypatch.setattr(adapter, "_diagnostic", broken)
+    with pytest.raises(failure):
+        adapter.parse_and_normalize("f(1")
+
+
+def test_found_spells_a_shell_stage_as_written():
+    """C§4.2: `found` is the token's source text, delimiters and padding included."""
+    source = "import $(  ls  )"
+    record = _record_in_process(source)
+    assert record["message"] == 'Expected identifier, found "$(  ls  )"'
+    assert record["params"]["found"] == '"$(  ls  )"'
+
+
+def test_named_pattern_parameter_check_spans_the_list_and_reports_end_of_input():
+    text, record = _span_text("pattern P(1, 2) = 0")
+    assert text == "(1, 2)" and record["params"] == {"incomplete": False}
+    text, record = _span_text("pattern P(")
+    assert record["message"] == "named pattern P expects exactly one parameter"
+    assert text == "(" and record["params"] == {"incomplete": True}
+
+
+@pytest.mark.parametrize("source,operator", [
+    ("f(x) =: 1\nf(x) -> 2", "->"),
+    ("f(x) =: 1\nf(x) ? {a: 1} = 2", "="),
+    ("f(x) = 1\nf(x) =: 2", "=:"),
+])
+def test_mixed_declarations_point_at_the_second_operator(source, operator):
+    text, record = _span_text(source)
+    assert record["message"] == "mixed-function-declaration-operators"
+    assert text == operator
+    assert record["span"]["line"] == 2
+
+
+@pytest.mark.parametrize("source,message,text", [
+    ("quote(1, 2]   )", "quote(...) expects exactly one argument", "quote(1, 2]   )"),
+    ("delay(..(a))", "delay(...) does not accept spread arguments", "..(a)"),
+    ("(delay)()", "delay(...) expects exactly one argument", "(delay)()"),
+    ("(unquote)(1, 2)", "unquote(...) expects exactly one argument", "(unquote)(1, 2)"),
+])
+def test_call_and_spread_spans_cover_their_delimiters(source, message, text):
+    """Appendix A: the whole call or spread argument; a mismatched closer does not end it."""
+    produced, record = _span_text(source)
+    assert record["message"] == message
+    assert produced == text
+
+
+def test_parse_capability_keeps_host_syntax_error_subclasses_internal(monkeypatch):
+    """Design §4.1: only a Genia or plain `SyntaxError` is a `syntax_error` reply, as before."""
+    from hosts.python import mcp_parse_capability as capability
+
+    def indentation(source, filename):
+        """Stand-in parser raising a host SyntaxError subclass."""
+        raise IndentationError("host at 8")
+
+    monkeypatch.setattr(capability, "parse_or_raise", indentation)
+    assert json.loads(capability.parse_source("x")) == {"status": "internal_error"}
+
+    def plain(source, filename):
+        """Stand-in parser raising a plain SyntaxError."""
+        raise SyntaxError("old message at 8")
+
+    monkeypatch.setattr(capability, "parse_or_raise", plain)
+    assert json.loads(capability.parse_source("x")) == {"status": "syntax_error", "offset": 8}
