@@ -190,10 +190,17 @@ class _LoadSnapshot:
         """Copy the root's tables; groups are saved later, when first changed."""
         with _BINDING_LOCK:
             self.root = root
+            # The state when the load started; never changed, so an enclosing load can
+            # compare against it (second rebase review of #1440).
             self.tables = {name: copy.copy(getattr(root, name)) for name in self._TABLES}
             self.immutable = root._immutable
             self.slots = None if root._provisional_slots is None else dict(root._provisional_slots)
             self.groups: dict[int, tuple[Any, tuple]] = {}
+            # What completed loads inside this one changed, kept through a restore:
+            # per table, key -> value (`_FALLTHROUGH` = removed) or set member -> present.
+            self.kept: dict[str, dict[Any, Any]] = {name: {} for name in self._TABLES}
+            self.kept_immutable: frozenset[str] = frozenset()
+            self.kept_groups: set[int] = set()
 
     def save_group(self, group: Any) -> None:
         """Save `group`'s state unless this snapshot already holds an earlier one."""
@@ -208,7 +215,17 @@ class _LoadSnapshot:
                 table = getattr(root, name)
                 table.clear()
                 table.update(saved)
-            root._immutable = self.immutable
+                for key, value in self.kept[name].items():
+                    if isinstance(table, dict):
+                        if value is _FALLTHROUGH:
+                            table.pop(key, None)
+                        else:
+                            table[key] = value
+                    elif value:
+                        table.add(key)
+                    else:
+                        table.discard(key)
+            root._immutable = self.immutable | self.kept_immutable
             if self.slots is None:
                 root._provisional_slots = None
             elif root._provisional_slots is None:
@@ -227,24 +244,30 @@ class _LoadSnapshot:
         changed a group this load had already changed (`touched_before`), the
         two cannot be separated, so the inner load is undone as well.
         """
-        if touched_before & inner.groups.keys():
+        inner_groups = inner.groups.keys() | inner.kept_groups
+        if touched_before & inner_groups:
             return
         with _BINDING_LOCK:
+            # Compared with the inner load's unchanged starting state, so the changes of
+            # loads it kept in turn are kept here too.
             for name, before in inner.tables.items():
-                now, saved = getattr(self.root, name), self.tables[name]
+                now, kept = getattr(self.root, name), self.kept[name]
                 if isinstance(now, dict):
                     for key in before.keys() | now.keys():
                         if key not in now:
-                            saved.pop(key, None)
+                            kept[key] = _FALLTHROUGH
                         elif before.get(key, _FALLTHROUGH) is not now[key]:
-                            saved[key] = now[key]
+                            kept[key] = now[key]
                 else:
-                    saved -= before - now
-                    saved |= now - before
-            for key in inner.groups:
+                    for key in before - now:
+                        kept[key] = False
+                    for key in now - before:
+                        kept[key] = True
+            for key in inner_groups:
                 self.groups.pop(key, None)
+            self.kept_groups |= inner_groups
             # The inner load's `=:` declarations protect the bindings kept above.
-            self.immutable = self.immutable | (self.root._immutable - inner.immutable)
+            self.kept_immutable = self.kept_immutable | (self.root._immutable - inner.immutable)
 
 
 # Identity-hashed descriptors; membership is an optimization, never authority.
@@ -1322,7 +1345,9 @@ class Env:
             if module_name in root.loading_modules:
                 raise _note_load(RuntimeError(f"Module import cycle detected while loading {module_name}"))
             root.loading_modules.add(module_name)
+            replaced = None
             if unit is not None:
+                replaced = root.source_units().get(key)
                 # R33: registered only by the reserved attempt (GREEN review of #1451).
                 root.source_units().add(key, unit)
         try:
@@ -1359,4 +1384,4 @@ class Env:
                 if unit is not None and module_name not in root.loaded_modules:
                     # A failed import is not a user module: a later library load of the
                     # same file must report the user reference (C§5.1 row 5, #1415).
-                    root.source_units().discard(key, unit)
+                    root.source_units().discard(key, unit, restore=replaced)

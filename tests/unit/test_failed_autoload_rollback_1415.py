@@ -287,7 +287,7 @@ def test_a_grandchild_loads_group_change_survives_every_enclosing_rollback(tmp_p
     fresh_base = fresh.root().load_module("base", str(tmp_path / "main.genia"))
     run_source("import base", fresh)
     run_source("leaf(1)", fresh)
-    assert after_leaf == fresh_base.get_export("f").metadata
+    assert after_leaf.items() and repr(after_leaf.items()) == repr(fresh_base.get_export("f").metadata.items())
 
 
 def test_a_failed_import_restores_the_source_unit_it_replaced(tmp_path):

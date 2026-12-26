@@ -180,10 +180,18 @@ class SourceUnits:
         """Register a unit built earlier with `file_unit`, e.g. once a load is reserved."""
         self._units[key] = unit
 
-    def discard(self, key: str, unit: SourceUnit) -> None:
-        """Remove `key` only if it still holds `unit`, e.g. when the import that added it fails."""
-        if self._units.get(key) is unit:
+    def discard(self, key: str, unit: SourceUnit, *, restore: Optional[SourceUnit] = None) -> None:
+        """Undo adding `unit` under `key`, e.g. when the import that added it fails.
+
+        Only if `key` still holds `unit`: it then holds `restore`, the unit it held before,
+        or nothing when there was none.
+        """
+        if self._units.get(key) is not unit:
+            return
+        if restore is None:
             del self._units[key]
+        else:
+            self._units[key] = restore
 
     def register_text(
         self, key: str, text: str, *, display: str, user: bool, shift: int = 0
