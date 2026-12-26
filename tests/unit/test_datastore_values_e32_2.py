@@ -169,18 +169,18 @@ def test_a_shared_sub_value_reports_its_first_path():
 def test_deep_nesting_is_fast():
     """Path copying does not make a deep value slow.
 
-    Depth stays under the security detectors' recursion limit, which is
-    older than this check and applies at every sink.
+    The depth is beyond the host recursion limit: the security detectors
+    that run at every sink no longer recurse (#1419).
     """
     value = 0
-    for _ in range(300):
+    for _ in range(3000):
         value = [value]
     value = [value, (lambda x: x)]
     assert _timed(value, limit=3) == _unrepresentable("[{item: 2}]", "function")
     failing = len
-    for _ in range(300):
+    for _ in range(3000):
         failing = [failing]
-    path = "[" + ", ".join(["{item: 1}"] * 300) + "]"
+    path = "[" + ", ".join(["{item: 1}"] * 3000) + "]"
     assert _timed(failing, limit=3) == _unrepresentable(path, "function")
 
 
