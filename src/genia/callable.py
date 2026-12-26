@@ -822,8 +822,9 @@ class TailCall:
     args: tuple[Any, ...]
     stage_error: Callable[[Exception], Exception] | None = None
     # R33 (design §3.4, C§5.1 row 3): the call expression (or pipeline stage) this tail call
-    # was written as, and the Env whose source units convert it. The units are looked up only
-    # if the call fails, so a successful tail call does no diagnostic work.
+    # was written as, and the Env whose source units convert it. The trampoline checks each
+    # spanned tail call against the run's unit table (read once per loop) and keeps only the
+    # latest user-source span; it converts that span only if the call fails (#1283 audit).
     span: Any = None
     span_env: Any = None
 

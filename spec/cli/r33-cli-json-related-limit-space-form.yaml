@@ -1,0 +1,18 @@
+id: r33-cli-json-related-limit-space-form
+name: r33-cli-json-related-limit-space-form
+category: cli
+description: "--diagnostic-related-limit takes the space form: a separate value 0 omits related and reports related_truncated (C§7.1, C§14)"
+requires: [cli_pipe_mode, diagnostics_json, diagnostic_locations]
+input:
+  source: "sum"
+  file: null
+  command: "sum"
+  stdin: "1\n"
+  argv: ["--error-format=json", "--diagnostic-related-limit", "0"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.pipeline.stage_failed\",\"severity\":\"error\",\"message\":\"pipeline stage 2 failed in Flow mode at sum [<pipe>:1]: stage received flow; sum expected a list, received flow\",\"params\":{\"stage\":2,\"mode\":\"Flow\",\"stage_text\":\"sum\",\"received\":\"flow\"},\"span\":{\"file\":\"<pipe>\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":4,\"start_offset\":0,\"end_offset\":3},\"help\":[\"Pipe mode passes a Flow, not a materialized list.\",\"Did you mean: collect |> sum\",\"Or use -c/--command for the full pipeline.\"],\"related_truncated\":1}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), Codex iteration 2 finding 2: the §7.1 option forms.
