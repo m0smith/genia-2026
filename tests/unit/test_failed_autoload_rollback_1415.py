@@ -197,3 +197,51 @@ def test_a_reader_never_takes_a_value_from_a_load_still_in_progress(tmp_path, mo
     gate.opened.set()
     assert str(first.result()) == "load failed"
     assert reader.result() == "1"
+
+
+# --- Rebase review of #1440 after R33 (Codex and OpenClaw, 2026-12-25) ---------------------
+
+
+def test_an_immutable_declaration_from_a_kept_nested_load_survives_the_rollback(tmp_path):
+    """A library that finished loading keeps its `=:` declarations with its bindings."""
+    switch = Switch()
+    env = _env(tmp_path, {
+        "outer": (["outer"], "seed = inner(1)\nboom = switch()\nouter(x) = x + seed"),
+        "inner": (["inner"], "fixed =: 7\ninner(x) = x * 100"),
+    }, switch=switch)
+    assert _error("outer(1)", env) == "load failed"
+    assert run_source("fixed", env) == 7
+    assert "fixed" in env.root().immutable_names()
+
+
+def test_a_settled_read_that_misses_keeps_the_undefined_name_code(tmp_path):
+    """R33 C§4.3: the settled-root read reports `genia.name.undefined` with its `name` param."""
+    from genia import diagnostics
+    from genia.environment import _settled_root_value
+
+    env = make_global_env([])
+    with pytest.raises(NameError) as caught:
+        _settled_root_value(env.root(), "audit_missing_name")
+    record = diagnostics.build(caught.value, units=env.root().source_units())
+    assert record.code == "genia.name.undefined"
+    assert dict(record.params) == {"name": "audit_missing_name"}
+
+
+def test_a_rolled_back_import_leaves_no_source_unit_for_a_later_library_load(tmp_path):
+    """R33 C§5.1 row 5: a library file that fails while loading reports the user reference, even
+    after a failed import of the same file registered it as a user module."""
+    from genia import diagnostics
+
+    switch = Switch()
+    env = _env(tmp_path, {
+        "outer": (["outer"], "import bad\nouter(x) = x"),
+        "bad": (["bad"], "bad(x) = x\nboom = switch()"),
+    }, switch=switch)
+    with pytest.raises(Exception):
+        run_source("outer(1)", env, filename="<command>")
+    with pytest.raises(Exception) as caught:
+        run_source("bad(1)", env, filename="<command>")
+    record = diagnostics.build(caught.value, units=env.root().source_units())
+    assert record.span is not None
+    assert record.span.file == "<command>"
+    assert (record.span.line, record.span.column) == (1, 1)
