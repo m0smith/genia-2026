@@ -1,4 +1,4 @@
-# Build the documentation site with mkdocs --strict and deploy it from main.
+# Docs: run the doc-sync tests and reference checks, build with mkdocs --strict, and from main deploy the site and the Wiki.
 name: Docs
 
 on:
