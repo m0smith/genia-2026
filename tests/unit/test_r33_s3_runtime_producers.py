@@ -838,8 +838,12 @@ def test_embedded_explicit_pipe_run_keeps_its_spelling():
     assert dict(diag.params)["stage_text"] == "_pipe_run"
 
 
-def test_a_kept_failure_does_not_pin_a_replaced_source_unit(tmp_path: Path):
-    """The location survives a retry, but the old text is not kept alive (Codex re-review 2)."""
+def test_a_kept_failure_does_not_pin_a_replaced_source_unit(tmp_path: Path, monkeypatch):
+    """The location survives a retry, but the old text is not kept alive (Codex re-review 2).
+
+    A failed import's unit leaves the table with it (#1415 rebase review), so the test catches
+    the unit as it is added.
+    """
     import gc
     import weakref
 
@@ -851,11 +855,21 @@ def test_a_kept_failure_does_not_pin_a_replaced_source_unit(tmp_path: Path):
     key = str(module.resolve())
     env = make_global_env()
     root = env.root()
+    added = []
+    original_add = diagnostics.SourceUnits.add
+
+    def recording_add(self, unit_key, unit):
+        """Record each unit as it is added, then add it."""
+        added.append((unit_key, weakref.ref(unit)))
+        original_add(self, unit_key, unit)
+
+    monkeypatch.setattr(diagnostics.SourceUnits, "add", recording_add)
     try:
         env.load_module("m", str(tmp_path / "main.genia"))
     except Exception as exc:  # noqa: BLE001
         kept = exc.with_traceback(None)
-    old_unit = weakref.ref(root.source_units().get(key))
+    old_unit = next(ref for unit_key, ref in added if unit_key == key)
+    assert root.source_units().get(key) is None
     module.write_text("x = 1\n", encoding="utf-8")
     env.load_module("m", str(tmp_path / "main.genia"))
     gc.collect()
