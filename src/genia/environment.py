@@ -993,6 +993,7 @@ class Env:
             self.assignable.discard(name)
 
     def set_internal(self, name: str, value: Any) -> None:
+        """Bind `name` in the root's internal table, which only trusted code can read."""
         _LIBRARY_LOADS.note_write(self.root(), name)
         self.root().internal_values[name] = value
 
