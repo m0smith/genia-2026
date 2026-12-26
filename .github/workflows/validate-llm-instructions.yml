@@ -1,3 +1,4 @@
+# Validate the LLM instruction files with tools/validate_llm_instructions.py.
 name: Validate LLM instructions
 
 on:

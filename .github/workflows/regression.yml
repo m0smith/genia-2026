@@ -1,3 +1,4 @@
+# Nightly and on-demand regression: the supported-Python matrix, slow tests and full protocol conformance.
 name: Regression
 
 on:

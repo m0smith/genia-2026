@@ -137,7 +137,7 @@ Parse specs validate the normalized parse boundary: the parser produces a determ
 
 The nightly/manually dispatched regression workflow runs ordinary `tests/spec/`
 pytest coverage with `-m "slow and not full_conformance"` on canonical Python
-3.14. The authoritative Python subprocess-protocol parity test remains a
+3.15. The authoritative Python subprocess-protocol parity test remains a
 complete shared-suite proof and runs in that workflow's dedicated
 `full-conformance` job. It is not repeated for every supported Python version
 because that would repeat the same full semantic inventory through the protocol

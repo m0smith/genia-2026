@@ -1,3 +1,4 @@
+# Smoke test for the self-hosted genia runner: environment, Python setup and a basic run.
 name: Self-hosted runner smoke
 
 on:

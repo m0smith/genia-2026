@@ -1,3 +1,4 @@
+# Build the documentation site with mkdocs --strict and deploy it from main.
 name: Docs
 
 on:

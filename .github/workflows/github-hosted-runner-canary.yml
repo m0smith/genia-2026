@@ -1,3 +1,4 @@
+# Canary: confirm a GitHub-hosted runner can check out, set up Python and run the basic checks.
 name: GitHub-hosted runner canary
 
 on:
