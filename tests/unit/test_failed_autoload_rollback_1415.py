@@ -248,3 +248,59 @@ def test_a_rolled_back_import_leaves_no_source_unit_for_a_later_library_load(tmp
     assert record.span is not None
     assert record.span.file == "<command>"
     assert (record.span.line, record.span.column) == (1, 1)
+
+
+# --- Second rebase review of #1440 (Codex, 2026-12-25) ---------------------------------------
+
+
+def test_a_completed_grandchild_load_survives_every_enclosing_rollback(tmp_path):
+    """outer -> middle -> leaf, only outer fails: leaf's code runs once and `fixed` stays immutable."""
+    switch, ticks = Switch(), []
+    env = _env(tmp_path, {
+        "outer": (["outer"], "seed = middle(1)\nboom = switch()\nouter(x) = x + seed"),
+        "middle": (["middle"], "m = leaf(1)\nmiddle(x) = x + m"),
+        "leaf": (["leaf"], "fixed =: tick()\nleaf(x) = x * 10"),
+    }, switch=switch, tick=lambda: ticks.append(1) or len(ticks))
+    assert _error("outer(1)", env) == "load failed"
+    assert run_source("middle(1)", env) == 11
+    assert run_source("leaf(2)", env) == 20
+    assert run_source("fixed", env) == 1
+    assert "fixed" in env.root().immutable_names()
+    assert len(ticks) == 1
+
+
+def test_a_grandchild_loads_group_change_survives_every_enclosing_rollback(tmp_path):
+    """A function group a completed grandchild load changed keeps that change."""
+    (tmp_path / "base.genia").write_text("f(x) = x", encoding="utf-8")
+    switch = Switch()
+    env = _env(tmp_path, {
+        "outer": (["outer"], "seed = middle(1)\nboom = switch()\nouter(x) = x"),
+        "middle": (["middle"], "m = leaf(1)\nmiddle(x) = x"),
+        "leaf": (["leaf"], '@doc "kept"\nalias = base.f\nleaf(x) = x'),
+    }, switch=switch)
+    base = env.root().load_module("base", str(tmp_path / "main.genia"))
+    run_source("import base", env)
+    assert _error("outer(1)", env) == "load failed"
+    after_leaf = base.get_export("f").metadata
+    switch.fail = False
+    fresh = _env(tmp_path, {"leaf": (["leaf"], '@doc "kept"\nalias = base.f\nleaf(x) = x')})
+    fresh_base = fresh.root().load_module("base", str(tmp_path / "main.genia"))
+    run_source("import base", fresh)
+    run_source("leaf(1)", fresh)
+    assert after_leaf == fresh_base.get_export("f").metadata
+
+
+def test_a_failed_import_restores_the_source_unit_it_replaced(tmp_path):
+    """A failed import of a file already registered (e.g. the entry file) puts the earlier unit back."""
+    from genia import diagnostics
+
+    module = tmp_path / "wc.genia"
+    module.write_text("w(x) = x\nboom = switch()", encoding="utf-8")
+    key = str(module.resolve())
+    env = _env(tmp_path, {}, switch=Switch())
+    units = env.root().source_units()
+    _, entry_unit = diagnostics.file_unit("w(x) = x\n", display="wc.genia", user=True)
+    units.add(key, entry_unit)
+    with pytest.raises(Exception):
+        env.root().load_module("wc", str(tmp_path / "main.genia"))
+    assert units.get(key) is entry_unit
