@@ -1,0 +1,14 @@
+name: r33-audit-parser-unclosed-brace
+category: parse
+description: 'R33 audit (#1283, Codex iteration 2): the R3 open construct { reports Unclosed with incomplete true'
+input:
+  source: "x = {"
+expected:
+  parse:
+    kind: error
+    code: genia.parse.syntax
+    message: "Unclosed \"{\""
+    incomplete: true
+requires:
+- parser
+- diagnostics_json

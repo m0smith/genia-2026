@@ -1,0 +1,7 @@
+# Shared-spec fixtures whose expected diagnostics pin code-point offsets (R33, #1283).
+# The CRLF fixture must keep its CRLF bytes; the others must keep LF line ends on every checkout.
+spec/cli/r33-cli-json-crlf-positions.genia -text
+spec/cli/r33-cli-json-protected-file.genia text eol=lf
+spec/cli/r33-cli-json-sibling-module.genia text eol=lf
+spec/cli/r33_audit_sibling.genia text eol=lf
+examples/r33_diagnostics_proving_case.genia text eol=lf

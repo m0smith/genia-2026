@@ -179,16 +179,33 @@ def test_lambda_arity_miss_inside_a_host_function_reports_the_user_call():
 
 
 UNRENDERABLE = "p(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(0) = 1\nf(p(10, 14))"
+# The A7 fallback depends on the host's integer-rendering limit, a host detail (R22), so these
+# tests set Python's default limit themselves rather than inherit the environment's.
+DIGIT_LIMIT = "import sys\nsys.set_int_max_str_digits(4300)\n" + CLI_MAIN
 
 
 def test_unrenderable_arguments_keep_no_case_with_the_limit_message():
     """A7 and DF6: the rendering failure's message, every param but `arguments`, the call span."""
-    assert _human(["-c", UNRENDERABLE]) == b"Error: numeric-resource-limit\n  --> <command>:4:1\n"
-    record = _record(["-c", UNRENDERABLE])
+    assert _human(["-c", UNRENDERABLE], bootstrap=DIGIT_LIMIT) == (
+        b"Error: numeric-resource-limit\n  --> <command>:4:1\n")
+    record = _record(["-c", UNRENDERABLE], bootstrap=DIGIT_LIMIT)
     assert record["code"] == "genia.match.no_case"
     assert record["message"] == "numeric-resource-limit"
     assert record["params"] == {"function": "f", "arity": 1}
     assert record["span"] == _command_span(UNRENDERABLE, "f(p(10, 14))")
+
+
+def test_unrenderable_arguments_beside_a_protected_value_reveal_neither():
+    """#1283 audit (A7 with C§9): an argument list holding a protected value and an unrenderable
+    number reports only the limit message, `function` and `arity`; the payload never appears."""
+    source = PROTECTED.rsplit("f(1) = 0", 1)[0] + "p(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(0) = 1\nf([token, p(10, 14)])"
+    completed = _run(["-c", source, "--error-format=json"], bootstrap=DIGIT_LIMIT)
+    assert b"S3_PAYLOAD_SENTINEL" not in completed.stdout + completed.stderr
+    record = _record(["-c", source], bootstrap=DIGIT_LIMIT)
+    assert record["code"] == "genia.match.no_case"
+    assert record["message"] == "numeric-resource-limit"
+    assert record["params"] == {"function": "f", "arity": 1}
+    assert record["span"] == _command_span(source, "f([token, p(10, 14)])")
 
 
 def test_unrenderable_arguments_in_an_open_function_keep_its_class_and_cause():
@@ -198,20 +215,25 @@ def test_unrenderable_arguments_in_an_open_function_keep_its_class_and_cause():
     from genia.numeric_runtime import NumericResourceLimitError
     from genia.interpreter import make_program_env, run_source
 
-    env = make_program_env(cli_args=[])
-    value = run_source("p(x, 0) = x\np(x, n) = p(x * x, n - 1)\np(10, 14)", env,
-                       filename="<command>")
-    error = OpenFunctionNoMatchingCaseError(("main", "f"), 1, (value,))
-    assert isinstance(error.__cause__, NumericResourceLimitError)
-    assert str(error) == "numeric-resource-limit"
-    diag = diagnostics.build(error, units=diagnostics.SourceUnits())
+    previous = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(4300)  # the host limit A7 depends on, not the environment's
+    try:
+        env = make_program_env(cli_args=[])
+        value = run_source("p(x, 0) = x\np(x, n) = p(x * x, n - 1)\np(10, 14)", env,
+                           filename="<command>")
+        error = OpenFunctionNoMatchingCaseError(("main", "f"), 1, (value,))
+        assert isinstance(error.__cause__, NumericResourceLimitError)
+        assert str(error) == "numeric-resource-limit"
+        diag = diagnostics.build(error, units=diagnostics.SourceUnits())
+    finally:
+        sys.set_int_max_str_digits(previous)
     assert diag.code == "genia.match.no_case"
     assert dict(diag.params) == {"function": "f", "arity": 1}
 
 
 def test_unrenderable_arguments_in_an_open_function_through_the_cli():
     source = "open f(0) = 0\np(x, 0) = x\np(x, n) = p(x * x, n - 1)\nf(p(10, 14))"
-    record = _record(["-c", source])
+    record = _record(["-c", source], bootstrap=DIGIT_LIMIT)
     assert record["code"] == "genia.match.no_case"
     assert record["message"] == "numeric-resource-limit"
     assert record["params"] == {"function": "f", "arity": 1}
@@ -539,6 +561,19 @@ def test_module_next_to_the_importer_is_named_from_the_importer_directory(tmp_pa
         b"Error: Undefined name: nope\n  --> src/util.genia:1:12\n")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a backslash is a path separator on Windows")
+def test_module_beside_an_importer_keeps_a_literal_backslash_in_its_directory(tmp_path: Path):
+    """#1283 audit: on POSIX a backslash is part of a directory name, so the module's `file`
+    keeps it (contract §5: the importer's directory plus the module name)."""
+    folder = tmp_path / "data\\set"
+    folder.mkdir()
+    (folder / "main.genia").write_text("import util\nutil.f(1)\n", encoding="utf-8")
+    (folder / "util.genia").write_text("f(x) = x + nope\n", encoding="utf-8")
+    record = _record(["data\\set/main.genia"], cwd=tmp_path)
+    assert record["code"] == "genia.name.undefined"
+    assert record["span"] == _span("data\\set/util.genia", 1, 12, 1, 16, 11, 15)
+
+
 def test_module_in_the_base_directory_is_named_relative_to_it(tmp_path: Path):
     base = tmp_path / "base"
     base.mkdir()
@@ -622,6 +657,24 @@ def test_genia_type_name_is_total():
             raise RuntimeError("no class for you")
 
     assert diagnostics.genia_type_name(Hostile()) == "value"
+
+
+def test_tail_call_into_a_library_function_reports_the_user_call():
+    """#1283 audit: `upper` is prelude code whose own tail calls carry library spans. The
+    user-source tail call `upper(x)` must still win over the outer `f(1)` (C§5.1, innermost)."""
+    source = "f(x) = upper(x)\nf(1)"
+    record = _record(["-c", source])
+    assert record["code"] == "genia.eval.unclassified"
+    assert record["span"] == _command_span(source, "upper(x)")
+
+
+def test_cli_invoked_main_tail_failure_keeps_the_user_span(tmp_path: Path):
+    """#1283 audit: `main/1` is invoked by the CLI with no call node, so only the tail call's
+    own span can locate the failure; a library tail span must not replace it (C§5.1 row 2)."""
+    (tmp_path / "app.genia").write_text("main(args) = upper(1)\n", encoding="utf-8")
+    record = _record(["app.genia"], cwd=tmp_path)
+    assert record["code"] == "genia.eval.unclassified"
+    assert record["span"] == _span("app.genia", 1, 14, 1, 22, 13, 21)
 
 
 def test_pipeline_tail_stage_cause_points_at_the_stage_not_the_outer_call():

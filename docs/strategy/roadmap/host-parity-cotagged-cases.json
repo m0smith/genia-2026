@@ -123,6 +123,78 @@
     "doc_help"
    ]
   },
+  "spec/cli/r33-cli-json-match-no-case.yaml": {
+   "requires": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ],
+   "outstanding": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ]
+  },
+  "spec/cli/r33-cli-json-protected-argument.yaml": {
+   "requires": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ],
+   "outstanding": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ]
+  },
+  "spec/cli/r33-cli-json-protected-cause.yaml": {
+   "requires": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ],
+   "outstanding": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ]
+  },
+  "spec/cli/r33-cli-json-protected-file.yaml": {
+   "requires": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ],
+   "outstanding": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ]
+  },
+  "spec/cli/r33-proving-validated-pipeline-clean.yaml": {
+   "requires": [
+    "default_open_functions",
+    "diagnostics_json",
+    "flow_phase_1"
+   ],
+   "outstanding": [
+    "default_open_functions",
+    "diagnostics_json"
+   ]
+  },
+  "spec/cli/r33-proving-validated-pipeline-failure.yaml": {
+   "requires": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json",
+    "flow_phase_1"
+   ],
+   "outstanding": [
+    "default_open_functions",
+    "diagnostic_locations",
+    "diagnostics_json"
+   ]
+  },
   "spec/error/model-b-c-ann-pattern-clause-variants.yaml": {
    "requires": [
     "default_open_functions",

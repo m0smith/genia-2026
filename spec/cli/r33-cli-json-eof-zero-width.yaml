@@ -1,0 +1,18 @@
+id: r33-cli-json-eof-zero-width
+name: r33-cli-json-eof-zero-width
+category: cli
+description: "A parse failure at end of input has a zero-width span at the end (C§5, C§14)"
+requires: [diagnostic_locations, diagnostics_json]
+input:
+  source: "x = "
+  file: null
+  command: "x = "
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.parse.syntax\",\"severity\":\"error\",\"message\":\"Unexpected end of input\",\"params\":{\"found\":\"end of input\",\"incomplete\":true},\"span\":{\"file\":\"<command>\",\"line\":1,\"column\":5,\"end_line\":1,\"end_column\":5,\"start_offset\":4,\"end_offset\":4}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.

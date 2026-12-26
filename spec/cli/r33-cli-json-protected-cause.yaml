@@ -1,0 +1,20 @@
+id: r33-cli-json-protected-cause
+name: r33-cli-json-protected-cause
+category: cli
+description: "A protected value inside a pipeline's related cause stays <protected> (C§8, C§9, C§14)"
+requires: [default_open_functions, diagnostic_locations, diagnostics_json]
+input:
+  source: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\ng(1) = 0\n[token] |> map(g) |> collect"
+  file: null
+  command: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\ng(1) = 0\n[token] |> map(g) |> collect"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.pipeline.stage_failed\",\"severity\":\"error\",\"message\":\"pipeline stage 1 failed in Value mode at map(g) [<command>:4]: stage received list; No matching case for function g/1 with arguments [<protected>]\",\"params\":{\"stage\":1,\"mode\":\"Value\",\"stage_text\":\"map(g)\",\"received\":\"list\"},\"span\":{\"file\":\"<command>\",\"line\":4,\"column\":12,\"end_line\":4,\"end_column\":18,\"start_offset\":237,\"end_offset\":243},\"related\":[{\"relation\":\"cause\",\"of\":0,\"code\":\"genia.match.no_case\",\"message\":\"No matching case for function g/1 with arguments [<protected>]\",\"params\":{\"function\":\"g\",\"arity\":1,\"arguments\":\"[<protected>]\"},\"span\":{\"file\":\"<command>\",\"line\":4,\"column\":12,\"end_line\":4,\"end_column\":18,\"start_offset\":237,\"end_offset\":243}}]}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.
+  The payload sentinel AUDIT_PAYLOAD_SENTINEL must never appear.

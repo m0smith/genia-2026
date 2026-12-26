@@ -1,0 +1,19 @@
+id: r33-cli-json-parse-unclassified
+name: r33-cli-json-parse-unclassified
+category: cli
+description: "genia.parse.unclassified for -p text that parses but is not a stage (C§4.7, C§14)"
+requires: [cli_pipe_mode, diagnostic_locations, diagnostics_json]
+input:
+  source: "x = 1"
+  file: null
+  command: "x = 1"
+  stdin: "a\n"
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.parse.unclassified\",\"severity\":\"error\",\"message\":\"Pipe mode expression must be a single stage expression, not a full program\",\"params\":{},\"span\":{\"file\":\"<pipe>\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":6,\"start_offset\":0,\"end_offset\":5}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.

@@ -822,8 +822,9 @@ class TailCall:
     args: tuple[Any, ...]
     stage_error: Callable[[Exception], Exception] | None = None
     # R33 (design §3.4, C§5.1 row 3): the call expression (or pipeline stage) this tail call
-    # was written as, and the Env whose source units convert it. The units are looked up only
-    # if the call fails, so a successful tail call does no diagnostic work.
+    # was written as, and the Env whose source units convert it. The trampoline checks each
+    # spanned tail call against the run's unit table (read once per loop) and keeps only the
+    # latest user-source span; it converts that span only if the call fails (#1283 audit).
     span: Any = None
     span_env: Any = None
 
@@ -831,6 +832,26 @@ class TailCall:
 # ---------------------------------------------------------------------------
 # TCO trampoline
 # ---------------------------------------------------------------------------
+
+def _source_units_of(env: Any) -> Any:
+    """The run's source-unit table for `env`, or None when it cannot be read.
+
+    Used while recording a tail span or annotating an unwinding error, so it never raises.
+    """
+    try:
+        return env.source_units() if env is not None else None
+    except Exception:  # noqa: BLE001 - annotation never replaces the error
+        return None
+
+
+def _is_user_tail_span(span: Any, units: Any) -> bool:
+    """Whether a tail call's `span` is in user source, so it may locate a later failure."""
+    if __package__ in (None, ""):
+        from genia.diagnostics import is_user_span
+    else:
+        from .diagnostics import is_user_span
+    return is_user_span(span, units)
+
 
 def eval_with_tco(
     fn: Any,
@@ -856,6 +877,7 @@ def eval_with_tco(
     stage_error = None
     tail_span = None
     tail_env = None
+    tail_units = None
 
     try:
         while True:
@@ -915,7 +937,12 @@ def eval_with_tco(
                 if result.stage_error is not None:
                     stage_error = result.stage_error
                 if result.span is not None:
-                    tail_span, tail_env = result.span, result.span_env
+                    # Keep the latest user-source tail span: a library function's own tail
+                    # calls must not replace the user call that led into it (C§5.1 row 2).
+                    if tail_units is None:
+                        tail_units = _source_units_of(result.span_env)
+                    if tail_units is not None and _is_user_tail_span(result.span, tail_units):
+                        tail_span, tail_env = result.span, result.span_env
                 continue
             return result
     except Exception as error:  # noqa: BLE001 - only adds stage text and the tail span
@@ -924,10 +951,7 @@ def eval_with_tco(
                 from genia.diagnostics import note_span
             else:
                 from .diagnostics import note_span
-            try:
-                units = tail_env.source_units()
-            except Exception:  # noqa: BLE001 - annotation never replaces the error
-                units = None
+            units = _source_units_of(tail_env)
             if units is not None:
                 note_span(error, tail_span, units)
         if stage_error is None:

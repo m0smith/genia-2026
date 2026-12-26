@@ -1,0 +1,21 @@
+id: r33-cli-json-protected-pipe
+name: r33-cli-json-protected-pipe
+category: cli
+description: "Pipe mode: a protected value built from stdin renders as <protected> in a no_case record; the stdin payload never appears (C§9, C§14)"
+requires: [cli_pipe_mode, diagnostic_locations, diagnostics_json]
+input:
+  source: "map((line) -> secret_get(config_provider([{kind: quote(values), values: {K: line}}]) |> unwrap_or(none), \"K\", quote(fixture_use)) |> unwrap_or(none)) |> map((1) -> 0) |> collect"
+  file: null
+  command: "map((line) -> secret_get(config_provider([{kind: quote(values), values: {K: line}}]) |> unwrap_or(none), \"K\", quote(fixture_use)) |> unwrap_or(none)) |> map((1) -> 0) |> collect"
+  stdin: "AUDIT_PIPE_SENTINEL\n"
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.match.no_case\",\"severity\":\"error\",\"message\":\"No matching case for arguments [<protected>]\",\"params\":{\"arity\":1,\"arguments\":\"[<protected>]\"},\"span\":{\"file\":\"<pipe>\",\"line\":1,\"column\":171,\"end_line\":1,\"end_column\":178,\"start_offset\":170,\"end_offset\":177}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.
+  On a Flow, map is lazy: the miss happens while collect pulls, so the span is collect,
+  the user-source call that led into the failure (C§5.1 row 2). In -c, a list map is eager
+  and the span is the map stage (r33-cli-json-protected-cause).

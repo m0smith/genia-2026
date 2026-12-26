@@ -109,8 +109,10 @@ same character offsets.
 
 ## Disclosure
 
-- **Protected values:** no protected value, and no secret it guards, appears in any field
-  (`tests/unit/test_r33_s3_runtime_producers.py::test_protected_value_nested_in_arguments_never_appears`).
+- **Protected values:** a protected value renders as `<protected>`. Its payload is absent from
+  the message, the params and a `related` cause, in `-c` and file mode, nested in a list, a map
+  or `some(...)`, and in an unclassified message (`spec/cli/r33-cli-json-protected-*.yaml`,
+  `tests/unit/test_r33_s3_runtime_producers.py::test_protected_value_nested_in_arguments_never_appears`).
 - **Ordinary text still appears:** messages and params can contain unprotected argument values,
   source text and file paths, as error text always could. Treat diagnostics as being as sensitive as
   stderr.

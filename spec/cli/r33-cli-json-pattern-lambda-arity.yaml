@@ -1,0 +1,18 @@
+id: r33-cli-json-pattern-lambda-arity
+name: r33-cli-json-pattern-lambda-arity
+category: cli
+description: "A pattern lambda called with the wrong number of arguments is genia.match.no_case with arguments (C§4.4 R12, C§14)"
+requires: [diagnostic_locations, diagnostics_json]
+input:
+  source: "((1) -> 0)(1, 2)"
+  file: null
+  command: "((1) -> 0)(1, 2)"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.match.no_case\",\"severity\":\"error\",\"message\":\"No matching case for arguments [1, 2]\",\"params\":{\"arity\":2,\"arguments\":\"[1, 2]\"},\"span\":{\"file\":\"<command>\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":17,\"start_offset\":0,\"end_offset\":16}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.

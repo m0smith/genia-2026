@@ -2281,12 +2281,12 @@ See `docs/releases/R18.md` for the release summary and
   `utf8_decode(bytes)` (`src/genia/builtins.py`) is strict: malformed input raises `utf8_decode invalid UTF-8 at byte offset N`
   (first invalid byte `N`, a portable integer fact), with no U+FFFD replacement and no host decoder text.
 - **U3 — debug escaping.** `format_debug` on a string adds `"` quotes and escapes `\` as `\\`, `"` as `\"`, and `\n`, `\r`,
-  `\t`; other C0 (`U+0000..U+001F`), DEL (`U+007F`) and C1 (`U+0080..U+009F`) controls become lowercase `\uXXXX`; all else is
+  `\t`; other C0 (`U+0000..U+001F`), DEL (`U+007F`) and C1 (`U+0080..U+009F`) controls become lowercase `\uXXXX` (exactly four hex digits); all else is
   literal. `format_display` is raw. Neither depends on terminal, locale or printability tables.
 - **Diagnostic text.** "No matching case" renders arguments with `format_debug` as a list (`with arguments ["hello"]`), not a
   host `repr()`; "expected X, received Y" uses Genia's `_runtime_type_name` table. Deliberately host-local: shell stdout decoding
   with `errors="replace"`, the `python.*` bridge's exception wrapper, and `str(exc)` detail in `builtins.py` Outcomes (`read_file`,
-  `write_file`, `zip_read`/`zip_write`, config backends). The `spec/error` and `spec/parse` inventory classifies family and portability class
+  `write_file`, `zip_read`/`zip_write`, config backends), never part of the portable diagnostic contract. The `spec/error` and `spec/parse` inventory classifies family and portability class
   (`docs/analysis/r19-diagnostic-mechanical-inventory.md`); `docs/analysis/r19-host-default-leak-audit.md` found no other fixable leak.
 - No grapheme model, normalization, collation, locale formatting, numeric-model change, public string API or Core IR change; R19 is **complete** (`docs/design/r19-unicode-diagnostic-portability-contract.md`,
   `docs/analysis/r19-release-truth-audit.md`, `docs/releases/R19.md`).
@@ -2295,13 +2295,13 @@ See `docs/releases/R18.md` for the release summary and
 <!-- anchor: state:structured-diagnostics -->
 
 Each file, `-c` or `-p` failure is one diagnostic: a stable `code`, `severity` `"error"`, `message`, typed `params`, a
-`span` when the location is known, and `help`, `related` or `related_truncated` only when non-empty. No field is ever null; an
+`span` when known, and `help`, `related` or `related_truncated` only when non-empty. No field is ever null; an
 unknown value is omitted. Codes are identities; messages are for people. Record shape, codes, spans and framing are portable
 (`docs/design/r33-structured-diagnostics-contract.md`); Python alone implements them. Evidence: `spec/*/r33-*` cases.
 
 - Codes: `genia.parse.syntax` (param `incomplete`, plus `expected` and `found` when known), `genia.name.undefined`,
-  `genia.match.no_case`, `genia.match.no_function`, `genia.pipeline.stage_failed` (a wrapped failure is its `cause`
-  entry), `genia.cli.usage`, and `genia.eval.unclassified`, `genia.load.unclassified`, `genia.parse.unclassified`.
+  `genia.match.no_case`, `genia.match.no_function`, `genia.pipeline.stage_failed` (any wrapped failure
+  as `cause`), `genia.cli.usage`, and `genia.eval.unclassified`, `genia.load.unclassified`, `genia.parse.unclassified`.
   `genia.argument.invalid` has no producer. A handled `err(...)` is a value, not a diagnostic.
 - Spans: `file` is the path as given, `<command>`, `<pipe>`, or a module path beside its importer or relative to the base
   directory; lines and columns from 1, code-point offsets from 0, exclusive ends. Library failures report the user call
@@ -2309,14 +2309,14 @@ unknown value is omitted. Codes are identities; messages are for people. Record 
 - Human output keeps `Error: <message>`, adds `  --> <file>:<line>:<column>` only for the five classified
   non-usage codes with a span, then any `help` lines; unclassified spans are JSON-only. stdout and exit codes are unchanged.
 - `--error-format=json` writes each diagnostic to stderr as one compact JSON line, `schema` `genia.diagnostic.v1` first,
-  starting a line after Genia's stderr sink output (raw host writes are untracked). `--diagnostic-related-limit=N`
-  (0-256, default 16; no effect in human mode) bounds `related`; `related_truncated` counts the rest. Both take the
+  starting a line after Genia's stderr sink output (raw host writes untracked). `--diagnostic-related-limit=N`
+  (0-256, default 16; ignored in human mode) bounds `related`; `related_truncated` counts the rest. Both take the
   space form, last wins, and are usage errors with the REPL, `--test`, `--debug-stdio`, `serve` and `test`.
 - `genia.cli.usage` keeps argparse `usage:`/`error:` text in human form; JSON only once the main parser accepted
   `--error-format=json`.
-- Parse messages use Genia quoting and no character offset: `Expected ")", found ","`, `Unexpected end of input`,
-  `Unclosed "("`. MCP results are unchanged (no records, same offsets).
-- C++ produces no records: cases needing them require `diagnostics_json` or `diagnostic_locations` (`spec/known_host_gaps.json`).
+- Parse messages use Genia quoting, no character offset: `Expected ")", found ","`,
+  `Unexpected end of input`, `Unclosed "("`. MCP results are unchanged (no records, same offsets).
+- C++ produces no records; their cases require `diagnostics_json` or `diagnostic_locations` (`spec/known_host_gaps.json`).
 
 ### Host-backed persistent associative maps (Phase 1 bridge; ordering Experimental, R17 complete)
 

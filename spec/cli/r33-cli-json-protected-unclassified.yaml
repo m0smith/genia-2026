@@ -1,0 +1,20 @@
+id: r33-cli-json-protected-unclassified
+name: r33-cli-json-protected-unclassified
+category: cli
+description: "An unclassified message never reveals a protected payload (C§4.7, C§9, C§14)"
+requires: [diagnostics_json, diagnostic_locations]
+input:
+  source: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\nupper(token)"
+  file: null
+  command: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\nupper(token)"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.eval.unclassified\",\"severity\":\"error\",\"message\":\"upper expected a string, received protected\",\"params\":{},\"span\":{\"file\":\"<command>\",\"line\":3,\"column\":1,\"end_line\":3,\"end_column\":13,\"start_offset\":217,\"end_offset\":229}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.
+  The payload sentinel AUDIT_PAYLOAD_SENTINEL must never appear.

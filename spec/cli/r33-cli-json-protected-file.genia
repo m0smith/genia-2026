@@ -1,0 +1,12 @@
+# R33 audit fixture: a protected argument in a file-mode JSON diagnostic
+"""
+# R33 audit fixture: a protected argument in a file-mode JSON diagnostic
+
+The payload sentinel must never appear in the record.
+"""
+
+provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: "AUDIT_PAYLOAD_SENTINEL"}}]) |> unwrap_or(none)
+token = secret_get(provider, "AUDIT_KEY_SENTINEL", quote(fixture_use)) |> unwrap_or(none)
+@doc "Accept only 1, so any other argument is a no-match."
+f(1) = 0
+f(some(token))

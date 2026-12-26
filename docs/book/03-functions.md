@@ -76,6 +76,18 @@ strict descending comparison by line total keeps both the assignment order
 and the input order of tied orders. Run the tested workflow with
 `genia examples/r31_relational_validated_report.genia`. [R31 release evidence](../releases/R31.md)
 
+## Structured diagnostics in a validated pipeline
+
+PYTHON REFERENCE HOST: `examples/r33_diagnostics_proving_case.genia` validates
+records from an unbounded `evolve` source bounded by `take(4)`. Each handled
+validation failure stays an Outcome value, and the program writes its item index
+and reason to stderr itself. Its `main` returns the clean count. With the program
+argument `fail`, it also calls `sum` on the records, and `--error-format=json`
+reports that one failure as a single structured diagnostic with its span. The
+shared cases `spec/cli/r33-proving-validated-pipeline-*.yaml` pin both runs.
+Structured diagnostics are Experimental and do not establish C++ host parity; see
+the [diagnostics guide](../cheatsheet/diagnostics.md).
+
 ## Python-host callback failures
 
 PYTHON REFERENCE HOST: when a host callback raises an exception whose attributes cannot be read, a pipeline still adds its stage diagnostic and keeps the exception's own message and original cause (#1414). A readable truthy preservation marker still keeps the original exception unchanged. This does not establish C++ host parity.

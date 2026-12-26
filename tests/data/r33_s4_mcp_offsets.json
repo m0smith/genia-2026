@@ -1,5 +1,5 @@
 {
- "description": "R33 DF3: MCP parse offsets recorded on main 168f6ae0 before S4; S4 must keep each byte-identical.",
+ "description": "R33 DF3: MCP parse offsets recorded on main 168f6ae0 before S4; S4 must keep each byte-identical. The R28 INVALID matrix probes were added from 168f6ae0 by the #1283 audit.",
  "probes": [
   {
    "source": "f(1",
@@ -340,6 +340,56 @@
    "source": "(x) -> x | (y) -> y",
    "worker_offset": 9,
    "capability_reply": "{\"offset\": 9, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "f(x) =",
+   "worker_offset": 6,
+   "capability_reply": "{\"offset\": 6, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "1 +",
+   "worker_offset": 3,
+   "capability_reply": "{\"offset\": 3, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "(1, ",
+   "worker_offset": 2,
+   "capability_reply": "{\"offset\": 2, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "x = = 2",
+   "worker_offset": 4,
+   "capability_reply": "{\"offset\": 4, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "\"unterminated",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "a ? ",
+   "worker_offset": 2,
+   "capability_reply": "{\"offset\": 2, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "é = 1",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "π = 3\nπ",
+   "worker_offset": 0,
+   "capability_reply": "{\"offset\": 0, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "x = 1\ny = 2\nz = =",
+   "worker_offset": 16,
+   "capability_reply": "{\"offset\": 16, \"status\": \"syntax_error\"}"
+  },
+  {
+   "source": "\"日本語\" + ",
+   "worker_offset": 8,
+   "capability_reply": "{\"offset\": 8, \"status\": \"syntax_error\"}"
   }
  ]
 }

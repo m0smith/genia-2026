@@ -269,6 +269,14 @@ def _is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
     return isinstance(span, SourceSpan) and _user_positions(span, units) is not None
 
 
+def is_user_span(span: Optional[SourceSpan], units: SourceUnits) -> bool:
+    """Whether `span` is a known user-source position; never raises (the tail-call trampoline)."""
+    try:
+        return _is_user_span(span, units)
+    except Exception:  # noqa: BLE001 - annotation never replaces the error
+        return False
+
+
 def _original_offset(unit: SourceUnit, position: int) -> int:
     """Map a translated position to a code-point offset into the original text.
 

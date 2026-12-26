@@ -1,0 +1,19 @@
+id: r33-cli-json-handled-err-is-a-value
+name: r33-cli-json-handled-err-is-a-value
+category: cli
+description: "A handled err(...) is an ordinary value: JSON mode prints it, writes no record and exits 0 (C§10 item 7, C§14)"
+requires: [diagnostics_json]
+input:
+  source: "err(\"bad\")"
+  file: null
+  command: "err(\"bad\")"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: "err(\"bad\")"
+  stderr: ""
+  exit_code: 0
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.

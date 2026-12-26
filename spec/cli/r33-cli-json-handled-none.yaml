@@ -1,0 +1,18 @@
+id: r33-cli-json-handled-none
+name: r33-cli-json-handled-none
+category: cli
+description: "A handled none is an ordinary value: JSON mode writes no record and exits 0 (C§10 item 7, #1281)"
+requires: [diagnostics_json]
+input:
+  source: "none"
+  file: null
+  command: "none"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: ""
+  exit_code: 0
+notes: |
+  R33 Phase 8 audit (#1283), RED review round 1: contract §14 shared evidence.

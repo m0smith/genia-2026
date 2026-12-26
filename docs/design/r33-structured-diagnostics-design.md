@@ -284,11 +284,19 @@ nodes are skipped, so the first user-source node outside the library call wins (
 row 2). **V:** on Python 3.11+ a `try` costs nothing on the no-exception path; on 3.10 it costs one
 setup instruction per `eval`. Phase 4 measures both with the existing performance tests.
 
+**Lazy stages (#1283 audit).** A Flow stage such as `map(f)` returns a lazy Flow before `f` runs,
+so `f` runs while a later call pulls the Flow, such as `collect`. A failure inside `f`'s body is
+still located by the innermost user-source node there. When calling `f` fails before its body
+runs, as a pattern miss does, the pulling call is the innermost running user-source node and
+supplies the span. Over a list, `map(f)` runs eagerly, so in that case the `map(f)` call itself
+supplies it. Evidence: `spec/cli/r33-cli-json-protected-pipe.yaml`
+(Flow) and `spec/cli/r33-cli-json-protected-cause.yaml` (list).
+
 **C§5.1 rows that the hook does not reach on its own:**
 
 | Row | Mechanism |
 |---|---|
-| A deferred tail call fails after its stage returned | `TailCall` gains `span: SourceSpan \| None`, set where the evaluator creates a tail call from a call node. The trampoline (callable.py, about line 825) calls `note_span(exc, tail.span, units)` when the deferred call raises. That covers the no-match error raised inside the trampoline loop |
+| A deferred tail call fails after its stage returned | `TailCall` gains `span: SourceSpan \| None`, set where the evaluator creates a tail call from a call node. The trampoline (callable.py, about line 825) keeps the latest **user-source** tail span, so a library function's own tail calls do not replace the user call that led into it (#1283 audit), and calls `note_span(exc, tail.span, units)` when the deferred call raises. That covers the no-match error raised inside the trampoline loop |
 | `import` fails | The import statement's `eval` is the innermost user-source node, so the hook covers it (V: `requester` uses `node.span`) |
 | A library file fails while loading | The library's nodes are not user source. The autoload is triggered while evaluating the user's `Var` or `Call`, whose `eval` frame tags it |
 | The program file cannot be read | No `eval` frame is active, so no span |
@@ -685,7 +693,7 @@ not CLI program errors and C§6 governs only the program modes. `-p` passes the
 | Situation | Behaviour |
 |---|---|
 | Unknown code, or a param that fails validation | Report under the phase's unclassified code, with the message unchanged and no params. The error is never dropped. A Phase 3 unit test enumerates producers, so this cannot happen without a red test |
-| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code and every param except `arguments`, and `message` is the rendering failure's message (§4.2, A7). `arguments` is left out (DF6, decided). A shared case pins it with the `numeric-resource-limit` path |
+| A message cannot be rendered while the error is built (a no-match whose arguments cannot be rendered) | The producer keeps the code and every param except `arguments`, and `message` is the rendering failure's message (§4.2, A7). `arguments` is left out (DF6, decided). Host tests pin it with the `numeric-resource-limit` path, setting Python's digit limit themselves, because the limit is a host detail (R22; #1283 audit) |
 | `str(exc)` raises while reporting | Keep every other field of the record, params included; `message` is the rendering failure's own message (A7, DF2). No current producer reaches this (V: `PatternOutcomeError.__str__` already catches the limit), so a unit test pins it with a tagged stub exception whose `__str__` raises `RuntimeError("boom")`: human `Error: boom` plus the code's location line, and JSON `"message":"boom"` with the stub's code, params and span |
 | Writing to stderr fails | Unchanged from today: a broken pipe is quiet, other write errors propagate. The exit status is unchanged |
 | Span conversion fails (no unit, positions `-1`, or a position out of range) | `span` is absent. Never invented |

@@ -1,0 +1,20 @@
+id: r33-cli-json-protected-argument
+name: r33-cli-json-protected-argument
+category: cli
+description: "A protected argument renders as <protected> in message and params; its payload never appears (C§9, C§14)"
+requires: [default_open_functions, diagnostic_locations, diagnostics_json]
+input:
+  source: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\nf(1) = 0\nf({k: [token]})"
+  file: null
+  command: "provider = config_provider([{kind: quote(values), values: {AUDIT_KEY_SENTINEL: \"AUDIT_PAYLOAD_SENTINEL\"}}]) |> unwrap_or(none)\ntoken = secret_get(provider, \"AUDIT_KEY_SENTINEL\", quote(fixture_use)) |> unwrap_or(none)\nf(1) = 0\nf({k: [token]})"
+  stdin: ""
+  argv: ["--error-format=json"]
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "{\"schema\":\"genia.diagnostic.v1\",\"code\":\"genia.match.no_case\",\"severity\":\"error\",\"message\":\"No matching case for function f/1 with arguments [{k: [<protected>]}]\",\"params\":{\"function\":\"f\",\"arity\":1,\"arguments\":\"[{k: [<protected>]}]\"},\"span\":{\"file\":\"<command>\",\"line\":4,\"column\":1,\"end_line\":4,\"end_column\":16,\"start_offset\":226,\"end_offset\":241}}"
+  exit_code: 1
+notes: |
+  R33 Phase 8 audit (#1283), blocking finding 2: contract §14 shared evidence for a
+  portable observation previously pinned only by Python host tests.
+  The payload sentinel AUDIT_PAYLOAD_SENTINEL must never appear.
