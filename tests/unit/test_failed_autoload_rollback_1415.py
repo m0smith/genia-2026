@@ -304,3 +304,17 @@ def test_a_failed_import_restores_the_source_unit_it_replaced(tmp_path):
     with pytest.raises(Exception):
         env.root().load_module("wc", str(tmp_path / "main.genia"))
     assert units.get(key) is entry_unit
+
+
+def test_a_kept_inner_load_that_rebinds_a_name_to_the_same_object_keeps_it(tmp_path):
+    """Outer binds `k = 1`, the kept inner load binds `k = 1` too (the same small int): when outer
+    fails, `k` stays, because the inner file stays loaded and will not run again (OpenClaw note 1,
+    third review of #1440)."""
+    switch = Switch()
+    env = _env(tmp_path, {
+        "outer": (["outer"], "k = 1\nseed = inner(1)\nboom = switch()\nouter(x) = x"),
+        "inner": (["inner", "k"], "k = 1\ninner(x) = x"),
+    }, switch=switch)
+    assert _error("outer(1)", env) == "load failed"
+    assert run_source("inner(2)", env) == 2
+    assert run_source("k", env) == 1
