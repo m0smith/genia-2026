@@ -1,0 +1,18 @@
+id: r33-release-example-human
+name: r33-release-example-human
+category: cli
+description: "The R33 release-page example in human form: the unchanged first line plus the --> location line (C§6)"
+requires: [diagnostic_locations]
+input:
+  source: "x = 1\nnope"
+  file: null
+  command: "x = 1\nnope"
+  stdin: ""
+  argv: []
+  debug_stdio: false
+expected:
+  stdout: ""
+  stderr: "Error: Undefined name: nope\n  --> <command>:2:1"
+  exit_code: 1
+notes: |
+  docs/releases/R33.md example; its JSON twin is r33-cli-json-name-undefined.
