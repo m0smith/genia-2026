@@ -42,7 +42,7 @@ These pages are illustrations, not the authority on implemented behavior.
 - [R30 — Sheet Shaped Computation](R30.md) — ACCEPTED 2026-11-25
 - [R31 — Relational Sheet Operations](R31.md) — Python operations available, parity and acceptance pending
 - [R32 — Portable Data Stores](R32.md) — ACCEPTED 2026-12-21; every slice except E32-8 (dropped, D6) implemented on the Python reference
-- [R33 — Structured Diagnostics](R33.md) — every phase implemented on the Python reference; Phase 8 audit PASS 2026-12-25; acceptance pending
+- [R33 — Structured Diagnostics](R33.md) — Python structured diagnostics implemented; Phase 8 audit PASS 2026-12-25; C++ deferred to C5; acceptance pending
 
 ## Process
 
