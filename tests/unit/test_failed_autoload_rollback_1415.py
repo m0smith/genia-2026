@@ -318,3 +318,69 @@ def test_a_kept_inner_load_that_rebinds_a_name_to_the_same_object_keeps_it(tmp_p
     assert _error("outer(1)", env) == "load failed"
     assert run_source("inner(2)", env) == 2
     assert run_source("k", env) == 1
+
+
+# --- Third rebase review of #1440 (Codex, 2026-12-25) ----------------------------------------
+
+
+def test_a_completed_leaf_survives_when_middle_and_outer_both_fail(tmp_path):
+    """outer -> middle -> leaf, leaf completes, middle fails, so outer fails: leaf stays loaded."""
+    switch, ticks = Switch(), []
+    env = _env(tmp_path, {
+        "outer": (["outer"], "seed = middle(1)\nouter(x) = x + seed"),
+        "middle": (["middle"], "m = leaf(1)\nboom = switch()\nmiddle(x) = x + m"),
+        "leaf": (["leaf"], "t = tick()\nleaf(x) = x * 10"),
+    }, switch=switch, tick=lambda: ticks.append(1) or len(ticks))
+    assert _error("outer(1)", env) == "load failed"
+    assert run_source("leaf(2)", env) == 20
+    assert len(ticks) == 1
+    switch.fail = False
+    assert run_source("outer(1)", env) == 21
+    assert len(ticks) == 1
+
+
+def test_overlapping_failed_imports_of_one_file_leave_no_unit(tmp_path):
+    """Two module names for one file, imported at once, both fail: neither's unit is left behind."""
+    import threading
+
+    from tests.unit.test_autoload_threads_1412 import Gate as _Gate
+
+    gates, lock = [_Gate(), _Gate()], threading.Lock()
+    for gate in gates:
+        gate.fail = True
+    calls = []
+
+    def gate_in_call_order():
+        """The first caller waits on the first gate, the second on the second."""
+        with lock:
+            gate = gates[len(calls)]
+            calls.append(gate)
+        return gate()
+
+    (tmp_path / "a.genia").write_text("g = gate()\n", encoding="utf-8")
+    (tmp_path / "b.genia").symlink_to(tmp_path / "a.genia")
+    key = str((tmp_path / "a.genia").resolve())
+    env = _env(tmp_path, {}, gate=gate_in_call_order)
+    root = env.root()
+    main = str(tmp_path / "main.genia")
+    errors = []
+
+    def importer(name):
+        """Import `name`, keeping its error."""
+        try:
+            root.load_module(name, main)
+        except Exception as error:  # noqa: BLE001 - the test inspects it
+            errors.append(error)
+
+    first = threading.Thread(target=importer, args=("a",), daemon=True)
+    first.start()
+    assert gates[0].entered.wait(WAIT)
+    second = threading.Thread(target=importer, args=("b",), daemon=True)
+    second.start()
+    assert gates[1].entered.wait(WAIT)
+    gates[0].opened.set()
+    first.join(WAIT)
+    gates[1].opened.set()
+    second.join(WAIT)
+    assert len(errors) == 2
+    assert root.source_units().get(key) is None
