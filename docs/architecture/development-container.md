@@ -40,7 +40,7 @@ build, test, lint, and conformance behavior.
 
 Python 3.15 is the primary CI version (since #1447). Genia's stable compatibility
 matrix is Python 3.10 through 3.15; Python 3.16 is experimental. The container
-ships Python 3.15 too. The container is a
+ships Python 3.15.3, matching primary CI. The container is a
 single primary development environment, not a replacement for that
 compatibility matrix.
 
@@ -203,8 +203,11 @@ tracked, with the measured timings, in
 only for pull requests that touch its listed paths, for pushes to
 `infra/docker-dev-environment`, and on manual dispatch.
 
-Both this workflow and the host-parity workflow pin the C++ source checkout to
-the merged genia-cpp #50 revision `0a119f67d92cb08c2feaf975610722a2fa7555c8` (reviewed PR head
+Both this workflow and the host-parity workflow now pin the C++ source checkout
+to the merged genia-cpp #76 revision `8ac25c0354507e9f9dc7d7d437635a3e329109cc`
+(continuing expressions across newlines at binary operators). The rest of this
+paragraph records the earlier pin and its measured results, which have not been
+re-measured at #76. It was the merged genia-cpp #50 revision `0a119f67d92cb08c2feaf975610722a2fa7555c8` (reviewed PR head
 `0502d436286c110b19ebbeb796f07ed4119fb06f`). This is the bounded Model B Slice A parser/lowering implementation,
 built on the reviewed guard/capture work in
 [genia-cpp #60](https://github.com/m0smith/genia-cpp/pull/60) (merge
