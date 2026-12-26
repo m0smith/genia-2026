@@ -38,8 +38,10 @@ build, test, lint, and conformance behavior.
 - GNU build tools
 - Git and CA certificates
 
-Python 3.14 is the primary CI version. Genia's stable compatibility matrix is
-Python 3.10 through 3.14; Python 3.15 is experimental. The container is a
+Python 3.15 is the primary CI version (since #1447). Genia's stable compatibility
+matrix is Python 3.10 through 3.15; Python 3.16 is experimental. The container
+still ships Python 3.14.7, a supported matrix version, until its pinned image is
+moved to 3.15. The container is a
 single primary development environment, not a replacement for that
 compatibility matrix.
 

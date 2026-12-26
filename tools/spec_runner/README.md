@@ -304,9 +304,9 @@ python -m tools.spec_runner --host 'python -m hosts.python.protocol_adapter'
   through two full subprocess hops per `eval`/`cli` case, not the
   deterministic fixture.
 - Nightly/manually dispatched regression CI runs ordinary slow `tests/spec/`
-  pytest coverage on canonical Python 3.14 with
+  pytest coverage on canonical Python 3.15 with
   `-m "slow and not full_conformance"`. Its dedicated `full-conformance` job
-  runs this complete parity proof once on Python 3.14. The marker isolates cost
+  runs this complete parity proof once on Python 3.15. The marker isolates cost
   only: the proof still discovers and executes the complete shared suite
   through the Python subprocess protocol and remains a required
   regression check. The separate compatibility job runs the
