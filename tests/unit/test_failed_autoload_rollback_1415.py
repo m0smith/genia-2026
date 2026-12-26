@@ -237,11 +237,14 @@ def test_a_rolled_back_import_leaves_no_source_unit_for_a_later_library_load(tmp
         "outer": (["outer"], "import bad\nouter(x) = x"),
         "bad": (["bad"], "bad(x) = x\nboom = switch()"),
     }, switch=switch)
+    units = env.root().source_units()
+    units.register_text("<command>", "outer(1)", display="<command>", user=True)
     with pytest.raises(Exception):
         run_source("outer(1)", env, filename="<command>")
+    units.register_text("<command>", "bad(1)", display="<command>", user=True)
     with pytest.raises(Exception) as caught:
         run_source("bad(1)", env, filename="<command>")
-    record = diagnostics.build(caught.value, units=env.root().source_units())
+    record = diagnostics.build(caught.value, units=units)
     assert record.span is not None
     assert record.span.file == "<command>"
     assert (record.span.line, record.span.column) == (1, 1)

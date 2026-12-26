@@ -146,7 +146,7 @@ def _settled_root_value(root: "Env", name: str) -> Any:
     while True:
         epoch = _LIBRARY_LOADS.settled()
         if name not in root.values:
-            raise NameError(f"Undefined name: {name}")
+            raise _undefined_name(name)
         value = root.values[name]
         if _LIBRARY_LOADS.unchanged(epoch):
             return value
@@ -243,6 +243,8 @@ class _LoadSnapshot:
                     saved |= now - before
             for key in inner.groups:
                 self.groups.pop(key, None)
+            # The inner load's `=:` declarations protect the bindings kept above.
+            self.immutable = self.immutable | (self.root._immutable - inner.immutable)
 
 
 # Identity-hashed descriptors; membership is an optimization, never authority.
@@ -1354,3 +1356,7 @@ class Env:
         finally:
             with _BINDING_LOCK:
                 root.loading_modules.remove(module_name)
+                if unit is not None and module_name not in root.loaded_modules:
+                    # A failed import is not a user module: a later library load of the
+                    # same file must report the user reference (C§5.1 row 5, #1415).
+                    root.source_units().discard(key, unit)
