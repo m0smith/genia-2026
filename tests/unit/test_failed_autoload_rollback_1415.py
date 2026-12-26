@@ -335,7 +335,7 @@ def test_a_completed_leaf_survives_when_middle_and_outer_both_fail(tmp_path):
     assert run_source("leaf(2)", env) == 20
     assert len(ticks) == 1
     switch.fail = False
-    assert run_source("outer(1)", env) == 21
+    assert run_source("outer(1)", env) == 12
     assert len(ticks) == 1
 
 

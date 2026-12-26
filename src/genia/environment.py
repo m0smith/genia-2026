@@ -108,6 +108,16 @@ class _LibraryLoads:
         """Whether another thread is loading a library file now."""
         return bool(self.epoch & 1) and self._owner != threading.get_ident()
 
+    def note_write(self, env: "Env", key: Any) -> None:
+        """Before this thread's load writes `key` in the root, let every open snapshot record it.
+
+        A completed inner load's writes are then kept even when the new value is the same
+        object as the old one, which a before/after comparison cannot see (#1440 review).
+        """
+        if env.parent is None and self.epoch & 1 and self._owner == threading.get_ident():
+            for snapshot in self.snapshots:
+                snapshot.written.add(key)
+
     def note_group(self, group: Any) -> None:
         """Before this thread's load changes a function group, let every open snapshot save it."""
         if self.epoch & 1 and self._owner == threading.get_ident():
@@ -201,6 +211,8 @@ class _LoadSnapshot:
             self.kept: dict[str, dict[Any, Any]] = {name: {} for name in self._TABLES}
             self.kept_immutable: frozenset[str] = frozenset()
             self.kept_groups: set[int] = set()
+            # Root keys this load, or a load inside it, wrote (`_LibraryLoads.note_write`).
+            self.written: set[Any] = set()
 
     def save_group(self, group: Any) -> None:
         """Save `group`'s state unless this snapshot already holds an earlier one."""
@@ -236,6 +248,22 @@ class _LoadSnapshot:
             for group, state in self.groups.values():
                 _set_group_state(group, state)
 
+    def keep_from_failed(self, inner: "_LoadSnapshot", touched_before: set[int]) -> None:
+        """Keep what completed loads inside a failed load, `inner`, did (#1440 review).
+
+        `inner` has restored itself to its start plus what it kept; only that kept part
+        carries over, under the same group rule as `keep`.
+        """
+        if touched_before & inner.kept_groups:
+            return
+        with _BINDING_LOCK:
+            for name, kept in inner.kept.items():
+                self.kept[name].update(kept)
+            for key in inner.kept_groups:
+                self.groups.pop(key, None)
+            self.kept_groups |= inner.kept_groups
+            self.kept_immutable = self.kept_immutable | inner.kept_immutable
+
     def keep(self, inner: "_LoadSnapshot", touched_before: set[int]) -> None:
         """Make this snapshot keep what a load inside it, `inner`, did and finished.
 
@@ -252,17 +280,22 @@ class _LoadSnapshot:
             # loads it kept in turn are kept here too.
             for name, before in inner.tables.items():
                 now, kept = getattr(self.root, name), self.kept[name]
+                # Keys the inner load wrote count as changed even when the value is the
+                # same object; the rest are found by comparison.
+                written = inner.written & (before.keys() | now.keys()) if isinstance(now, dict) else (
+                    inner.written & (before | now)
+                )
                 if isinstance(now, dict):
-                    for key in before.keys() | now.keys():
+                    for key in (before.keys() | now.keys()):
                         if key not in now:
-                            kept[key] = _FALLTHROUGH
-                        elif before.get(key, _FALLTHROUGH) is not now[key]:
+                            if key in before:
+                                kept[key] = _FALLTHROUGH
+                        elif key in written or before.get(key, _FALLTHROUGH) is not now[key]:
                             kept[key] = now[key]
                 else:
-                    for key in before - now:
-                        kept[key] = False
-                    for key in now - before:
-                        kept[key] = True
+                    for key in (before | now):
+                        if key in written or (key in before) != (key in now):
+                            kept[key] = key in now
             for key in inner_groups:
                 self.groups.pop(key, None)
             self.kept_groups |= inner_groups
@@ -818,6 +851,7 @@ class Env:
         name = ticket.name
         with _binding_write(self):
             self._check_declaration(name)
+            _LIBRARY_LOADS.note_write(self, name)
             self.values[name] = value
             if metadata is not None:
                 self.binding_metadata[name] = metadata
@@ -947,6 +981,7 @@ class Env:
     ) -> None:
         """Policy-checked table write; the caller holds `_BINDING_LOCK`."""
         self._reject_immutable_write(name, "rebind")
+        _LIBRARY_LOADS.note_write(self, name)
         self.values[name] = value
         if metadata is not None:
             self.binding_metadata[name] = metadata
@@ -958,6 +993,7 @@ class Env:
             self.assignable.discard(name)
 
     def set_internal(self, name: str, value: Any) -> None:
+        _LIBRARY_LOADS.note_write(self.root(), name)
         self.root().internal_values[name] = value
 
     def set_host(
@@ -1035,6 +1071,7 @@ class Env:
             if target_env is None:
                 self._write_binding(name, value, True, metadata, metadata is None)
                 return
+            _LIBRARY_LOADS.note_write(target_env, name)
             target_env.values[name] = value
             if metadata is not None:
                 target_env.binding_metadata[name] = _merge_metadata_maps(target_env.binding_metadata.get(name), metadata)
@@ -1115,6 +1152,7 @@ class Env:
             _LIBRARY_LOADS.note_group(existing)
             if metadata is not None:
                 existing.merge_metadata(metadata)
+                _LIBRARY_LOADS.note_write(self, fn.name)
                 self.binding_metadata[fn.name] = existing.metadata
             existing.add_clause(fn)
 
@@ -1166,6 +1204,7 @@ class Env:
                     ):
                         raise ImmutableBindingError(f"Cannot rebind immutable binding: {name}")
                     merged = _merge_metadata_maps(env.binding_metadata.get(name), metadata)
+                    _LIBRARY_LOADS.note_write(env, name)
                     env.binding_metadata[name] = merged
                     value = env.values[name]
                     if isinstance(value, GeniaFunctionGroup) and not isinstance(value, GeniaClosedFunction):
@@ -1246,6 +1285,8 @@ class Env:
                 root.loaded_files.add(key)
             except BaseException:
                 snapshot.restore()
+                if outer is not None:
+                    outer.keep_from_failed(snapshot, touched_before)
                 raise
             finally:
                 snapshots.pop()
@@ -1345,11 +1386,9 @@ class Env:
             if module_name in root.loading_modules:
                 raise _note_load(RuntimeError(f"Module import cycle detected while loading {module_name}"))
             root.loading_modules.add(module_name)
-            replaced = None
             if unit is not None:
-                replaced = root.source_units().get(key)
                 # R33: registered only by the reserved attempt (GREEN review of #1451).
-                root.source_units().add(key, unit)
+                root.source_units().begin(key, unit)
         try:
             if host_module:
                 module_value = runtime._build_python_host_module(root, module_name)
@@ -1381,7 +1420,10 @@ class Env:
         finally:
             with _BINDING_LOCK:
                 root.loading_modules.remove(module_name)
-                if unit is not None and module_name not in root.loaded_modules:
-                    # A failed import is not a user module: a later library load of the
-                    # same file must report the user reference (C§5.1 row 5, #1415).
-                    root.source_units().discard(key, unit, restore=replaced)
+                if unit is not None:
+                    if module_name in root.loaded_modules:
+                        root.source_units().settle(key, unit)
+                    else:
+                        # A failed import is not a user module: a later library load of the
+                        # same file must report the user reference (C§5.1 row 5, #1415).
+                        root.source_units().abandon(key, unit)

@@ -165,6 +165,8 @@ class SourceUnits:
     def __init__(self) -> None:
         """Start an empty table."""
         self._units: dict[str, SourceUnit] = {}
+        # Imports still in progress, per key: [unit, the unit it replaced or None] (#1415).
+        self._pending: dict[str, list[list[Any]]] = {}
 
     def register_file(self, key: str, original: str, *, display: str, user: bool) -> str:
         """Register text read from a file and return the text to lex.
@@ -180,18 +182,43 @@ class SourceUnits:
         """Register a unit built earlier with `file_unit`, e.g. once a load is reserved."""
         self._units[key] = unit
 
-    def discard(self, key: str, unit: SourceUnit, *, restore: Optional[SourceUnit] = None) -> None:
-        """Undo adding `unit` under `key`, e.g. when the import that added it fails.
+    def begin(self, key: str, unit: SourceUnit) -> None:
+        """Register `unit` for an import in progress, remembering the unit it replaces."""
+        self._pending.setdefault(key, []).append([unit, self._units.get(key)])
+        self.add(key, unit)
 
-        Only if `key` still holds `unit`: it then holds `restore`, the unit it held before,
-        or nothing when there was none.
+    def settle(self, key: str, unit: SourceUnit) -> None:
+        """The import that began `unit` succeeded: it stays registered."""
+        self._take_pending(key, unit)
+
+    def abandon(self, key: str, unit: SourceUnit) -> None:
+        """The import that began `unit` failed: undo its registration.
+
+        If `unit` is still registered, the unit it replaced comes back (or nothing). If a
+        later import has replaced it since, that import will come back to what `unit`
+        replaced, never to `unit` itself.
         """
-        if self._units.get(key) is not unit:
+        replaced = self._take_pending(key, unit)
+        if self._units.get(key) is unit:
+            if replaced is None:
+                del self._units[key]
+            else:
+                self._units[key] = replaced
             return
-        if restore is None:
-            del self._units[key]
-        else:
-            self._units[key] = restore
+        for entry in self._pending.get(key, ()):
+            if entry[1] is unit:
+                entry[1] = replaced
+
+    def _take_pending(self, key: str, unit: SourceUnit) -> Optional[SourceUnit]:
+        """Remove and return what `unit`'s import replaced."""
+        entries = self._pending.get(key, [])
+        for index, entry in enumerate(entries):
+            if entry[0] is unit:
+                del entries[index]
+                if not entries:
+                    del self._pending[key]
+                return entry[1]
+        return None
 
     def register_text(
         self, key: str, text: str, *, display: str, user: bool, shift: int = 0
