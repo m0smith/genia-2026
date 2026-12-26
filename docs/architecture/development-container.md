@@ -26,8 +26,8 @@ build, test, lint, and conformance behavior.
 
 `docker/Dockerfile.dev` currently uses:
 
-- `python:3.14.7-trixie`, pinned by image digest
-- Python 3.14.7
+- `python:3.15.3-trixie`, pinned by image digest
+- Python 3.15.3
 - `uv` 0.12.18
 - Clang/clang++ 22
 - clang-format 22
@@ -40,8 +40,7 @@ build, test, lint, and conformance behavior.
 
 Python 3.15 is the primary CI version (since #1447). Genia's stable compatibility
 matrix is Python 3.10 through 3.15; Python 3.16 is experimental. The container
-still ships Python 3.14.7, a supported matrix version, until its pinned image is
-moved to 3.15. The container is a
+ships Python 3.15 too. The container is a
 single primary development environment, not a replacement for that
 compatibility matrix.
 
