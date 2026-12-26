@@ -1,3 +1,4 @@
+# Nightly and on-demand regression: the supported-Python matrix, slow tests and full protocol conformance.
 name: Regression
 
 on:
@@ -18,14 +19,14 @@ jobs:
   compatibility:
     name: Compatibility (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    # 3.15 is prerelease/experimental and does not affect stable compatibility results.
+    # 3.16 is prerelease/experimental and does not affect stable compatibility results.
     continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
-          - python-version: "3.15"
+          - python-version: "3.16"
             experimental: true
     steps:
       - name: Check out repository
@@ -53,7 +54,7 @@ jobs:
         run: python -m uv run --python "$UV_PYTHON" python -m tools.spec_runner
 
   slow-tests:
-    name: Slow tests (${{ matrix.section }}, py3.14)
+    name: Slow tests (${{ matrix.section }}, py3.15)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -62,11 +63,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-      - name: Set up Python 3.14
+      - name: Set up Python 3.15
         uses: actions/setup-python@v6
         with:
-          python-version: "3.14"
-      - name: Bootstrap uv for Python 3.14
+          python-version: "3.15"
+      - name: Bootstrap uv for Python 3.15
         shell: bash
         run: |
           set -euo pipefail
@@ -80,16 +81,16 @@ jobs:
         run: python -m uv run --python "$UV_PYTHON" pytest -q -v -m "slow and not full_conformance" tests/${{ matrix.section }}/
 
   full-conformance:
-    name: Full Python protocol conformance (py3.14)
+    name: Full Python protocol conformance (py3.15)
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-      - name: Set up Python 3.14
+      - name: Set up Python 3.15
         uses: actions/setup-python@v6
         with:
-          python-version: "3.14"
-      - name: Bootstrap uv for Python 3.14
+          python-version: "3.15"
+      - name: Bootstrap uv for Python 3.15
         shell: bash
         run: |
           set -euo pipefail

@@ -525,17 +525,18 @@ Puzzle format and stage vocabulary are documented in `examples/zip_json_puzzle.m
 
 - Python 3.10 or newer (see [pyproject.toml](https://github.com/m0smith/genia-2026/blob/main/pyproject.toml))
 
-Genia supports the stable CPython releases from Python 3.10 through 3.14. Genia
-follows the upstream CPython support lifecycle; end-of-life Python releases are
-not part of the supported range. Routine push and pull-request CI uses the latest
-stable Python, currently Python 3.14, for fast feedback. A separate nightly and
+Genia supports the stable CPython releases from Python 3.10 through 3.15.
+Python 3.10 reached upstream end of life in October 2026; Genia still tests and
+supports it until a separate decision drops it. Otherwise Genia follows the
+upstream CPython support lifecycle. Routine push and pull-request CI uses the latest
+stable Python, currently Python 3.15, for fast feedback. A separate nightly and
 manually dispatchable regression workflow validates the full supported-Python
-matrix. Python 3.15 is tracked there experimentally on an allowed-to-fail
+matrix. Python 3.16 is tracked there experimentally on an allowed-to-fail
 (`continue-on-error`) basis until it becomes stable.
 
 The regression workflow also runs slow unit, spec, and demo coverage plus the
 authoritative full Python subprocess-protocol parity proof on canonical Python
-3.14. Keeping the deepest behavioral proof on one canonical interpreter avoids
+3.15. Keeping the deepest behavioral proof on one canonical interpreter avoids
 pointlessly multiplying it across the compatibility matrix while preserving the
 complete proof outside the routine development loop.
 
