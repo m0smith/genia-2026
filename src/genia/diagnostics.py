@@ -451,11 +451,18 @@ def make(
 
 
 def _message(exc: BaseException) -> str:
-    """`str(exc)`, or under A7 the message of the failure that rendering raised."""
+    """`str(exc)`, or under A7 the message of the failure that rendering raised.
+
+    If that failure cannot be rendered either, the message is empty, so the record keeps
+    its code (genia-cpp #85 review): rendering never escapes the record.
+    """
     try:
         return str(exc)
     except Exception as failure:  # noqa: BLE001 - A7: keep the record, use the failure's text
-        return str(failure)
+        try:
+            return str(failure)
+        except Exception:  # noqa: BLE001 - nothing left to render; the code still identifies it
+            return ""
 
 
 def _seed_parts(exc: BaseException) -> tuple[Optional[tuple[str, dict[str, Any]]], str, Any]:

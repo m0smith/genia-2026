@@ -698,8 +698,9 @@ class GeniaCell:
                         self._completed = max(self._completed, sequence)
                         self._condition.notify_all()
                         continue
+                    error = self._error_text(exc)
                     self._failed = True
-                    self._error = self._error_text(exc)
+                    self._error = error
                     self._in_flight = False
                     self._completed = self._accepted
                     self._condition.notify_all()
@@ -830,8 +831,9 @@ class GeniaProcess:
                     self._lock.notify_all()
             except Exception as exc:
                 with self._lock:
+                    error = self._error_text(exc)
                     self._failed = True
-                    self._error = self._error_text(exc)
+                    self._error = error
                     self._in_flight = False
                     self._completed = self._accepted
                     self._lock.notify_all()

@@ -121,3 +121,45 @@ def test_every_cell_rejection_carries_the_cached_text():
             assert str(error) == "Cell has failed: exact division by zero", call
         else:
             raise AssertionError(f"{call} on a failed cell must raise")
+
+
+class _Unprintable(Exception):
+    """An exception whose text cannot be rendered."""
+
+    def __init__(self, inner=None):
+        """Optionally chain to an `inner` exception that `__str__` raises."""
+        super().__init__()
+        self.inner = inner
+
+    def __str__(self):
+        """Raise instead of rendering: `inner` if given, else another `_Unprintable`."""
+        raise self.inner if self.inner is not None else _Unprintable(RuntimeError("never"))
+
+
+def test_a_failing_rendering_uses_the_failure_message():
+    """A7: when `str(exc)` raises, the cached text is the failure's message."""
+    def make_error():
+        """Rendering this error raises a plain RuntimeError."""
+        return _Unprintable(RuntimeError("could not render"))
+
+    assert _process_text(_env_raising(make_error)) == "could not render"
+    assert _cell_text(_env_raising(make_error)) == "could not render"
+
+
+def test_a_failure_that_cannot_render_twice_still_completes_the_transition():
+    """If the failure's own text raises too, the worker still fails and caches the code."""
+    env = _env_raising(_Unprintable)
+    assert _process_text(env) == "genia.eval.unclassified"
+    assert run_source("process_alive?(p)", env) is False
+    env = _env_raising(_Unprintable)
+    assert _cell_text(env) == "genia.eval.unclassified"
+    assert run_source("cell_status(c)", env) == "failed"
+
+
+def test_a_whitespace_message_is_copied_verbatim():
+    """Verbatim means no stripping: only an empty message falls back to the code."""
+    def make_error():
+        """A host error whose message is only spaces."""
+        return ValueError("  ")
+
+    assert _process_text(_env_raising(make_error)) == "  "
