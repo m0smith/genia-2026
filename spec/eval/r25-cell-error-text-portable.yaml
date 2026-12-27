@@ -16,4 +16,4 @@ expected:
   exit_code: 0
 notes: |
   issue: m0smith/genia-cpp#85
-  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 5 ("must not expose a native exception class")
+  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 5 (cached text, amended for genia-cpp #85)

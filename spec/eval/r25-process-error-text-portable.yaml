@@ -15,4 +15,4 @@ expected:
   exit_code: 0
 notes: |
   issue: m0smith/genia-cpp#85
-  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 6 ("No raw host exception detail may cross the boundary")
+  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 6 (cached text, amended for genia-cpp #85)
