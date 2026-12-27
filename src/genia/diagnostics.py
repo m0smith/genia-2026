@@ -497,7 +497,10 @@ def failure_text(exc: BaseException) -> str:
     the worker.
     """
     record = _record(exc, SourceUnits())
-    return record.message if record.message else record.code
+    # An exact built-in str: a str subclass from __str__ could run host code whenever the
+    # cached text is later formatted, possibly under a worker's lock.
+    message = str.__str__(record.message)
+    return message if message else str.__str__(record.code)
 
 
 def build(exc: BaseException, *, units: SourceUnits, related_limit: int = 16) -> Diagnostic:

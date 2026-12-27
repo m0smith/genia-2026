@@ -692,8 +692,15 @@ class GeniaCell:
                     self._completed = max(self._completed, sequence)
                     self._condition.notify_all()
             except Exception as exc:
+                # A failure from an earlier generation is discarded without rendering.
+                with self._condition:
+                    if generation != self._generation:
+                        self._in_flight = False
+                        self._completed = max(self._completed, sequence)
+                        self._condition.notify_all()
+                        continue
                 # Render outside the lock: the error's own __str__ may re-enter this
-                # Cell (e.g. restart it), so the generation is checked afterwards.
+                # Cell (e.g. restart it), so the generation is checked again afterwards.
                 error = self._error_text(exc)
                 with self._condition:
                     if generation != self._generation:

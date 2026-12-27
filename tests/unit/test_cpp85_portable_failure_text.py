@@ -6,6 +6,7 @@ verbatim (its code when empty), with no class name or other detail added by the 
 Found by genia-cpp #85, where the two hosts disagreed.
 """
 
+import threading
 import time
 
 from genia import diagnostics, make_global_env, run_source
@@ -191,3 +192,66 @@ def test_rendering_that_restarts_the_cell_does_not_fail_the_new_generation():
     time.sleep(0.05)
     assert run_source("cell_status(c)", env) == "ready"
     assert run_source("is_none?(cell_error(c))", env) is True
+
+
+def test_a_stale_failure_is_discarded_without_rendering():
+    """Codex review of 823c7226: a failure from a generation that was already restarted is
+    dropped before its text is rendered, so its __str__ cannot touch the new generation."""
+    env = make_global_env([])
+    holder = {}
+    started, release = threading.Event(), threading.Event()
+
+    class _Restarting(Exception):
+        """An error whose rendering would restart the Cell."""
+
+        def __str__(self):
+            """Restart the Cell to 99; must never run for a stale failure."""
+            holder["cell"].restart(99)
+            return "rendered"
+
+    def boom():
+        """Wait until the Cell has been restarted, then raise."""
+        started.set()
+        release.wait(WAIT_S)
+        raise _Restarting()
+
+    env.set_host("boom", boom, visibility="entry-only")
+    holder["cell"] = run_source("c = cell(0)\nc", env)
+    run_source("cell_send(c, (_) -> boom())", env)
+    assert started.wait(WAIT_S)
+    holder["cell"].restart(42)
+    release.set()
+    assert _wait_until(lambda: not holder["cell"]._in_flight)
+    assert run_source("cell_get(c)", env) == 42
+    assert run_source("cell_status(c)", env) == "ready"
+
+
+def test_the_cached_text_is_an_exact_str():
+    """Codex review of 823c7226: a str subclass returned by __str__ is copied to a plain
+    str, so formatting the cached text later cannot run host code under the lock."""
+    calls = []
+
+    class _Sneaky(str):
+        """A str whose formatting would call back into host code."""
+
+        def __format__(self, spec):
+            """Record that formatting ran host code."""
+            calls.append(spec)
+            return str.__format__(self, spec)
+
+    class _SneakyError(Exception):
+        """An error whose text is a `_Sneaky` str."""
+
+        def __str__(self):
+            """Return the str subclass."""
+            return _Sneaky("sneaky failure")
+
+    env = _env_raising(_SneakyError)
+    assert _cell_text(env) == "sneaky failure"
+    text = diagnostics.failure_text(_SneakyError())
+    assert type(text) is str
+    try:
+        run_source("cell_get(c)", env)
+    except RuntimeError as error:
+        assert str(error) == "Cell has failed: sneaky failure"
+    assert calls == []
