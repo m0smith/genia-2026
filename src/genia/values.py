@@ -692,13 +692,15 @@ class GeniaCell:
                     self._completed = max(self._completed, sequence)
                     self._condition.notify_all()
             except Exception as exc:
+                # Render outside the lock: the error's own __str__ may re-enter this
+                # Cell (e.g. restart it), so the generation is checked afterwards.
+                error = self._error_text(exc)
                 with self._condition:
                     if generation != self._generation:
                         self._in_flight = False
                         self._completed = max(self._completed, sequence)
                         self._condition.notify_all()
                         continue
-                    error = self._error_text(exc)
                     self._failed = True
                     self._error = error
                     self._in_flight = False
@@ -830,8 +832,9 @@ class GeniaProcess:
                     self._completed = max(self._completed, sequence)
                     self._lock.notify_all()
             except Exception as exc:
+                # Render outside the lock, as for a Cell: __str__ may re-enter this Process.
+                error = self._error_text(exc)
                 with self._lock:
-                    error = self._error_text(exc)
                     self._failed = True
                     self._error = error
                     self._in_flight = False

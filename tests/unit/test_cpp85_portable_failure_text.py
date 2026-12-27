@@ -163,3 +163,31 @@ def test_a_whitespace_message_is_copied_verbatim():
         return ValueError("  ")
 
     assert _process_text(_env_raising(make_error)) == "  "
+    assert _cell_text(_env_raising(make_error)) == "  "
+
+
+def test_rendering_that_restarts_the_cell_does_not_fail_the_new_generation():
+    """Codex review of e9bc92d0: the text is rendered before the generation check, so an
+    error whose __str__ restarts the Cell leaves the restarted Cell ready with no error."""
+    env = make_global_env([])
+    holder = {}
+
+    class _Restarting(Exception):
+        """An error whose rendering restarts the Cell it failed."""
+
+        def __str__(self):
+            """Restart the Cell, then render normally."""
+            holder["cell"].restart(42)
+            return "restarted while rendering"
+
+    def boom():
+        """Raise the restarting error."""
+        raise _Restarting()
+
+    env.set_host("boom", boom, visibility="entry-only")
+    holder["cell"] = run_source("c = cell(0)\nc", env)
+    run_source("cell_send(c, (_) -> boom())", env)
+    assert _wait_until(lambda: run_source("cell_get(c)", env) == 42)
+    time.sleep(0.05)
+    assert run_source("cell_status(c)", env) == "ready"
+    assert run_source("is_none?(cell_error(c))", env) is True
