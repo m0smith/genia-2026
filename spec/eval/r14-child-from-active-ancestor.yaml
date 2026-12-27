@@ -1,0 +1,20 @@
+name: r14-child-from-active-ancestor
+category: eval
+description: A child of an active ancestor scope may be created from nested work, inside an inner root scope's work or a sibling child's work.
+requires: [lifecycle]
+input:
+  source: |
+    o = lifecycle_scope([], (s) -> {
+      inner = lifecycle_scope([], (t) -> lifecycle_child(s, [], (c) -> 1))
+      sibling = lifecycle_child(s, [], (a) -> lifecycle_child(s, [], (b) -> 2))
+      [inner.status, inner.result, sibling.status, sibling.result]
+    })
+    [o.status, o.result]
+expected:
+  stdout: "[ok, some([ok, some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some(1), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []}), ok, some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some(2), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []})])]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  issue: 1466
+  contract: docs/design/r14-composable-lifecycle-contract.md (child creation, clarified 2026-12-27)
+  found_by: OpenClaw review of m0smith/genia-cpp#100
