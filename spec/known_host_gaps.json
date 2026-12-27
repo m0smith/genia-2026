@@ -89,29 +89,32 @@
     {
       "capability": "http_server",
       "reason": "Deferred out of R27 by E27-3 (docs/analysis/r27-http-server-decision.md): the HTTP server is a Python-host-only blocking bridge with no shared evidence route, and the bounded C++ host lacks import, annotations, a serve mode, and sockets.",
-      "tracking_issue": "m0smith/genia-2026#1041",
+      "tracking_issue": "m0smith/genia-2026#1464",
       "affected_host": "cpp",
       "affected_tests": ["HTTP server requires-gated shared specs (none exist yet)"],
       "removal_condition": "Remove only after a separate contract-first HTTP-server release defines portable shared evidence, genia-cpp declares http_server supported, and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "http_outbound_transport",
       "reason": "Deferred out of R27 by E27-4 (docs/analysis/r27-outbound-http-decision.md): outbound HTTP has no Genia surface of its own, needs host-minted R10 declassification authority and runner fixture plumbing the shared protocol lacks, and the bounded C++ host lacks import, protected values, lifecycle scopes, and sockets.",
-      "tracking_issue": "m0smith/genia-2026#1043",
+      "tracking_issue": "m0smith/genia-2026#1464",
       "affected_host": "cpp",
       "affected_tests": ["HTTP outbound transport requires-gated shared specs (none exist yet)"],
       "removal_condition": "Remove only after a separate contract-first outbound-HTTP release defines portable authority and fixture evidence, genia-cpp declares http_outbound_transport supported, and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "allowlisted_host_interop",
       "reason": "Host interop is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1463",
       "affected_host": "cpp",
       "affected_tests": ["allowlisted host-interop requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares allowlisted_host_interop supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "json_compat",
@@ -143,11 +146,12 @@
     {
       "capability": "shell_stage",
       "reason": "Shell-stage host interop is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1463",
       "affected_host": "cpp",
       "affected_tests": ["shell-stage requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares shell_stage supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "resource_io",
@@ -179,56 +183,62 @@
     {
       "capability": "model_deterministic_fixture",
       "reason": "R11 AI composition is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1462",
       "affected_host": "cpp",
       "affected_tests": ["model deterministic fixture requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares model_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "model_gemini_rest",
       "reason": "R11 AI composition is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1462",
       "affected_host": "cpp",
       "affected_tests": ["model Gemini REST requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares model_gemini_rest supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "embedding_deterministic_fixture",
       "reason": "R12 retrieval and grounding is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1462",
       "affected_host": "cpp",
       "affected_tests": ["embedding deterministic fixture requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares embedding_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "indexing_deterministic_fixture",
       "reason": "R12 retrieval and grounding is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1462",
       "affected_host": "cpp",
       "affected_tests": ["indexing deterministic fixture requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares indexing_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "retrieval_deterministic_fixture",
       "reason": "R12 retrieval and grounding is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1462",
       "affected_host": "cpp",
       "affected_tests": ["retrieval deterministic fixture requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares retrieval_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "reranking_deterministic_fixture",
       "reason": "R12 retrieval and grounding is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1462",
       "affected_host": "cpp",
       "affected_tests": ["reranking deterministic fixture requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares reranking_deterministic_fixture supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "multi_file_eval",
@@ -242,11 +252,12 @@
     {
       "capability": "execution_process",
       "reason": "External process execution is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "tracking_issue": "m0smith/genia-2026#1463",
       "affected_host": "cpp",
       "affected_tests": ["execution.process requires-gated shared specs"],
       "removal_condition": "Remove when genia-cpp declares execution_process supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "Later"
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "immutable_bindings",

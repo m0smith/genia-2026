@@ -66,6 +66,12 @@ Permanent exceptions, such as `json_compat`, stay in the inventory's exception r
 | **H3** | Does the C++ data store need its own milestone? | Yes. R32's contract says it cannot start before protected values and lifecycle pass |
 | **H4** | Can C++ work wait without a milestone? | Yes, under "Later". Each entry keeps an owner, an issue and a removal condition. The list is reviewed whenever a language release is accepted. Adding an entry needs maintainer approval |
 
+## Later reviews (H4)
+
+| Date | After | Result |
+|---|---|---|
+| 2026-12-26 | R33 accepted | Nothing moved into a milestone: R33 was Python-only and touched none of these areas. Each of the 11 Later gap entries in `spec/known_host_gaps.json` now records an owner (genia-cpp port lane) and points at an open area issue: [#1462](https://github.com/m0smith/genia-2026/issues/1462) AI and retrieval (6), [#1463](https://github.com/m0smith/genia-2026/issues/1463) host interop, shell stages and process execution (3), [#1464](https://github.com/m0smith/genia-2026/issues/1464) HTTP (2). Before, two pointed at closed issues (#1041, #1043) and nine at the gate's pre-flight (#1018). |
+
 ## Follow-up
 
 Done on 2026-12-23 (R33 kickoff; the maintainer asked that R33 stay Python-focused):
