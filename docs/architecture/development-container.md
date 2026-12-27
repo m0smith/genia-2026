@@ -204,10 +204,12 @@ only for pull requests that touch its listed paths, for pushes to
 `infra/docker-dev-environment`, and on manual dispatch.
 
 Both this workflow and the host-parity workflow now pin the C++ source checkout
-to the merged genia-cpp #76 revision `8ac25c0354507e9f9dc7d7d437635a3e329109cc`
+to the merged genia-cpp #98 revision `623cb923f77b3a7267ca6cc39243f8a0b720f59c`
+(portable Cell and Process failure text, genia-cpp #85; genia-2026 #1461). Before
+that it was the genia-cpp #76 revision `8ac25c0354507e9f9dc7d7d437635a3e329109cc`
 (continuing expressions across newlines at binary operators). The rest of this
-paragraph records the earlier pin and its measured results, which have not been
-re-measured at #76. It was the merged genia-cpp #50 revision `0a119f67d92cb08c2feaf975610722a2fa7555c8` (reviewed PR head
+paragraph records an earlier pin and its measured results, which have not been
+re-measured since. It was the merged genia-cpp #50 revision `0a119f67d92cb08c2feaf975610722a2fa7555c8` (reviewed PR head
 `0502d436286c110b19ebbeb796f07ed4119fb06f`). This is the bounded Model B Slice A parser/lowering implementation,
 built on the reviewed guard/capture work in
 [genia-cpp #60](https://github.com/m0smith/genia-cpp/pull/60) (merge
