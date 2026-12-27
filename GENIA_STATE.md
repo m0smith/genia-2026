@@ -1402,7 +1402,7 @@ Case placement rules (enforced):
 ### Lifecycle (Experimental)
 
 - `lifecycle_scope(peers, work)` — runs a fresh root execution scope through the entry/work/unwind algorithm; `peers` is an ordered list of `{name: symbol, enter: callable/1, exit: callable/2}` closed maps
-- `lifecycle_child(scope_handle, peers, work)` — runs a child execution scope nested under an active parent handle; callable only synchronously from that parent's own `work`
+- `lifecycle_child(scope_handle, peers, work)` — runs a child execution scope nested under an active parent handle; callable synchronously anywhere within the parent's running `work`
 - `lifecycle_context(scope_handle, name)` — inward-only, read-only lookup of context exposed by an entered peer on the calling scope or any ancestor scope; `some(value)` or `none("lifecycle-context-absent")`
 - see GENIA_STATE.md section 9.8 for the full entry/work/unwind algorithm, scope lifetime state machine, and failure-matrix contract
 ### Core I/O and utilities

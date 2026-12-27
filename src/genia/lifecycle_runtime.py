@@ -471,8 +471,10 @@ def run_lifecycle_child(parent_handle: Any, peers: Any, work: Any, invoke: Invok
     """Run a child execution scope nested under an active parent handle.
 
     ``lifecycle_child(scope_handle, peers, work)`` may only be called while
-    ``scope_handle``'s scope is ``active`` — i.e. synchronously from within
-    that scope's own ``work`` callable. A handle that is alive but not
+    ``scope_handle``'s scope is ``active`` — i.e. synchronously from any code
+    running during that scope's ``work``, including the work or peer
+    ``enter``/``exit`` of a nested root, child or element scope (#1466). The
+    child is nested under ``scope_handle`` itself, not the innermost scope. A handle that is alive but not
     ``active`` (mid ``entering``/``exiting``) is rejected with a distinct
     ``RuntimeError`` from the scope-expired identifier, since it is not
     expired, merely in the wrong phase for child creation; there is no
