@@ -25,14 +25,14 @@
    "owner": "genia-cpp port lane",
    "issue": "m0smith/genia-2026#1280",
    "target": "C5",
-   "evidence": "Python-only by the R33 contract (accepted 2026-12-26): genia-cpp declares neither capability, so every shared case that requires it reports unsupported on C++.",
+   "evidence": "Python-only by the R33 contract (accepted 2026-12-26): genia-cpp does not declare this capability (nor its R33 sibling), so every shared case that requires it reports unsupported on C++.",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   },
   "diagnostics_json": {
    "owner": "genia-cpp port lane",
    "issue": "m0smith/genia-2026#1280",
    "target": "C5",
-   "evidence": "Python-only by the R33 contract (accepted 2026-12-26): genia-cpp declares neither capability, so every shared case that requires it reports unsupported on C++.",
+   "evidence": "Python-only by the R33 contract (accepted 2026-12-26): genia-cpp does not declare this capability (nor its R33 sibling), so every shared case that requires it reports unsupported on C++.",
    "removal_condition": "The case passes on genia-cpp with every capability listed in its requires declared supported, and the host parity gate reports PARITY_OK for each of them."
   },
   "doc_help": {
