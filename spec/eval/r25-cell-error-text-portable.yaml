@@ -1,0 +1,19 @@
+name: r25-cell-error-text-portable
+category: eval
+description: A failed Cell's cached error text is the Genia-facing message, with no native exception class name.
+requires: [cell_primitives, refs]
+input:
+  fixtures: [r25_concurrency]
+  source: |
+    state = ref(10)
+    c = cell_with_state(state)
+    cell_send(c, (_) -> 1 / 0)
+    _r25_await_idle()
+    cell_error(c)
+expected:
+  stdout: "some(\"exact division by zero\")\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  issue: m0smith/genia-cpp#85
+  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 5 (cached text, amended for genia-cpp #85)

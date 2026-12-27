@@ -76,7 +76,12 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge). It contains R32 E32-CP
+`623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge). Against the
+genia-2026 #1461 spec it passes 535 shared cases, fails none and reports 942 unsupported
+(1477 in all), including the six portable failure-text cases (genia-cpp #85). It still
+declares no `lifecycle` capability. Since #76 it adds genia-cpp #77 to #98: root lifecycle
+scopes (#79), host-backed built-ins (#81), `keep_some` (#89) and Cell/Process repairs. The
+previous pin, `8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge), contains R32 E32-CP
 (genia-cpp #72), which adds configuration and protected values and passes the
 38 `config_protected` and four R31 F6 shared cases. It also adds unary `!` and
 stops expressions continuing across a newline next to a binary operator other

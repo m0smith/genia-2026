@@ -157,7 +157,9 @@ report, require both Sheet capabilities. At R31 the consumer workflows selected
 and removed the `sheet_relational` gap together. R32 E32-CP moved the pin to
 `965b346d0a51069ac984c216d60c1f95d09273da` (genia-cpp #72 merge), and the newline and
 unary operator fixes moved it to
-`8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge). The 46 earlier
+`8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge), and the portable
+Cell/Process failure text (genia-cpp #85) moved it to
+`623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge). The 46 earlier
 Sheet cases retain their existing selection and pass on both hosts.
 Under F6, Python host tests cover protected-key precedence. The four shared
 F6 cases (#1397) pass on C++ since the E32-CP pin, with the 38 `config_protected` cases.

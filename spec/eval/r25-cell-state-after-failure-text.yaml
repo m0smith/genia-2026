@@ -1,0 +1,19 @@
+name: r25-cell-state-after-failure-text
+category: eval
+description: cell_state on a failed Cell raises with the portable cached text, with no native exception class name.
+requires: [cell_primitives, refs]
+input:
+  fixtures: [r25_concurrency]
+  source: |
+    c = cell(0)
+    cell_send(c, (_) -> 1 / 0)
+    _r25_await_idle()
+    cell_state(c)
+    print("unreachable")
+expected:
+  stdout: ""
+  stderr: "Error: Cell has failed: exact division by zero\n"
+  exit_code: 1
+notes: |
+  issue: m0smith/genia-cpp#85
+  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 5 (cached text, amended for genia-cpp #85)

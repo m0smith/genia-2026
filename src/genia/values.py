@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Iterator
 
 from .closed_publication import _publication_barrier
-from .errors import GeniaQuietBrokenPipe, format_exception_text
+from . import diagnostics
+from .errors import GeniaQuietBrokenPipe
 from .numeric_runtime import GeniaDecimal, GeniaRational
 
 
@@ -634,7 +635,8 @@ class GeniaCell:
         _register_r25_entity(self)
 
     def _error_text(self, exc: BaseException) -> str:
-        return format_exception_text(exc)
+        """The portable cached failure text for `exc` (R25 §5)."""
+        return diagnostics.failure_text(exc)
 
     def _commit_actions(self, actions: list[tuple[str, Any, Any]]) -> None:
         for kind, first, second in actions:
@@ -690,6 +692,16 @@ class GeniaCell:
                     self._completed = max(self._completed, sequence)
                     self._condition.notify_all()
             except Exception as exc:
+                # A failure from an earlier generation is discarded without rendering.
+                with self._condition:
+                    if generation != self._generation:
+                        self._in_flight = False
+                        self._completed = max(self._completed, sequence)
+                        self._condition.notify_all()
+                        continue
+                # Render outside the lock: the error's own __str__ may re-enter this
+                # Cell (e.g. restart it), so the generation is checked again afterwards.
+                error = self._error_text(exc)
                 with self._condition:
                     if generation != self._generation:
                         self._in_flight = False
@@ -697,7 +709,7 @@ class GeniaCell:
                         self._condition.notify_all()
                         continue
                     self._failed = True
-                    self._error = self._error_text(exc)
+                    self._error = error
                     self._in_flight = False
                     self._completed = self._accepted
                     self._condition.notify_all()
@@ -804,9 +816,9 @@ class GeniaProcess:
         _register_r25_entity(self)
 
     def _error_text(self, exc: BaseException) -> str:
-        """Render handler exceptions through the shared diagnostic formatter."""
+        """The portable cached failure text for `exc` (R25 §6)."""
 
-        return format_exception_text(exc)
+        return diagnostics.failure_text(exc)
 
     def _run(self) -> None:
         """Drain mailbox messages sequentially until the handler fails."""
@@ -827,9 +839,11 @@ class GeniaProcess:
                     self._completed = max(self._completed, sequence)
                     self._lock.notify_all()
             except Exception as exc:
+                # Render outside the lock, as for a Cell: __str__ may re-enter this Process.
+                error = self._error_text(exc)
                 with self._lock:
                     self._failed = True
-                    self._error = self._error_text(exc)
+                    self._error = error
                     self._in_flight = False
                     self._completed = self._accepted
                     self._lock.notify_all()

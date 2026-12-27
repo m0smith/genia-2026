@@ -1,3 +1,5 @@
+"""Actor helpers: creation, messaging, fail-stop state and the cached error text."""
+
 import time
 
 import pytest
@@ -424,7 +426,7 @@ def test_actor_failed_and_error_on_crashed_actor():
     from genia.interpreter import GeniaOptionSome
     error = run_source("actor_error(a)", env)
     assert isinstance(error, GeniaOptionSome)
-    assert "ZeroDivisionError" in error.value
+    assert error.value == "exact division by zero"
 
 
 def test_actor_status_lifecycle():

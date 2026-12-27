@@ -1972,13 +1972,13 @@ Behavior:
 - implemented with host daemon threads
 - if the handler throws an exception on any message:
   - the process enters fail-stop state
-  - the error is cached as a string
+  - it caches the top-level message, or code if empty (R25 §6)
   - the worker thread exits
   - future `send` calls raise `RuntimeError`
   - `process_failed?` returns `true`
   - `process_error` returns `some(error_string)`
-- there is no restart mechanism for processes (use cells/actors for restartable workers)
-- there is no graceful shutdown — the daemon thread runs until it fails or the program exits
+- processes cannot restart (use cells/actors for restartable workers)
+- no graceful shutdown: the daemon runs until failure or program exit
 ### Cell helpers (Phase 1, runtime-backed fail-stop)
 
 R25 portability status: the Cell observations in this section are the approved
@@ -2006,7 +2006,7 @@ Behavior:
 - successful updates replace cell state in order
 - failed updates do not change state
 - on update failure:
-  - the cell caches an error string
+  - the cell caches the top-level message, or code if empty (R25 §5)
   - `cell_status(cell)` becomes `"failed"`
   - `cell_failed?(cell)` becomes `true`
   - `cell_error(cell)` returns `some(error_string)`

@@ -1,0 +1,18 @@
+name: r25-process-error-text-portable
+category: eval
+description: A failed Process's cached error text is the Genia-facing message, with no native exception class name.
+requires: [process_primitives, refs]
+input:
+  fixtures: [r25_concurrency]
+  source: |
+    p = spawn((msg) -> 1 / 0)
+    send(p, 1)
+    _r25_await_idle()
+    process_error(p)
+expected:
+  stdout: "some(\"exact division by zero\")\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  issue: m0smith/genia-cpp#85
+  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 6 (cached text, amended for genia-cpp #85)

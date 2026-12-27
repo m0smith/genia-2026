@@ -451,11 +451,18 @@ def make(
 
 
 def _message(exc: BaseException) -> str:
-    """`str(exc)`, or under A7 the message of the failure that rendering raised."""
+    """`str(exc)`, or under A7 the message of the failure that rendering raised.
+
+    If that failure cannot be rendered either, the message is empty, so the record keeps
+    its code (genia-cpp #85 review): rendering never escapes the record.
+    """
     try:
         return str(exc)
     except Exception as failure:  # noqa: BLE001 - A7: keep the record, use the failure's text
-        return str(failure)
+        try:
+            return str(failure)
+        except Exception:  # noqa: BLE001 - nothing left to render; the code still identifies it
+            return ""
 
 
 def _seed_parts(exc: BaseException) -> tuple[Optional[tuple[str, dict[str, Any]]], str, Any]:
@@ -478,6 +485,22 @@ def _record(exc: BaseException, units: SourceUnits) -> Diagnostic:
         return make(f"genia.{phase}.unclassified", message, {}, phase=phase, span=span)
     code, params = seed
     return make(code, message, params, phase=phase, span=span)
+
+
+def failure_text(exc: BaseException) -> str:
+    """The text a failed Cell or Process caches for `exc` (R25 §5 and §6, genia-cpp #85).
+
+    It is the message of the R33 record for `exc`, copied verbatim, or the
+    record's code when that message is empty. The host adds nothing, in
+    particular no native exception class name. `_record` reads the message
+    under A7, so a failing `str(exc)` still yields text rather than escaping
+    the worker.
+    """
+    record = _record(exc, SourceUnits())
+    # An exact built-in str: a str subclass from __str__ could run host code whenever the
+    # cached text is later formatted, possibly under a worker's lock.
+    message = str.__str__(record.message)
+    return message if message else str.__str__(record.code)
 
 
 def build(exc: BaseException, *, units: SourceUnits, related_limit: int = 16) -> Diagnostic:

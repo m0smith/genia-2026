@@ -241,11 +241,11 @@ def test_a_function_around_the_helper_can_itself_be_skipped():
 
 
 def test_a_failed_cell_shows_no_internal_name():
-    """A cell names the kind of error; this one reads like any other raise."""
+    """A cell caches the error's own message, with no class or internal name (R25 §5, genia-cpp #85)."""
     assert _run("c = cell(0)\ncell_send(c, (n) -> lifecycle_require(failed))\n"
                 "settle(n) = 0 -> cell_error(c) | n -> cell_failed?(c) |> check(n)\n"
                 "check(done, n) = (true, n) -> cell_error(c) | (_, n) -> settle(n - 1)\n"
-                "settle(100000)") == f'some("RuntimeError: {NESTED}: exact division by zero")'
+                "settle(100000)") == f'some("{NESTED}: exact division by zero")'
 
 
 def test_an_uncaught_nested_failure_is_an_ordinary_error():

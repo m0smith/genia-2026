@@ -9,12 +9,6 @@ class GeniaQuietBrokenPipe(Exception):
     """Internal signal used when output sinks hit a broken pipe."""
 
 
-def format_exception_text(exc: BaseException) -> str:
-    message = str(exc).strip()
-    name = type(exc).__name__
-    return f"{name}: {message}" if message else name
-
-
 def _extract_pipe_stage_name(message: str) -> str | None:
     match = re.search(r" at (.+?) \[", message)
     return match.group(1) if match else None
