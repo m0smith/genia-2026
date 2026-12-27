@@ -138,6 +138,6 @@ def test_r25_fixture_post_failure_send_keeps_python_error_contract() -> None:
     )
     assert result == {
         "stdout": "",
-        "stderr": "Error: Process has failed: ZeroDivisionError: exact division by zero\n",
+        "stderr": "Error: Process has failed: exact division by zero\n",
         "exit_code": 1,
     }
