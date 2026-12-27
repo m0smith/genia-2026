@@ -113,7 +113,7 @@ def test_process_fail_stop_error_message():
     result = run_source("process_error(bad)", env)
     # GeniaOptionSome wraps the error string
     assert hasattr(result, "value"), f"expected Some(...), got {result!r}"
-    assert "ZeroDivisionError" in result.value
+    assert result.value == "exact division by zero"
 
 
 def test_process_error_none_when_healthy():

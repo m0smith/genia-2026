@@ -7,7 +7,7 @@ detail may cross the boundary". Found by genia-cpp #85, where the two hosts disa
 
 import time
 
-from genia import make_global_env, run_source
+from genia import diagnostics, make_global_env, run_source
 
 WAIT_S = 10
 
@@ -22,16 +22,58 @@ def _wait_until(predicate):
     return predicate()
 
 
-def _env_with_silent_failure():
-    """A root environment whose `boom()` raises an exception that has no message."""
+def _env_raising(make_error):
+    """A root environment whose `boom()` raises `make_error()`."""
     env = make_global_env([])
 
     def boom():
-        """Raise a host exception whose text is empty."""
-        raise ValueError()
+        """Raise the exception the test chose."""
+        raise make_error()
 
     env.set_host("boom", boom, visibility="entry-only")
     return env
+
+
+def _env_with_silent_failure():
+    """A root environment whose `boom()` raises an exception that has no message."""
+    return _env_raising(ValueError)
+
+
+def _process_text(env):
+    """Fail a Process with `boom()` and return its cached error text."""
+    run_source("p = spawn((msg) -> boom())\nsend(p, 1)", env)
+    assert _wait_until(lambda: run_source("process_failed?(p)", env) is True)
+    return run_source("unwrap_or(\"none\", process_error(p))", env)
+
+
+def _cell_text(env):
+    """Fail a Cell with `boom()` and return its cached error text."""
+    run_source("c = cell(0)\ncell_send(c, (_) -> boom())", env)
+    assert _wait_until(lambda: run_source("cell_failed?(c)", env) is True)
+    return run_source("unwrap_or(\"none\", cell_error(c))", env)
+
+
+def _tagged_empty():
+    """An empty-message exception carrying a classified R33 code."""
+    return diagnostics.tag(ValueError(), "genia.name.undefined", name="ghost")
+
+
+def test_an_empty_message_with_a_classified_code_caches_that_code():
+    """The fallback is the error's own code, not a fixed `genia.eval.unclassified`."""
+    assert _process_text(_env_raising(_tagged_empty)) == "genia.name.undefined"
+    assert _cell_text(_env_raising(_tagged_empty)) == "genia.name.undefined"
+
+
+def test_a_host_message_is_kept_exactly_as_at_top_level():
+    """Maintainer decision 2026-12-26: the cached text is the message R33 prints for
+    the same error at top level. A host function's own message is kept, not hidden."""
+    def make_error():
+        return ValueError("backend failed")
+
+    expected = diagnostics.build(make_error(), units={}).message
+    assert expected == "backend failed"
+    assert _process_text(_env_raising(make_error)) == expected
+    assert _cell_text(_env_raising(make_error)) == expected
 
 
 def test_a_process_whose_error_has_no_message_caches_its_diagnostic_code():

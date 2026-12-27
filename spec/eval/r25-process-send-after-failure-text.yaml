@@ -1,0 +1,19 @@
+name: r25-process-send-after-failure-text
+category: eval
+description: Sending to a failed Process raises with the portable cached text, with no native exception class name.
+requires: [process_primitives, refs]
+input:
+  fixtures: [r25_concurrency]
+  source: |
+    p = spawn((msg) -> 1 / 0)
+    send(p, 1)
+    _r25_await_idle()
+    send(p, 2)
+    print("unreachable")
+expected:
+  stdout: ""
+  stderr: "Error: Process has failed: exact division by zero\n"
+  exit_code: 1
+notes: |
+  issue: m0smith/genia-cpp#85
+  contract: docs/design/r25-stateful-runtime-concurrency-contract.md section 6 (cached text, amended for genia-cpp #85)

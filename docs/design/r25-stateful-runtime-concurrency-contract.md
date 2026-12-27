@@ -116,6 +116,9 @@ later queued work from that generation, and rejects later `cell_send` and
 `some(error_string)`. The cached text must not expose a native exception class,
 implementation path, address, thread identifier, or raw host exception text.
 
+The cached text is the message the R33 diagnostic record carries for the same error at top level (`docs/design/r33-structured-diagnostics-contract.md`), never prefixed with a native exception class; if that message is empty, it is the record's code (for example `genia.eval.unclassified`). `send`/`cell_send`/`cell_get` on the failed entity raise `<Process|Cell> has failed: <cached text>`. (Amended 2026-12-26 by maintainer decision for genia-cpp #85.)
+A host function's own message is kept, as it is at top level; host detail inside messages is tracked by #1443.
+
 Nested `cell_send` and Process `send` calls made during an update are staged in
 program order. They become accepted only after the enclosing update succeeds;
 they are all discarded if it fails. This is a transaction boundary only for
@@ -163,6 +166,7 @@ the normalized error is cached, the worker realization stops, queued messages
 are not handled, `process_failed?` becomes true, `process_alive?` becomes false,
 and `process_error` becomes `some(error_string)`. Later `send` calls raise and
 do not enqueue. No raw host exception detail may cross the boundary.
+The cached text follows the same rule as for a Cell (§5): the R33 message for the error, or its code when the message is empty, never a native exception class name.
 
 Process failure is not supervision and creates no propagation, linking,
 monitoring, restart, dead-letter, or retry behavior.
