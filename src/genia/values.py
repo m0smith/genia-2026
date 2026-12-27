@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Iterator
 
 from .closed_publication import _publication_barrier
-from .errors import GeniaQuietBrokenPipe, format_exception_text
+from . import diagnostics
+from .errors import GeniaQuietBrokenPipe
 from .numeric_runtime import GeniaDecimal, GeniaRational
 
 
@@ -634,7 +635,8 @@ class GeniaCell:
         _register_r25_entity(self)
 
     def _error_text(self, exc: BaseException) -> str:
-        return format_exception_text(exc)
+        """The portable cached failure text for `exc` (R25 §5)."""
+        return diagnostics.failure_text(exc)
 
     def _commit_actions(self, actions: list[tuple[str, Any, Any]]) -> None:
         for kind, first, second in actions:
@@ -804,9 +806,9 @@ class GeniaProcess:
         _register_r25_entity(self)
 
     def _error_text(self, exc: BaseException) -> str:
-        """Render handler exceptions through the shared diagnostic formatter."""
+        """The portable cached failure text for `exc` (R25 §6)."""
 
-        return format_exception_text(exc)
+        return diagnostics.failure_text(exc)
 
     def _run(self) -> None:
         """Drain mailbox messages sequentially until the handler fails."""

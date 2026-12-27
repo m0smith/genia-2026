@@ -72,7 +72,7 @@ def test_a_host_message_is_kept_exactly_as_at_top_level():
         """A host error whose own message must survive."""
         return ValueError("backend failed")
 
-    expected = diagnostics.build(make_error(), units={}).message
+    expected = diagnostics.build(make_error(), units=diagnostics.SourceUnits()).message
     assert expected == "backend failed"
     assert _process_text(_env_raising(make_error)) == expected
     assert _cell_text(_env_raising(make_error)) == expected

@@ -480,6 +480,19 @@ def _record(exc: BaseException, units: SourceUnits) -> Diagnostic:
     return make(code, message, params, phase=phase, span=span)
 
 
+def failure_text(exc: BaseException) -> str:
+    """The text a failed Cell or Process caches for `exc` (R25 §5 and §6, genia-cpp #85).
+
+    It is the message of the R33 record for `exc`, copied verbatim, or the
+    record's code when that message is empty. The host adds nothing, in
+    particular no native exception class name. `_record` reads the message
+    under A7, so a failing `str(exc)` still yields text rather than escaping
+    the worker.
+    """
+    record = _record(exc, SourceUnits())
+    return record.message if record.message else record.code
+
+
 def build(exc: BaseException, *, units: SourceUnits, related_limit: int = 16) -> Diagnostic:
     """Build the one record for a reported exception (design §2.3).
 
