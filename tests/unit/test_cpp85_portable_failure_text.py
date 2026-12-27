@@ -9,6 +9,8 @@ Found by genia-cpp #85, where the two hosts disagreed.
 import threading
 import time
 
+import pytest
+
 from genia import diagnostics, make_global_env, run_source
 
 WAIT_S = 10
@@ -250,8 +252,7 @@ def test_the_cached_text_is_an_exact_str():
     assert _cell_text(env) == "sneaky failure"
     text = diagnostics.failure_text(_SneakyError())
     assert type(text) is str
-    try:
+    with pytest.raises(RuntimeError) as raised:
         run_source("cell_get(c)", env)
-    except RuntimeError as error:
-        assert str(error) == "Cell has failed: sneaky failure"
+    assert str(raised.value) == "Cell has failed: sneaky failure"
     assert calls == []
