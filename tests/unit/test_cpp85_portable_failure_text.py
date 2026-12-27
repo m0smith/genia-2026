@@ -1,8 +1,9 @@
 """A failed Cell or Process caches portable error text, never a native exception class name.
 
-R25 contract sections 5 and 6 (docs/design/r25-stateful-runtime-concurrency-contract.md):
-the cached text "must not expose a native exception class", and "No raw host exception
-detail may cross the boundary". Found by genia-cpp #85, where the two hosts disagreed.
+R25 contract sections 5 and 6 (docs/design/r25-stateful-runtime-concurrency-contract.md),
+as amended on 2026-12-26: the cached text is the R33 message for the same error, copied
+verbatim (its code when empty), with no class name or other detail added by the host.
+Found by genia-cpp #85, where the two hosts disagreed.
 """
 
 import time
@@ -106,3 +107,17 @@ def test_the_send_error_after_failure_names_no_exception_class():
         assert str(error) == "Process has failed: exact division by zero"
     else:
         raise AssertionError("send to a failed process must raise")
+
+
+def test_every_cell_rejection_carries_the_cached_text():
+    """`cell_send`, `cell_get` and `cell_state` on a failed Cell all name the cause."""
+    env = make_global_env([])
+    run_source("c = cell(0)\ncell_send(c, (_) -> 1 / 0)", env)
+    assert _wait_until(lambda: run_source("cell_failed?(c)", env) is True)
+    for call in ("cell_send(c, (x) -> x)", "cell_get(c)", "cell_state(c)"):
+        try:
+            run_source(call, env)
+        except RuntimeError as error:
+            assert str(error) == "Cell has failed: exact division by zero", call
+        else:
+            raise AssertionError(f"{call} on a failed cell must raise")
