@@ -1,3 +1,5 @@
+"""Process and Cell concurrency examples, including fail-stop and the cached error text."""
+
 import time
 
 from genia import make_global_env, run_source

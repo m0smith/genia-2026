@@ -68,6 +68,7 @@ def test_a_host_message_is_kept_exactly_as_at_top_level():
     """Maintainer decision 2026-12-26: the cached text is the message R33 prints for
     the same error at top level. A host function's own message is kept, not hidden."""
     def make_error():
+        """A host error whose own message must survive."""
         return ValueError("backend failed")
 
     expected = diagnostics.build(make_error(), units={}).message

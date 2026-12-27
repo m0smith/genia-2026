@@ -1,3 +1,5 @@
+"""Actor helpers: creation, messaging, fail-stop state and the cached error text."""
+
 import time
 
 import pytest
