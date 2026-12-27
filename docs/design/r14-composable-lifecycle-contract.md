@@ -170,10 +170,12 @@ does not leak data, it fails loud on the next access attempt.
 
 `lifecycle_child` may be called only while the parent handle's scope is
 `active`, and only synchronously during that parent's `work`/`element_work`
-callable: directly in it, or from any scope or child work nested inside it,
+callable: from any code running synchronously during that work, including
+the work or peer `enter`/`exit` of a nested root, child or element scope,
 because the parent stays `active` for that whole time. A child of an outer
 scope may therefore be created from inside an inner root scope's work or from
-a sibling child's work; it is still nested under the handle it was given.
+a sibling child's work. It is nested under the handle it was given, not the
+innermost running scope: it sees that handle's context chain only.
 (Clarified 2026-12-27, #1466: this matches the reference host; the earlier
 wording "that parent's own `work`" read as forbidding nested callers.) No R14
 operation exists to create a child asynchronously,

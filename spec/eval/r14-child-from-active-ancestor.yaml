@@ -1,17 +1,19 @@
 name: r14-child-from-active-ancestor
 category: eval
-description: A child of an active ancestor scope may be created from nested work, inside an inner root scope's work or a sibling child's work.
+description: A child of an active ancestor scope may be created from nested work (an inner root scope's work, a sibling child's work) and is nested under that ancestor, seeing only its context chain.
 requires: [lifecycle]
 input:
   source: |
-    o = lifecycle_scope([], (s) -> {
-      inner = lifecycle_scope([], (t) -> lifecycle_child(s, [], (c) -> 1))
-      sibling = lifecycle_child(s, [], (a) -> lifecycle_child(s, [], (b) -> 2))
-      [inner.status, inner.result, sibling.status, sibling.result]
+    p(n, v) = {name: n, enter: (h) -> some(v), exit: (h, r) -> some("nil")}
+    read(h) = [lifecycle_context(h, quote(outer)), lifecycle_context(h, quote(inner)), lifecycle_context(h, quote(sib))]
+    o = lifecycle_scope([p(quote(outer), "o")], (s) -> {
+      inner = lifecycle_scope([p(quote(inner), "i")], (t) -> lifecycle_child(s, [], (c) -> read(c)))
+      sibling = lifecycle_child(s, [p(quote(sib), "b")], (a) -> lifecycle_child(s, [], (c) -> read(c)))
+      [inner.result, sibling.result]
     })
-    [o.status, o.result]
+    o.result
 expected:
-  stdout: "[ok, some([ok, some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some(1), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []}), ok, some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some(2), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []})])]\n"
+  stdout: "some([some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some([some(\"o\"), none(\"lifecycle-context-absent\"), none(\"lifecycle-context-absent\")]), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []}), some({status: ok, state: completed, scope: child, phase: exit, peer: none(\"lifecycle-no-peer\"), result: some([some(\"o\"), none(\"lifecycle-context-absent\"), none(\"lifecycle-context-absent\")]), primary_failure: none(\"lifecycle-no-failure\"), cleanup_failures: []})])\n"
   stderr: ""
   exit_code: 0
 notes: |
