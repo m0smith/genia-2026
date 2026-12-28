@@ -363,7 +363,14 @@ lifecycle_context(element_handle, quote(index)) -> some(one_based_index)
 pulled from `source` so far (the first consumed element is index `1`).
 Attaching a peer literally named `quote(element)` or `quote(index)` to a
 `lifecycle_repeat` peer list is construction-time misuse (reserved-name
-collision, the same rule as ancestor non-shadowing above). These two names
+collision, the same rule as ancestor non-shadowing above). For
+`lifecycle_repeat`, "construction-time" means when each element scope is
+built: all peer-list validation runs per element, after `element` and `index`
+are published and before any peer enters. An empty source therefore never
+reports peer misuse, and a Flow source reports it on the pull that builds the
+first element, not when `lifecycle_repeat` is called. A source that is not a
+List or Flow is still rejected at the call. (Clarified 2026-12-28; this is the
+reference host's behaviour and changes no runtime.) These two names
 are how a future ordinary lifecycle owns AWK-like `record`/`fields`/`nr`/`nf`
 projections without `$0`/`$1`/`NR`/`NF` syntax: a peer or `element_work`
 reads `quote(element)`/`quote(index)` through the same accessor as any other
