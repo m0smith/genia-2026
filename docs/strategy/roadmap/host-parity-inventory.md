@@ -282,5 +282,6 @@ The historical two-case lifecycle family remains frozen. E32-1 gates the repeate
 C2 closed on 2026-12-28 (genia-cpp #99): C++ declares `lifecycle` and passes all 32 R14 eval
 cases. By maintainer decision the repeated-record CLI proving case moves to C5 and stays
 honestly unsupported: besides lifecycle, its program needs `@doc` annotations, a module
-docstring, `split` and no-match errors. genia-cpp carries a test of the same program with
-those removed, whose output matches the reference.
+docstring, `split` and no-match errors. genia-cpp carries a test of the same program, with
+the docstring and `@doc` lines removed and `split` replaced by a fixed lookup, whose output
+matches the reference.
