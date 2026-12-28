@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: m0smith/genia-cpp
-          ref: 623cb923f77b3a7267ca6cc39243f8a0b720f59c # genia-cpp #98 merge, portable Cell/Process failure text (#85)
+          ref: fa3d2e0b25fc16c23ef3b9e59d7425f2fee408a6 # genia-cpp #105 merge, R14 lifecycle supported (C2, genia-cpp #99)
           path: workspace/genia-cpp
 
       - name: Build development image

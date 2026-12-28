@@ -159,7 +159,9 @@ and removed the `sheet_relational` gap together. R32 E32-CP moved the pin to
 unary operator fixes moved it to
 `8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge), and the portable
 Cell/Process failure text (genia-cpp #85) moved it to
-`623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge). The 46 earlier
+`623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge), and declaring R14
+`lifecycle` (C2, genia-cpp #99) moved it to
+`fa3d2e0b25fc16c23ef3b9e59d7425f2fee408a6` (genia-cpp #105 merge). The 46 earlier
 Sheet cases retain their existing selection and pass on both hosts.
 Under F6, Python host tests cover protected-key precedence. The four shared
 F6 cases (#1397) pass on C++ since the E32-CP pin, with the 38 `config_protected` cases.
@@ -276,3 +278,10 @@ permanent-exception authorization; each is scheduled above. None is grandfathere
 ## R32 lifecycle reconciliation
 
 The historical two-case lifecycle family remains frozen. E32-1 gates the repeated-record case on `lifecycle`. YouVersion exercises configuration and protected display, so count it as supplemental evidence alongside the 38 original configuration cases. See #1393 and m0smith/genia-cpp#71.
+
+C2 closed on 2026-12-28 (genia-cpp #99): C++ declares `lifecycle` and passes all 32 R14 eval
+cases. By maintainer decision the repeated-record CLI proving case moves to C5 and stays
+honestly unsupported: besides lifecycle, its program needs `@doc` annotations, a module
+docstring, `split` and no-match errors. genia-cpp carries a test of the same program, with
+the docstring and `@doc` lines removed and `split` replaced by a fixed lookup, whose output
+matches the reference.

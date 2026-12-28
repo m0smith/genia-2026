@@ -76,10 +76,14 @@ Browser playground adapter note:
 ### C++ integration source revision
 
 The host-parity and Docker development-environment workflows select
-`623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge). Against the
-genia-2026 #1461 spec it passes 535 shared cases, fails none and reports 942 unsupported
-(1477 in all), including the six portable failure-text cases (genia-cpp #85). It still
-declares no `lifecycle` capability. Since #76 it adds genia-cpp #77 to #98: root lifecycle
+`fa3d2e0b25fc16c23ef3b9e59d7425f2fee408a6` (genia-cpp #105 merge). Against this
+repository's spec it passes 567 shared cases, fails 0 and reports 913 unsupported
+(1480 in all). It declares R14 `lifecycle` supported, which completes C2 (genia-cpp
+#99): child and repeated scopes, recorded failures and `lifecycle_require`. The R14
+repeated-record CLI proving case stays unsupported until C5, because its program also
+needs `@doc`, a module docstring, `split` and no-match errors. The previous pin,
+`623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge), added the six portable
+failure-text cases (genia-cpp #85). Since #76 that pin added genia-cpp #77 to #98: root lifecycle
 scopes (#79), host-backed built-ins (#81), `keep_some` (#89) and Cell/Process repairs. The
 previous pin, `8ac25c0354507e9f9dc7d7d437635a3e329109cc` (genia-cpp #76 merge), contains R32 E32-CP
 (genia-cpp #72), which adds configuration and protected values and passes the
@@ -196,4 +200,4 @@ The core-library lane tracks C++ delivery for R33 under #1018.
 
 ## R32 acquisition
 
-Python supports R14 `lifecycle` and, from E32-7, `datastore_core`. E32-9 adds Python `datastore_tabular` support. The Python protocol adapter runs the core and tabular cases with the isolated fixture. The [SQLite proof](https://github.com/m0smith/genia-2026/blob/main/tests/unit/test_datastore_sqlite_e32_9.py) exercises real connections separately. C++ reports both DataStore capabilities as unsupported. C++ configuration parity is in place (R32 E32-CP); C++ lifecycle parity remains a prerequisite for C++ DataStore work.
+Python supports R14 `lifecycle` and, from E32-7, `datastore_core`. E32-9 adds Python `datastore_tabular` support. The Python protocol adapter runs the core and tabular cases with the isolated fixture. The [SQLite proof](https://github.com/m0smith/genia-2026/blob/main/tests/unit/test_datastore_sqlite_e32_9.py) exercises real connections separately. C++ reports both DataStore capabilities as unsupported. C++ configuration (R32 E32-CP) and lifecycle (C2, genia-cpp #99) parity are in place; C++ DataStore work is C8.

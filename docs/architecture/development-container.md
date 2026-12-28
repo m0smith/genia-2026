@@ -204,7 +204,9 @@ only for pull requests that touch its listed paths, for pushes to
 `infra/docker-dev-environment`, and on manual dispatch.
 
 Both this workflow and the host-parity workflow now pin the C++ source checkout
-to the merged genia-cpp #98 revision `623cb923f77b3a7267ca6cc39243f8a0b720f59c`
+to the merged genia-cpp #105 revision `fa3d2e0b25fc16c23ef3b9e59d7425f2fee408a6`
+(R14 `lifecycle` declared supported, which completes C2, genia-cpp #99). Before that it
+was the genia-cpp #98 revision `623cb923f77b3a7267ca6cc39243f8a0b720f59c`
 (portable Cell and Process failure text, genia-cpp #85; genia-2026 #1461). Before
 that it was the genia-cpp #76 revision `8ac25c0354507e9f9dc7d7d437635a3e329109cc`
 (continuing expressions across newlines at binary operators). The rest of this
