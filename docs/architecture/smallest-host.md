@@ -24,7 +24,8 @@ required to implement Genia itself.
 **Scope.** The principle covers each host's runtime: its interpreter or compiler,
 its built-ins and its protocol adapter. It does not cover development tooling
 under `tools/`. In particular, the independent Python oracle that checks Genia
-tools is deliberate duplication (migration review, guardrail 6).
+tools is deliberate duplication (migration review, guardrail 6). Moving policy under
+`tools/` into Genia is governed by the migration review, not by this principle.
 
 ## What may be native
 
