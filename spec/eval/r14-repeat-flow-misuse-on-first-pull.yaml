@@ -6,7 +6,7 @@ input:
   source: |
     p = {name: quote(a), enter: (s) -> some(1), exit: (s, r) -> some(nil)}
     r = lifecycle_repeat([p, p], lines(["x", "y"]), (s) -> 1)
-    o = lifecycle_scope([], (s) -> collect(r))
+    o = lifecycle_scope([], (s) -> collect(take(1, r)))
     f = o.primary_failure
     ["created", o.status, f.phase, f.reason]
 expected:
