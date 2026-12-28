@@ -1,0 +1,15 @@
+name: r14-repeat-empty-skips-peer-validation
+category: eval
+description: "An empty lifecycle_repeat source never validates its peer list, so even an invalid or reserved-name peer list gives []"
+requires: [lifecycle]
+input:
+  source: |
+    p = {name: quote(element), enter: (s) -> some(1), exit: (s, r) -> some(nil)}
+    [lifecycle_repeat(5, [], (s) -> 1), lifecycle_repeat([p], [], (s) -> 1)]
+expected:
+  stdout: "[[], []]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  contract: docs/design/r14-composable-lifecycle-contract.md (lifecycle_repeat construction-time misuse, clarified 2026-12-28)
+  found_by: OpenClaw review of m0smith/genia-cpp#101

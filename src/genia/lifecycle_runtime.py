@@ -501,7 +501,11 @@ def run_lifecycle_element(
     ``work`` through the existing ``lifecycle_context`` accessor. A peer
     named ``element`` or ``index`` is construction-time misuse, rejected by
     the same non-shadowing mechanism ``_validate_peers`` already uses for
-    ancestor context — see its docstring.
+    ancestor context — see its docstring. Here construction-time means while
+    this element scope is built: all peer-list validation runs per element,
+    after the reserved names are published and before any peer enters, so an
+    empty source never validates and a Flow reports misuse on its first pull
+    (R14 contract, clarified 2026-12-28).
 
     An element scope has no R14 parent (``scope: quote(element)``, like a
     root scope): ``lifecycle_repeat`` itself has no lifecycle scope of its

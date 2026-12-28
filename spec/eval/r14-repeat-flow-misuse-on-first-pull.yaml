@@ -1,0 +1,18 @@
+name: r14-repeat-flow-misuse-on-first-pull
+category: eval
+description: "A Flow lifecycle_repeat with a duplicate peer name is created without error; the misuse is reported on the pull that builds the first element, here recorded as the work failure of an enclosing scope"
+requires: [lifecycle]
+input:
+  source: |
+    p = {name: quote(a), enter: (s) -> some(1), exit: (s, r) -> some(nil)}
+    r = lifecycle_repeat([p, p], lines(["x", "y"]), (s) -> 1)
+    o = lifecycle_scope([], (s) -> collect(take(1, r)))
+    f = o.primary_failure
+    ["created", o.status, f.phase, f.reason]
+expected:
+  stdout: "[\"created\", error, work, \"lifecycle_repeat received duplicate peer name 'a' in one peer list\"]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  contract: docs/design/r14-composable-lifecycle-contract.md (lifecycle_repeat construction-time misuse, clarified 2026-12-28)
+  found_by: OpenClaw review of m0smith/genia-cpp#101
