@@ -132,6 +132,7 @@ Rule:
 
 - different internals are fine
 - different observable Genia semantics are not
+- keep each host as small as possible: behavior that Genia can express well belongs in the shared prelude, not in native host code (see `docs/architecture/smallest-host.md`)
 
 ## Value Equality (R18)
 
@@ -217,8 +218,8 @@ summary: `docs/releases/R20.md`.
   - synchronous blocking phase-1 behavior
   - prelude-first user-visible routing/response semantics
   - exact-path routing only unless shared docs/specs are expanded
-- public helpers prefer prelude-backed behavior where feasible
-- capability-backed builtins stay small and explicit
+- public helpers are written in Genia in the shared prelude, and native code needs a stated reason (`docs/architecture/smallest-host.md`)
+- capability-backed builtins stay small and explicit: a thin native primitive behind a Genia wrapper
 
 ## Test Checklist
 

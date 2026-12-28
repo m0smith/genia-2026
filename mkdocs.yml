@@ -76,6 +76,7 @@ nav:
   - Architecture:
       - Core IR Portability: architecture/core-ir-portability.md
       - Host Capability Taxonomy: architecture/host-capability-taxonomy.md
+      - Smallest Host Principle: architecture/smallest-host.md
       - External Process Execution: architecture/external-process-execution.md
       - External Process Execution Contract: design/execution-process-contract.md
       - External Process Execution Design: design/execution-process-design.md
