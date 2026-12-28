@@ -3,19 +3,8 @@
   "host": "cpp",
   "gaps": [
     {
-      "capability": "lifecycle",
-      "reason": "R14 lifecycle peer execution is pending in the C++ host. Scheduled on the C++ host roadmap; R32 ships on the Python reference (maintainer decision 2026-12-20: host releases are separate).",
-      "tracking_issue": "m0smith/genia-2026#1018",
-      "affected_host": "cpp",
-      "affected_tests": [
-        "r14-repeated-record-lifecycle-proving-case"
-      ],
-      "removal_condition": "Remove when genia-cpp declares lifecycle supported and the parity gate reports PARITY_OK.",
-      "host_milestone": "C2"
-    },
-    {
       "capability": "datastore_core",
-      "reason": "The C++ DataStore is pending, after C++ lifecycle (R14); E32-CP, its protected-value prerequisite, is done. Scheduled on the C++ host roadmap; R32 ships on the Python reference (maintainer decision 2026-12-20: host releases are separate).",
+      "reason": "The C++ DataStore is pending; its prerequisites, C++ lifecycle (C2, genia-cpp #99) and E32-CP protected values, are done. Scheduled on the C++ host roadmap; R32 ships on the Python reference (maintainer decision 2026-12-20: host releases are separate).",
       "tracking_issue": "m0smith/genia-2026#1018",
       "affected_host": "cpp",
       "affected_tests": [
