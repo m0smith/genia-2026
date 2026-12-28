@@ -782,6 +782,11 @@ Future hosts (Node, Java, Rust, Go, C++):
 - MUST NOT redefine behavior
 - MUST pass spec tests
 - MUST treat Core IR as the portability boundary
+- MUST stay as small as possible: anything Genia can express well lives in
+  the shared prelude, and native host code needs a stated reason (the
+  language core, the outside world, concurrency, host-boundary safety,
+  measured performance, or a missing language feature with its own issue).
+  See `docs/architecture/smallest-host.md`.
 
 Python is the reference host.
 
