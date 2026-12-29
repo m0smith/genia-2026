@@ -50,19 +50,29 @@ input:
   in `files` (encoded as UTF-8), then in `file_bytes`. A path in neither map, and not in
   `read_fail`, is **absent**: Python raises `FileNotFoundError`, and C++ returns `nullopt`.
   The real filesystem is never touched, and no path is resolved, normalized or made relative.
-- **F3, read failure.** A path in `read_fail` fails to read: Python raises `OSError`, and
-  C++ throws. Any other exception is the same failure.
+- **F3, read failure.** A path in `read_fail` fails to read. The Python adapter's callback
+  raises an `OSError` that is not a `FileNotFoundError`, and the C++ callback throws
+  `std::runtime_error`. Both hosts then give the existing `config-provider-failure`, stage
+  `acquire`.
 - **F4, unavailable.** `environment_unavailable: true` or `dotenv_unavailable: true` removes
   that callback, so the source reports `config-source-unavailable`.
 - **F5, the seed is validated at setup.** These are setup errors, not case results:
-  - keys must be ASCII identifiers, and values must be strings;
-  - no path may appear twice across `files`, `file_bytes` and `read_fail`;
-  - paths must be non-empty and free of NUL;
-  - hex must be valid;
-  - an unavailable flag cannot be combined with data for the same source;
-  - unknown keys are rejected.
+  - **environment keys** follow R10's key rule (`configuration.py` `_valid_key`): a non-empty
+    string with no NUL. Values are strings, and may be empty;
+  - **paths** are non-empty, NUL-free strings, and no path appears twice across `files`,
+    `file_bytes` and `read_fail`;
+  - **`file_bytes`** values are lowercase hex of even length (`[0-9a-f]*`);
+  - **the unavailable flags** are booleans. `environment_unavailable: true` cannot be combined
+    with `environment`, and `dotenv_unavailable: true` cannot be combined with any of
+    `files`, `file_bytes` or `read_fail`;
+  - **unknown keys** are rejected.
 
   Validation lives in `tools/spec_runner/loader.py`, beside `validate_datastore_seed`.
+- **F5a, the wire format.** The runner sends the validated seed unchanged as
+  `input.config_snapshot` in the adapter request, as it does for `datastore_seed`.
+  `file_bytes` stays hex on the wire, and each adapter decodes it. An adapter may rely on the
+  runner's validation, but it must still refuse a seed it can't apply (bad hex, an unknown
+  key) as a request error, never by guessing.
 - **F6, scope.** The fixture applies to the `eval` and `error` categories. It is standalone:
   it cannot be combined with `modules` or another fixture. Adding `cli` and `flow` is a
   later decision.
@@ -92,14 +102,20 @@ doesn't declare a capability skips the case; that is the existing gate rule.
 | D6 | Blank lines, comments, spaces and tabs around entries | dotenv | the values parse |
 | D7 | Quoting and the escapes `\\`, `\"`, `\n`, `\r`, `\t` | dotenv | exact strings |
 | D8 | Duplicate key | dotenv | `config-source-invalid`, stage `parse` |
-| D9 | Invalid UTF-8 (`file_bytes`) | dotenv | `config-source-invalid`, stage `decode` |
-| D10 | Rejected forms: `export`, interpolation, multiline values | dotenv | `config-source-invalid`, stage `parse`, one case per form |
+| D9 | Invalid UTF-8 (`file_bytes`): a stray continuation byte, an encoded surrogate (`ed a0 80`), an overlong form (`c0 af`) | dotenv | `config-source-invalid`, stage `decode`, one case per form |
+| D10 | Rejected forms: `export`, a multiline value | dotenv | `config-source-invalid`, stage `parse`, one case per form |
+| D10a | Interpolation is not expanded: `A=${B}` and `A="${B}"` | dotenv | the literal `some("${B}")`, not an error |
+| D12 | Other grammar rejects: an unsupported escape (`"x\q"`), an unterminated quote, text after a closing quote (`'x'y`), a mid-word `#` (`x#y`), a backslash in an unquoted value, a stray CR, a key starting with a digit, a BOM that isn't leading | dotenv | `config-source-invalid`, stage `parse`, one case per form |
+| D13 | An inline comment after whitespace (`A=x #c`) | dotenv | `some("x")` |
 | D11 | No path or content leaks | dotenv | the Outcome rendering contains neither the path nor a sentinel value |
 | S1 | `config_standard` precedence: overrides > arguments > environment > `.env` | env, dotenv | the fixed indices 0 to 3 |
 | S2 | `config_standard(…, path)` requires its exact path | env, dotenv | the D2 shape at index 3 |
+| O1 | Malformed arguments, with a `read_fail` `.env` | env, dotenv | the arguments error: argument syntax is checked before any acquisition |
+| O2 | Two failing sources | env, dotenv | the earliest failing source's error (`environment_unavailable` at index 2 beats a required absent `.env` at index 3) |
 
 The exact expected text comes from running each case on Python, the reference host, and is
-reviewed in the RED PR.
+reviewed in the RED PR. Claude checked D9, D10, D10a, D12 and D13 on the Python CLI at `0be87d25`,
+using real temporary `.env` files. Each gave the result shown.
 
 **Not in shared cases.** These stay in host unit tests, as R10 and R13 already require: the
 timing of the snapshot (later mutation is invisible), read-once, and acquisition order. A
