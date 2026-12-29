@@ -38,7 +38,7 @@ inventory's baseline and need refreshing when a milestone starts.
 |---|---|---|---|
 | **C1** | Protected values (`config_protected`, 38 cases) | R32 | **Done** (E32-CP, genia-cpp #72) |
 | **C2** | Lifecycle, including child and repeated scopes, recorded failures and `lifecycle_require`; correct cells and processes (genia-cpp #82 to #86) | R32 | **Done** 2026-12-28 (genia-cpp #99: #79, #81, #100 to #104, #105). The R14 repeated-record CLI proving case moved to C5 |
-| **C3** | Configuration snapshots, `resource_io`, `read_file` and `write_file` | R32 | Snapshots were implemented in E32-CP (genia-cpp #71), but not yet declared; their gap entries remain. The rest is not started |
+| **C3** | Configuration snapshots (`configuration_environment_snapshot`, `configuration_dotenv_snapshot`), with hermetic shared cases (`docs/design/c3-configuration-snapshot-conformance.md`) | R32 | Implemented in E32-CP (genia-cpp #71) but not declared, and no shared case tests them yet. In progress as the genia-openclaw-team#19 Phase 3 pilot. `resource_io`, `read_file` and `write_file` moved to Later on 2026-12-29 (see below) |
 | **C4** | Templates and validation (199 cases), the `json_strict` partial, `flow_ext` (10), the `keep_some` raise on `err` (3 cases, genia-cpp #88; R32 D3) | R32 | Not started |
 | **C5** | Core library and patterns (137), including the prelude files they need; standalone `map2` (14); format strings (73); `doc_help`; file-mode arguments; `debugger_stdio`; C++ structured-diagnostic parity ([#1280](https://github.com/m0smith/genia-2026/issues/1280)); the R14 repeated-record CLI proving case, moved from C2 (needs `@doc`, a module docstring, `split` and no-match errors) | R33 | Not started |
 | **C6** | Immutable bindings, default-open and closed functions | R43 | Not started |
@@ -70,6 +70,7 @@ Permanent exceptions, such as `json_compat`, stay in the inventory's exception r
 
 | Date | After | Result |
 |---|---|---|
+| 2026-12-29 | C3 scoping (maintainer decision) | `resource_io`, `read_file` and `write_file` moved from C3 to Later, to follow R35 (Portable Storage and Resource Semantics). They are Python-host-only today, and R35 replaces that model (`Store`, `Revision`, no ambient filesystem), so porting it now would be undone. The `resource_io` gap entry keeps its owner, issue and removal condition. |
 | 2026-12-26 | R33 accepted | Nothing moved into a milestone: R33 was Python-only and touched none of these areas. Each of the 11 Later gap entries in `spec/known_host_gaps.json` now records an owner (genia-cpp port lane) and points at an open area issue: [#1462](https://github.com/m0smith/genia-2026/issues/1462) AI and retrieval (6), [#1463](https://github.com/m0smith/genia-2026/issues/1463) host interop, shell stages and process execution (3), [#1464](https://github.com/m0smith/genia-2026/issues/1464) HTTP (2). Before, two pointed at closed issues (#1041, #1043) and nine at the gate's pre-flight (#1018). |
 
 ## Follow-up
