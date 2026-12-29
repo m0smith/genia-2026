@@ -1,0 +1,65 @@
+# Report how a PR changes the size of the Python host and the shared prelude (issue #1471).
+# Report only: it never fails a PR except on a tool error. A host that grows needs a
+# "Host growth: <reason>" line in the PR body (docs/architecture/smallest-host.md); without one,
+# or when Python passes its baseline ceiling, the job adds a warning annotation. The C++ host is
+# measured by genia-cpp's own CI with the same tool.
+name: Host size
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  host-size:
+    # Fork PRs skip it, as validate-llm-instructions does.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+
+      # The base is the merge-base, so commits that landed on main after the branch point are
+      # not counted as this PR's change. The baseline is read from the base commit. The PR's
+      # own workflow and tool run here, so a PR that changes either, or the baseline, is flagged.
+      - name: Measure base and head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python -m tools.host_size measure --repo . --ref "$HEAD_SHA" --merge-base-with "$BASE_SHA" \
+            --host python --host prelude --out "$RUNNER_TEMP/base.json"
+          python -m tools.host_size measure --repo . --ref "$HEAD_SHA" \
+            --host python --host prelude --out "$RUNNER_TEMP/head.json"
+          mb=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          baseline=docs/architecture/host-size-baseline.json
+          if git cat-file -e "$mb:$baseline" 2>/dev/null; then
+            git show "$mb:$baseline" > "$RUNNER_TEMP/baseline.json"
+          else
+            cp "$baseline" "$RUNNER_TEMP/baseline.json"  # the PR that adds the baseline
+          fi
+          git diff --name-only "$mb" "$HEAD_SHA" -- "$baseline" tools/host_size \
+            .github/workflows/host-size.yml > "$RUNNER_TEMP/guarded.txt"
+
+      - name: Report
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          guarded=()
+          while IFS= read -r p; do guarded+=(--guarded-change "$p"); done < "$RUNNER_TEMP/guarded.txt"
+          python -m tools.host_size report --base "$RUNNER_TEMP/base.json" \
+            --head "$RUNNER_TEMP/head.json" --baseline "$RUNNER_TEMP/baseline.json" \
+            --pr-body-file "$RUNNER_TEMP/pr-body.md" "${guarded[@]}" \
+            --out "$RUNNER_TEMP/report.md" --annotations
+          cat "$RUNNER_TEMP/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
