@@ -63,7 +63,7 @@ input:
     `file_bytes` and `read_fail`;
   - **`file_bytes`** values are lowercase hex of even length (`[0-9a-f]*`);
   - **the unavailable flags** are booleans. `environment_unavailable: true` cannot be combined
-    with `environment`, and `dotenv_unavailable: true` cannot be combined with any of
+    with `environment`, even an empty `environment: {}`, and `dotenv_unavailable: true` cannot be combined with any of
     `files`, `file_bytes` or `read_fail`;
   - **unknown keys** are rejected.
 
@@ -105,12 +105,12 @@ doesn't declare a capability skips the case; that is the existing gate rule.
 | D9 | Invalid UTF-8 (`file_bytes`): a stray continuation byte, an encoded surrogate (`ed a0 80`), an overlong form (`c0 af`) | dotenv | `config-source-invalid`, stage `decode`, one case per form |
 | D10 | Rejected forms: `export`, a multiline value | dotenv | `config-source-invalid`, stage `parse`, one case per form |
 | D10a | Interpolation is not expanded: `A=${B}` and `A="${B}"` | dotenv | the literal `some("${B}")`, not an error |
-| D12 | Other grammar rejects: an unsupported escape (`"x\q"`), an unterminated quote, text after a closing quote (`'x'y`), a mid-word `#` (`x#y`), a backslash in an unquoted value, a stray CR, a key starting with a digit, a BOM that isn't leading | dotenv | `config-source-invalid`, stage `parse`, one case per form |
+| D12 | Other grammar rejects: an unsupported escape (`"x\q"`), an unterminated quote, text after a closing quote (`'x'y`), a mid-word `#` (`x#y`), a backslash in an unquoted value, a stray CR (one not followed by LF), a key starting with a digit, a BOM that isn't leading (in an unquoted value or at the start of a later line; inside quotes a BOM is accepted) | dotenv | `config-source-invalid`, stage `parse`, one case per form |
 | D13 | An inline comment after whitespace (`A=x #c`) | dotenv | `some("x")` |
 | D11 | No path or content leaks | dotenv | the Outcome rendering contains neither the path nor a sentinel value |
 | S1 | `config_standard` precedence: overrides > arguments > environment > `.env` | env, dotenv | the fixed indices 0 to 3 |
 | S2 | `config_standard(…, path)` requires its exact path | env, dotenv | the D2 shape at index 3 |
-| O1 | Malformed arguments, with a `read_fail` `.env` | env, dotenv | the arguments error: argument syntax is checked before any acquisition |
+| O1 | Malformed arguments, with a `read_fail` `.env` | env, dotenv | exactly `err("config-source-invalid", {source_kind: arguments, stage: parse})`, with no `source_index`: argument syntax is checked before any acquisition |
 | O2 | Two failing sources | env, dotenv | the earliest failing source's error (`environment_unavailable` at index 2 beats a required absent `.env` at index 3) |
 
 The exact expected text comes from running each case on Python, the reference host, and is
@@ -118,8 +118,9 @@ reviewed in the RED PR. Claude checked D9, D10, D10a, D12 and D13 on the Python 
 using real temporary `.env` files. Each gave the result shown.
 
 **Not in shared cases.** These stay in host unit tests, as R10 and R13 already require: the
-timing of the snapshot (later mutation is invisible), read-once, and acquisition order. A
-shared case can't mutate the host environment.
+timing of the snapshot (later mutation is invisible), read-once, and the order in which
+callbacks are called. O1 and O2 show only the result of that order. A shared case can't
+mutate the host environment.
 
 ## 4. Slices
 
