@@ -30,8 +30,8 @@ jobs:
           python-version: "3.15"
 
       # The base is the merge-base, so commits that landed on main after the branch point are
-      # not counted as this PR's change. The baseline is read from the base commit, so a PR
-      # cannot raise its own ceiling; a PR that changes the baseline or the tool is flagged.
+      # not counted as this PR's change. The baseline is read from the base commit. The PR's
+      # own workflow and tool run here, so a PR that changes either, or the baseline, is flagged.
       - name: Measure base and head
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

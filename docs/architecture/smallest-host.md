@@ -88,13 +88,14 @@ commit and the script version.
 The `Host size` workflow reports each PR's change in its job summary. It
 measures the PR's head against its merge-base with `main`, so commits that
 landed on `main` later are not counted. It reads the baseline from that base
-commit, so a PR cannot raise its own ceiling, and it flags any PR that changes
-the baseline, the tool or the workflow. It is report-only: it never fails a PR
+commit, and it flags any PR that changes the baseline, the tool or the
+workflow, since the PR's own copies of those run in the job. It is report-only: it never fails a PR
 except on a tool error. By maintainer decision (2026-12-28, issue #1471):
 
 - **A PR that grows the Python or C++ host states its reason** on one line of
   the PR body, for example `Host growth: outside world, file handles for #1234`.
-  The reason comes from the list above. Without it the job adds a warning.
+  The reason comes from the list above. Without it, or with a line that says
+  `none`, the job adds a warning.
 - **The Python baseline is a ceiling.** Passing it warns even with a reason.
   A PR that leaves Python above a ceiling that `main` had already passed, without
   growing it, gets a note instead.

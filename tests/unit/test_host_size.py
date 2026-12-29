@@ -415,3 +415,40 @@ def test_cli_a_pr_body_that_is_not_utf8_still_reports(tmp_path: Path) -> None:
     body.write_bytes(b"Host growth: host edge \xff\n")
     assert host_size.main(["report", "--base", str(m), "--head", str(m), "--baseline", str(m),
                            "--pr-body-file", str(body), "--out", str(tmp_path / "r.md")]) == 0
+
+
+# --- second review follow-ups -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["none", "None.", "n/a", "NA", "-", "none; CI only"])
+def test_a_reason_line_that_says_none_is_no_reason_when_a_host_grows(text: str) -> None:
+    r = _report([_m("cpp", 10)], [_m("cpp", 15)], [_m("cpp", 10)], f"Host growth: {text}\n")
+    assert any("Host growth:" in w for w in r.warnings)
+
+
+def test_a_reason_that_merely_starts_with_none_letters_counts() -> None:
+    r = _report([_m("cpp", 10)], [_m("cpp", 15)], [_m("cpp", 10)], "Host growth: nonempty lists, #5\n")
+    assert r.warnings == []
+
+
+def test_merge_base_of_diverged_branches(genia_repo: Path) -> None:
+    root = _git(genia_repo, "rev-parse", "HEAD")
+    _git(genia_repo, "checkout", "-q", "-b", "left")
+    left = _commit(genia_repo, {"src/genia/l.py": "l\n"}, "left")
+    _git(genia_repo, "checkout", "-q", "-b", "right", root)
+    right = _commit(genia_repo, {"src/genia/r.py": "r\n"}, "right")
+    assert host_size.merge_base(genia_repo, left, right) == root
+
+
+def test_unrelated_histories_have_no_merge_base(genia_repo: Path) -> None:
+    _git(genia_repo, "checkout", "-q", "--orphan", "other")
+    other = _commit(genia_repo, {"x.txt": "x\n"}, "unrelated")
+    with pytest.raises(host_size.HostSizeError, match="no common ancestor"):
+        host_size.merge_base(genia_repo, "main" if _git(genia_repo, "branch", "--list", "main") else "master", other)
+
+
+def test_area_names_and_guarded_paths_are_escaped() -> None:
+    base = [_m("python", 1, {"<b>.py": 1})]
+    head = [_m("python", 1, {"<b>.py": 2})]
+    r = _report(base, head, base, "Host growth: host edge\n", ["tools/<x>.py"])
+    assert "<b>" not in r.markdown and "<x>" not in r.markdown

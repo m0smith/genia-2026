@@ -54,6 +54,8 @@ NATIVE_HOSTS = ("python", "cpp")
 CEILING_HOSTS = ("python",)
 
 REASON_RE = re.compile(r"^\s*Host growth:[ \t]*(\S.*?)\s*$", re.IGNORECASE | re.MULTILINE)
+# A reason line that says there is no reason ("none", "n/a", "-") is not a reason.
+NO_REASON_RE = re.compile(r"^(none|n/?a|-+)(\W|$)", re.IGNORECASE)
 CLOSING_LINE = "Report only. See docs/architecture/smallest-host.md."
 
 
@@ -88,10 +90,11 @@ def _commit(repo: Path, ref: str) -> str:
 def merge_base(repo: Path | str, a: str, b: str) -> str:
     """Return the full SHA of the best common ancestor of refs `a` and `b` in `repo`."""
     repo = Path(repo)
-    found = _git(repo, "merge-base", _commit(repo, a), _commit(repo, b)).decode().strip()
-    if not found:
-        raise HostSizeError(f"{a!r} and {b!r} have no common ancestor in {repo}")
-    return found
+    ca, cb = _commit(repo, a), _commit(repo, b)
+    try:
+        return _git(repo, "merge-base", ca, cb).decode().strip()
+    except HostSizeError as exc:
+        raise HostSizeError(f"{a!r} and {b!r} have no common ancestor in {repo}") from exc
 
 
 def _matches(host: str, path: str) -> bool:
@@ -105,7 +108,7 @@ def _blobs(repo: Path, commit: str, paths: list[str]) -> dict[str, bytes]:
     if not paths:
         return {}
     out = _git(repo, "cat-file", "--batch",
-               data="".join(f"{commit}:{p}\n" for p in paths).encode())
+               data="".join(f"{commit}:{p}\n" for p in paths).encode("utf-8", "surrogateescape"))
     blobs: dict[str, bytes] = {}
     pos = 0
     for path in paths:
@@ -178,6 +181,7 @@ def report(base: list[dict], head: list[dict], baseline: list[dict], pr_body: st
     base_h, head_h, line_h = _by_host(base), _by_host(head), _by_host(baseline)
     reason_match = REASON_RE.search(pr_body or "")
     reason = html.escape(reason_match.group(1)) if reason_match else ""
+    stated = bool(reason) and not NO_REASON_RE.match(reason)
     warnings: list[str] = []
     notes: list[str] = []
     rows: list[str] = []
@@ -191,7 +195,7 @@ def report(base: list[dict], head: list[dict], baseline: list[dict], pr_body: st
         delta = h["lines"] - b["lines"]
         vs_baseline = _signed(h["lines"] - ref["lines"]) if ref else "n/a"
         rows.append(f"| {host} | {b['lines']:,} | {h['lines']:,} | {_signed(delta)} | {vs_baseline} |")
-        if delta > 0 and host in NATIVE_HOSTS and not reason:
+        if delta > 0 and host in NATIVE_HOSTS and not stated:
             warnings.append(
                 f"The {host} host grew by {delta} lines and the PR body has no "
                 "'Host growth: <reason>' line (docs/architecture/smallest-host.md)."
@@ -210,9 +214,10 @@ def report(base: list[dict], head: list[dict], baseline: list[dict], pr_body: st
         )
         changed = [(a, d) for a, d in changed if d]
         if changed:
-            details.append(f"- **{host}:** " + ", ".join(f"`{a}` {_signed(d)}" for a, d in changed))
+            details.append(f"- **{host}:** " + ", ".join(
+                f"`{html.escape(a)}` {_signed(d)}" for a, d in changed))
     for path in guarded_changes:
-        warnings.append(f"This PR changes {path}, which the host size job itself reads; "
+        warnings.append(f"This PR changes {html.escape(path)}, which the host size job itself reads; "
                         "check that change by hand.")
     lines = [
         "## Host size (report only)",
