@@ -17,12 +17,14 @@ from tools import host_size
 
 
 def _git(repo: Path, *args: str) -> str:
+    """Run git in `repo` and return its stripped stdout; raise if git fails."""
     return subprocess.run(
         ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
 def _repo(tmp_path: Path, name: str, files: dict[str, str]) -> Path:
+    """Create a git repository `name` under tmp_path with one commit holding `files`."""
     repo = tmp_path / name
     repo.mkdir()
     _git(repo, "init", "-q")
@@ -33,6 +35,7 @@ def _repo(tmp_path: Path, name: str, files: dict[str, str]) -> Path:
 
 
 def _commit(repo: Path, files: dict[str, str], message: str) -> str:
+    """Write `files` (path -> text) into `repo`, commit them all, and return the new SHA."""
     for rel, text in files.items():
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,6 +47,7 @@ def _commit(repo: Path, files: dict[str, str], message: str) -> str:
 
 @pytest.fixture
 def genia_repo(tmp_path: Path) -> Path:
+    """A small genia-2026-shaped repository: Python host files, a prelude, and non-host files."""
     return _repo(
         tmp_path,
         "genia-2026",
@@ -62,6 +66,7 @@ def genia_repo(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def cpp_repo(tmp_path: Path) -> Path:
+    """A small genia-cpp-shaped repository with sources, tests and an evidence.json (4 passing)."""
     return _repo(
         tmp_path,
         "genia-cpp",
@@ -136,11 +141,13 @@ def test_unknown_host_and_bad_ref_are_errors(genia_repo: Path) -> None:
 
 
 def _m(host: str, lines: int, areas: dict[str, int] | None = None, **extra: object) -> dict:
+    """Build a measurement dict for `host` with `lines` total (one area by default)."""
     return {"host": host, "commit": "c" * 40, "files": 1, "lines": lines,
             "areas": areas or {"a": lines}, **extra}
 
 
 def _report(base: list[dict], head: list[dict], baseline: list[dict], body: str = ""):
+    """Call host_size.report with the given measurements and PR body."""
     return host_size.report(base, head, baseline, body)
 
 

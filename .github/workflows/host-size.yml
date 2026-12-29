@@ -1,0 +1,51 @@
+# Report how a PR changes the size of the Python host and the shared prelude (issue #1471).
+# Report only: it never fails a PR except on a tool error. A host that grows needs a
+# "Host growth: <reason>" line in the PR body (docs/architecture/smallest-host.md); without one,
+# or when Python passes its baseline ceiling, the job adds a warning annotation. The C++ host is
+# measured by genia-cpp's own CI with the same tool.
+name: Host size
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  host-size:
+    # Fork PRs skip it, as validate-llm-instructions does.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+
+      - name: Measure base and head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for side in base head; do
+            ref=$BASE_SHA; [ "$side" = head ] && ref=$HEAD_SHA
+            python -m tools.host_size measure --repo . --ref "$ref" \
+              --host python --host prelude --out "$RUNNER_TEMP/$side.json"
+          done
+
+      - name: Report
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          python -m tools.host_size report --base "$RUNNER_TEMP/base.json" \
+            --head "$RUNNER_TEMP/head.json" --baseline docs/architecture/host-size-baseline.json \
+            --pr-body-file "$RUNNER_TEMP/pr-body.md" --out "$RUNNER_TEMP/report.md" --annotations
+          cat "$RUNNER_TEMP/report.md" | tee -a "$GITHUB_STEP_SUMMARY"

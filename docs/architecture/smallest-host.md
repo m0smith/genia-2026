@@ -75,8 +75,30 @@ not recreate a parser in Genia (guardrail 9).
    host code could be Genia. A move is justified by the shared code and policy
    it gives to Genia, never by the host lines it removes (migration review,
    governing rule and guardrail 10). Line counts are context, not progress.
-   How host size is measured and budgeted, and whether a budget blocks CI, is
-   still to be decided under genia-openclaw-team#19.
+   Whether a budget ever blocks CI is still open under genia-openclaw-team#19.
+
+## Measuring host size
+
+`tools/host_size` measures the Python host (`src/genia/**/*.py`), the shared
+prelude (`src/genia/std/prelude/*.genia`) and the C++ host (genia-cpp `src/`)
+straight from git refs, with lines counted like `wc -l`. Its first measurement
+is committed as `docs/architecture/host-size-baseline.json`, which records each
+commit and the script version.
+
+The `Host size` workflow reports each PR's change in its job summary. It is
+report-only: it never fails a PR except on a tool error. By maintainer decision
+(2026-12-28, issue #1471):
+
+- **A PR that grows the Python or C++ host states its reason** on one line of
+  the PR body, for example `Host growth: outside world, file handles for #1234`.
+  The reason comes from the list above. Without it the job adds a warning.
+- **The Python baseline is a ceiling.** Passing it warns even with a reason.
+- **C++ may grow with a reason,** because it still has shared cases to pass.
+  Its lines per passing shared case is reported as context, never as a budget.
+- **Prelude growth is informational.** Growing the prelude is how behaviour
+  leaves the hosts.
+
+A holistic evaluation of bloat is a later, separate project.
 
 ## Relationship to other rules
 
