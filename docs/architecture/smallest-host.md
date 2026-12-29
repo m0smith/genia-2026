@@ -80,19 +80,24 @@ not recreate a parser in Genia (guardrail 9).
 ## Measuring host size
 
 `tools/host_size` measures the Python host (`src/genia/**/*.py`), the shared
-prelude (`src/genia/std/prelude/*.genia`) and the C++ host (genia-cpp `src/`)
+prelude (every `*.genia` file under `src/genia/std/prelude/`) and the C++ host (genia-cpp `src/`)
 straight from git refs, with lines counted like `wc -l`. Its first measurement
 is committed as `docs/architecture/host-size-baseline.json`, which records each
 commit and the script version.
 
-The `Host size` workflow reports each PR's change in its job summary. It is
-report-only: it never fails a PR except on a tool error. By maintainer decision
-(2026-12-28, issue #1471):
+The `Host size` workflow reports each PR's change in its job summary. It
+measures the PR's head against its merge-base with `main`, so commits that
+landed on `main` later are not counted. It reads the baseline from that base
+commit, so a PR cannot raise its own ceiling, and it flags any PR that changes
+the baseline, the tool or the workflow. It is report-only: it never fails a PR
+except on a tool error. By maintainer decision (2026-12-28, issue #1471):
 
 - **A PR that grows the Python or C++ host states its reason** on one line of
   the PR body, for example `Host growth: outside world, file handles for #1234`.
   The reason comes from the list above. Without it the job adds a warning.
 - **The Python baseline is a ceiling.** Passing it warns even with a reason.
+  A PR that leaves Python above a ceiling that `main` had already passed, without
+  growing it, gets a note instead.
 - **C++ may grow with a reason,** because it still has shared cases to pass.
   Its lines per passing shared case is reported as context, never as a budget.
 - **Prelude growth is informational.** Growing the prelude is how behaviour

@@ -146,9 +146,10 @@ def _m(host: str, lines: int, areas: dict[str, int] | None = None, **extra: obje
             "areas": areas or {"a": lines}, **extra}
 
 
-def _report(base: list[dict], head: list[dict], baseline: list[dict], body: str = ""):
-    """Call host_size.report with the given measurements and PR body."""
-    return host_size.report(base, head, baseline, body)
+def _report(base: list[dict], head: list[dict], baseline: list[dict], body: str = "",
+            guarded: list[str] | None = None):
+    """Call host_size.report with the given measurements, PR body and guarded changes."""
+    return host_size.report(base, head, baseline, body, guarded or [])
 
 
 def test_no_growth_has_no_warnings() -> None:
@@ -257,3 +258,160 @@ def test_the_committed_baseline_is_well_formed() -> None:
         assert len(m["commit"]) == 40 and m["lines"] > 0 and m["files"] > 0
         assert sum(m["areas"].values()) == m["lines"]
     assert hosts["cpp"]["passing_cases"] > 0
+
+
+# --- review follow-ups (OpenClaw review of #1472) ---------------------------------------------
+
+
+def test_odd_blobs_in_the_middle_of_the_batch_parse(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "odd", {
+        "src/a.cpp": "x\n",
+        "src/b_empty.cpp": "",
+        "src/c_binary.cpp": "\x00\x01\n\x02",
+        "src/d_no_newline.cpp": "y",
+        "src/e.cpp": "z\nz\n",
+    })
+    m = host_size.measure(repo, "HEAD", "cpp")
+    assert m["areas"] == {"a.cpp": 1, "b_empty.cpp": 0, "c_binary.cpp": 1,
+                          "d_no_newline.cpp": 0, "e.cpp": 2}
+    assert (m["files"], m["lines"]) == (5, 4)
+
+
+def test_prelude_counts_genia_files_in_subdirectories(genia_repo: Path) -> None:
+    _commit(genia_repo, {"src/genia/std/prelude/extra/more.genia": "a(x) = x\n"}, "nested")
+    m = host_size.measure(genia_repo, "HEAD", "prelude")
+    assert (m["files"], m["lines"]) == (3, 4)
+    assert m["areas"]["extra"] == 1
+
+
+def test_cpp_counts_nested_paths_and_every_cpp_extension(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "exts", {
+        "src/core/a.cc": "1\n", "src/core/b.h": "1\n", "src/c.cxx": "1\n", "src/d.hh": "1\n",
+        "src/e.ipp": "1\n", "src/f.inl": "1\n", "src/g.hxx": "1\n", "src/notes.md": "1\n",
+    })
+    m = host_size.measure(repo, "HEAD", "cpp")
+    assert m["files"] == 7
+    assert m["areas"]["core"] == 2
+
+
+def test_malformed_evidence_gives_no_ratio(tmp_path: Path) -> None:
+    for i, text in enumerate(["not json", "{}", '{"counts": {"pass": "x"}}', '{"counts": {"pass": 0}}']):
+        repo = _repo(tmp_path, f"ev{i}", {"src/a.cpp": "x\n", "evidence.json": text})
+        assert "lines_per_passing_case" not in host_size.measure(repo, "HEAD", "cpp")
+
+
+def test_merge_base_ignores_commits_that_landed_on_the_target_later(genia_repo: Path) -> None:
+    _git(genia_repo, "branch", "-M", "main")
+    _git(genia_repo, "checkout", "-q", "-b", "pr")
+    _commit(genia_repo, {"src/genia/pr.py": "p\n" * 5}, "pr grows 5")
+    _git(genia_repo, "checkout", "-q", "main")
+    _commit(genia_repo, {"src/genia/landed.py": "m\n" * 200}, "main grows 200")
+    base = host_size.measure(genia_repo, host_size.merge_base(genia_repo, "main", "pr"), "python")
+    head = host_size.measure(genia_repo, "pr", "python")
+    assert head["lines"] - base["lines"] == 5
+    naive = host_size.measure(genia_repo, "main", "python")
+    assert head["lines"] - naive["lines"] == -195  # what comparing with the target's tip gives
+
+
+def test_cli_merge_base_with(genia_repo: Path, tmp_path: Path) -> None:
+    first = _git(genia_repo, "rev-parse", "HEAD")
+    _commit(genia_repo, {"src/genia/x.py": "x\n"}, "later")
+    out = tmp_path / "mb.json"
+    assert host_size.main(["measure", "--repo", str(genia_repo), "--ref", "HEAD",
+                           "--merge-base-with", first, "--host", "python", "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["measurements"][0]["commit"] == first
+
+
+def test_python_exactly_at_its_ceiling_does_not_warn() -> None:
+    body = "Host growth: host edge, CLI exit status\n"
+    r = _report([_m("python", 10)], [_m("python", 20)], [_m("python", 20)], body)
+    assert r.warnings == []
+
+
+def test_already_above_the_ceiling_at_base_and_not_growing_is_a_note() -> None:
+    r = _report([_m("python", 30)], [_m("python", 28)], [_m("python", 20)])
+    assert r.warnings == []
+    assert "already above" in r.markdown
+
+
+def test_already_above_the_ceiling_and_growing_still_warns() -> None:
+    body = "Host growth: outside world, sockets for #7\n"
+    r = _report([_m("python", 30)], [_m("python", 31)], [_m("python", 20)], body)
+    assert any("ceiling" in w for w in r.warnings)
+
+
+def test_a_reason_inside_a_code_fence_still_counts() -> None:
+    # Pinned behaviour: the check is a plain line match. The report shows the reason it found.
+    body = "```\nHost growth: language core, records\n```\n"
+    r = _report([_m("cpp", 10)], [_m("cpp", 15)], [_m("cpp", 10)], body)
+    assert r.warnings == [] and "language core, records" in r.markdown
+
+
+def test_quoted_and_list_reason_lines_do_not_count() -> None:
+    for body in ("> Host growth: host edge\n", "- Host growth: host edge\n"):
+        r = _report([_m("cpp", 10)], [_m("cpp", 15)], [_m("cpp", 10)], body)
+        assert any("Host growth:" in w for w in r.warnings)
+
+
+def test_the_reason_is_html_escaped_in_the_report() -> None:
+    body = "Host growth: host edge <img src=x onerror=alert(1)>\n"
+    r = _report([_m("cpp", 10)], [_m("cpp", 15)], [_m("cpp", 10)], body)
+    assert "<img" not in r.markdown and "&lt;img" in r.markdown
+
+
+def test_changes_to_the_baseline_or_tool_are_flagged() -> None:
+    r = _report([_m("python", 10)], [_m("python", 10)], [_m("python", 10)], "",
+                ["docs/architecture/host-size-baseline.json"])
+    assert any("host-size-baseline.json" in w for w in r.warnings)
+
+
+def test_the_report_always_ends_with_the_closing_line() -> None:
+    for host in ("python", "cpp", "prelude"):
+        r = _report([_m(host, 1)], [_m(host, 1)], [_m(host, 1)])
+        assert r.markdown.rstrip("\n").endswith(host_size.CLOSING_LINE)
+    assert "Prelude growth" not in _report([_m("cpp", 1)], [_m("cpp", 1)], [_m("cpp", 1)]).markdown
+
+
+def _measurements_file(path: Path, *ms: dict) -> Path:
+    """Write measurements `ms` to `path` in the `measure` output format and return the path."""
+    path.write_text(json.dumps({"script_version": host_size.SCRIPT_VERSION,
+                                "measurements": list(ms)}), encoding="utf-8")
+    return path
+
+
+def test_cli_annotations_format(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    base = _measurements_file(tmp_path / "b.json", _m("python", 10))
+    head = _measurements_file(tmp_path / "h.json", _m("python", 12))
+    rc = host_size.main(["report", "--base", str(base), "--head", str(head), "--baseline",
+                         str(base), "--out", str(tmp_path / "r.md"), "--annotations"])
+    assert rc == 0
+    err = capsys.readouterr().err.splitlines()
+    assert err and all(line.startswith("::warning title=Host size::") for line in err)
+
+
+def test_cli_merge_adds_to_an_existing_file(genia_repo: Path, tmp_path: Path) -> None:
+    first = tmp_path / "first.json"
+    both = tmp_path / "both.json"
+    assert host_size.main(["measure", "--repo", str(genia_repo), "--host", "python",
+                           "--out", str(first)]) == 0
+    assert host_size.main(["measure", "--repo", str(genia_repo), "--host", "prelude",
+                           "--merge", str(first), "--out", str(both)]) == 0
+    hosts = [m["host"] for m in json.loads(both.read_text())["measurements"]]
+    assert hosts == ["python", "prelude"]
+
+
+def test_cli_bad_report_input_exits_2(tmp_path: Path) -> None:
+    good = _measurements_file(tmp_path / "g.json", _m("python", 1))
+    bad = tmp_path / "bad.json"
+    for text in ("not json", '{"measurements": [{"host": "python"}]}', "{}"):
+        bad.write_text(text, encoding="utf-8")
+        assert host_size.main(["report", "--base", str(bad), "--head", str(good),
+                               "--baseline", str(good), "--out", str(tmp_path / "r.md")]) == 2
+
+
+def test_cli_a_pr_body_that_is_not_utf8_still_reports(tmp_path: Path) -> None:
+    m = _measurements_file(tmp_path / "m.json", _m("python", 1))
+    body = tmp_path / "body.md"
+    body.write_bytes(b"Host growth: host edge \xff\n")
+    assert host_size.main(["report", "--base", str(m), "--head", str(m), "--baseline", str(m),
+                           "--pr-body-file", str(body), "--out", str(tmp_path / "r.md")]) == 0

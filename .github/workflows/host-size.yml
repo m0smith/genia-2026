@@ -29,23 +29,37 @@ jobs:
         with:
           python-version: "3.15"
 
+      # The base is the merge-base, so commits that landed on main after the branch point are
+      # not counted as this PR's change. The baseline is read from the base commit, so a PR
+      # cannot raise its own ceiling; a PR that changes the baseline or the tool is flagged.
       - name: Measure base and head
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          for side in base head; do
-            ref=$BASE_SHA; [ "$side" = head ] && ref=$HEAD_SHA
-            python -m tools.host_size measure --repo . --ref "$ref" \
-              --host python --host prelude --out "$RUNNER_TEMP/$side.json"
-          done
+          python -m tools.host_size measure --repo . --ref "$HEAD_SHA" --merge-base-with "$BASE_SHA" \
+            --host python --host prelude --out "$RUNNER_TEMP/base.json"
+          python -m tools.host_size measure --repo . --ref "$HEAD_SHA" \
+            --host python --host prelude --out "$RUNNER_TEMP/head.json"
+          mb=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          baseline=docs/architecture/host-size-baseline.json
+          if git cat-file -e "$mb:$baseline" 2>/dev/null; then
+            git show "$mb:$baseline" > "$RUNNER_TEMP/baseline.json"
+          else
+            cp "$baseline" "$RUNNER_TEMP/baseline.json"  # the PR that adds the baseline
+          fi
+          git diff --name-only "$mb" "$HEAD_SHA" -- "$baseline" tools/host_size \
+            .github/workflows/host-size.yml > "$RUNNER_TEMP/guarded.txt"
 
       - name: Report
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          guarded=()
+          while IFS= read -r p; do guarded+=(--guarded-change "$p"); done < "$RUNNER_TEMP/guarded.txt"
           python -m tools.host_size report --base "$RUNNER_TEMP/base.json" \
-            --head "$RUNNER_TEMP/head.json" --baseline docs/architecture/host-size-baseline.json \
-            --pr-body-file "$RUNNER_TEMP/pr-body.md" --out "$RUNNER_TEMP/report.md" --annotations
+            --head "$RUNNER_TEMP/head.json" --baseline "$RUNNER_TEMP/baseline.json" \
+            --pr-body-file "$RUNNER_TEMP/pr-body.md" "${guarded[@]}" \
+            --out "$RUNNER_TEMP/report.md" --annotations
           cat "$RUNNER_TEMP/report.md" | tee -a "$GITHUB_STEP_SUMMARY"
