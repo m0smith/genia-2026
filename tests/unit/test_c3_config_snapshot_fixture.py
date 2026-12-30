@@ -142,3 +142,17 @@ def test_host_request_forwards_the_seed_unchanged_or_omits_it():
     assert request["input"]["config_snapshot"] == {"file_bytes": {".env": "413deda0800a"}}
     plain = load_spec(root / "spec" / "eval" / "config-standard-composition.yaml")
     assert "config_snapshot" not in build_host_request(plain)["input"]
+
+
+def test_protocol_adapter_refuses_a_bad_seed_as_a_request_error():
+    from hosts.python.protocol_adapter import _spec_for_operation
+
+    ok = _spec_for_operation("eval", {"source": "1", "fixtures": ["config_snapshot"], "config_snapshot": {"environment": {"A": "1"}}})
+    assert ok.config_snapshot == {"environment": {"A": "1"}}
+    for payload in (
+        {"source": "1", "fixtures": ["config_snapshot"], "config_snapshot": {"bogus": 1}},
+        {"source": "1", "config_snapshot": {}},
+        {"source": "1", "fixtures": ["config_snapshot", "r11_model"], "config_snapshot": {}},
+    ):
+        with pytest.raises(ValueError):
+            _spec_for_operation("eval", payload)
