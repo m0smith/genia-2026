@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +53,8 @@ def test_valid_seeds_are_accepted(seed):
         {"files": {"a": "x"}, "file_bytes": {"a": "41"}},
         {"dotenv_unavailable": True, "read_fail": ["a"]},
         {"dotenv_unavailable": True, "files": {}, "file_bytes": {"a": ""}},
+        {"dotenv_unavailable": True, "files": {}},
+        {"dotenv_unavailable": True, "read_fail": []},
     ],
 )
 def test_malformed_seeds_are_setup_errors(seed):
@@ -73,8 +76,8 @@ def test_loader_requires_the_standalone_eval_fixture():
             _validate_input(category, data)
 
 
-def test_callbacks_are_hermetic_and_distinguish_absent_failing_and_unavailable():
-    os.environ.setdefault("C3_REAL_ONLY", "real")
+def test_callbacks_are_hermetic_and_distinguish_absent_failing_and_unavailable(monkeypatch):
+    monkeypatch.setenv("C3_REAL_ONLY", "real")
     environment, dotenv = snapshot_callbacks(
         {"environment": {"A": "1"}, "files": {".env": "é"}, "file_bytes": {"b.env": "ff00"}, "read_fail": ["c.env"]}
     )
@@ -102,3 +105,40 @@ def test_fixture_module_runs_a_case_end_to_end():
     assert result["stdout"] == 'some(some("x"))\n', json.dumps(result)
     with pytest.raises(ValueError):
         run_eval_subprocess("1", None, ("r11_model",), config_snapshot={})
+
+
+def test_fixture_without_a_seed_means_an_empty_seed():
+    from hosts.python.exec_eval import run_eval_subprocess
+
+    result = run_eval_subprocess(
+        'config_provider([{kind: quote(environment)}]) |> map_some((p) -> config_get(p, "PATH"))',
+        None, ("config_snapshot",),
+    )
+    assert result["stdout"] == 'some(none("config-missing"))\n', json.dumps(result)
+
+
+def test_fixture_refuses_a_bad_seed_as_a_setup_error():
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[2]
+    done = subprocess.run(
+        [sys.executable, "-m", "hosts.python.exec_config_snapshot_fixture", "1", json.dumps({"bogus": 1})],
+        cwd=root, capture_output=True, text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join([str(root), str(root / "src")])},
+    )
+    assert done.returncode == 2 and done.stdout == ""
+    assert done.stderr.startswith("config_snapshot fixture setup error:")
+
+
+def test_host_request_forwards_the_seed_unchanged_or_omits_it():
+    from tools.spec_runner.host_executor import build_host_request
+    from tools.spec_runner.loader import load_spec
+
+    root = Path(__file__).resolve().parents[2]
+    spec = load_spec(root / "spec" / "eval" / "c3-config-dotenv-decode-surrogate.yaml")
+    request = build_host_request(spec)
+    assert request["input"]["fixtures"] == ["config_snapshot"]
+    assert request["input"]["config_snapshot"] == {"file_bytes": {".env": "413deda0800a"}}
+    plain = load_spec(root / "spec" / "eval" / "config-standard-composition.yaml")
+    assert "config_snapshot" not in build_host_request(plain)["input"]

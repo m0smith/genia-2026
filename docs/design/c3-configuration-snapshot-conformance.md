@@ -6,7 +6,7 @@ the shared-case input format. It changes no language behaviour.
 **Implemented (slice 1):**
 - the fixture: `tools/spec_runner/loader.py` (`validate_config_snapshot`), `host_executor.py`, and
   the Python adapters (`hosts/python/exec_config_snapshot_fixture.py`);
-- the cases: 34 `spec/eval/c3-config-*.yaml`;
+- the cases: 37 `spec/eval/c3-config-*.yaml`;
 - the unit tests: `tests/unit/test_c3_config_snapshot_fixture.py`.
 
 Scope: C++ milestone C3 (`docs/strategy/roadmap/hosts/cpp.md`), the

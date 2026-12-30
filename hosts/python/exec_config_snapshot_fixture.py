@@ -64,9 +64,13 @@ def main() -> int:
     if len(args) != 2:
         raise SystemExit("expected source and config_snapshot seed")
     try:
-        result = genia_interpreter.run_source(
-            args[0], fixture_env(json.loads(args[1])), filename="<config-snapshot-fixture>"
-        )
+        env = fixture_env(json.loads(args[1]))
+    except ValueError as error:
+        # F5a: a seed the fixture can't apply is a request error, not a program result.
+        sys.stderr.write(f"config_snapshot fixture setup error: {error}\n")
+        return 2
+    try:
+        result = genia_interpreter.run_source(args[0], env, filename="<config-snapshot-fixture>")
         if result is not None:
             sys.stdout.write(format_debug(result) + "\n")
         return 0

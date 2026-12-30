@@ -288,7 +288,7 @@ def validate_config_snapshot(seed: Any) -> None:
     paths.extend(read_fail)
     if len(set(paths)) != len(paths):
         raise ValueError("config_snapshot paths must be unique across files, file_bytes and read_fail")
-    if seed.get("dotenv_unavailable") and paths:
+    if seed.get("dotenv_unavailable") and any(name in seed for name in ("files", "file_bytes", "read_fail")):
         raise ValueError("config_snapshot.dotenv_unavailable cannot be combined with files, file_bytes or read_fail")
 
 
