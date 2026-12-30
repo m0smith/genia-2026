@@ -12,6 +12,7 @@ PASSING = REPO / "spec" / "eval" / "c3-config-env-value.yaml"
 
 
 def _case(tmp_path: Path, source: str) -> Path:
+    """Write a one-line eval case requiring a capability, expecting stdout "1"."""
     path = tmp_path / "probe-case.yaml"
     path.write_text(
         "name: probe-case\ncategory: eval\ndescription: probe\n"

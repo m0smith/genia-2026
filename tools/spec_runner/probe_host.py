@@ -51,6 +51,7 @@ def probe(paths: list[Path], host_command: list[str], *, timeout: float) -> list
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Probe the given case files on --host and print one line per case plus a summary."""
     parser = argparse.ArgumentParser(description="Run cases on a host as if their capabilities were declared")
     parser.add_argument("--host", required=True, help="adapter command, for example build/genia-adapter")
     parser.add_argument("--timeout", type=float, default=30.0)
