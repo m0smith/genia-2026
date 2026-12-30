@@ -161,7 +161,9 @@ unary operator fixes moved it to
 Cell/Process failure text (genia-cpp #85) moved it to
 `623cb923f77b3a7267ca6cc39243f8a0b720f59c` (genia-cpp #98 merge), and declaring R14
 `lifecycle` (C2, genia-cpp #99) moved it to
-`fa3d2e0b25fc16c23ef3b9e59d7425f2fee408a6` (genia-cpp #105 merge). The 46 earlier
+`fa3d2e0b25fc16c23ef3b9e59d7425f2fee408a6` (genia-cpp #105 merge), and declaring both configuration
+snapshots (C3, genia-cpp #110) moved it to
+`0af53b54082a670358d8cd1fae68fef57b3ad6a4` (genia-cpp #111 merge). The 46 earlier
 Sheet cases retain their existing selection and pass on both hosts.
 Under F6, Python host tests cover protected-key precedence. The four shared
 F6 cases (#1397) pass on C++ since the E32-CP pin, with the 38 `config_protected` cases.

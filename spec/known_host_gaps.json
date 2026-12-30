@@ -153,24 +153,6 @@
       "owner": "genia-cpp port lane"
     },
     {
-      "capability": "configuration_environment_snapshot",
-      "reason": "R10/R13 configuration and secrets are not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
-      "affected_host": "cpp",
-      "affected_tests": ["configuration environment snapshot requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares configuration_environment_snapshot supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "C3"
-    },
-    {
-      "capability": "configuration_dotenv_snapshot",
-      "reason": "R10/R13 configuration and secrets are not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
-      "affected_host": "cpp",
-      "affected_tests": ["configuration dotenv snapshot requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares configuration_dotenv_snapshot supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "C3"
-    },
-    {
       "capability": "model_deterministic_fixture",
       "reason": "R11 AI composition is not implemented by the bounded R24/R25 C++ host.",
       "tracking_issue": "m0smith/genia-2026#1462",
