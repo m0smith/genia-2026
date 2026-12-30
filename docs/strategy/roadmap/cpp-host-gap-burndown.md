@@ -22,7 +22,7 @@ own pre-flight and focused issue set.
 |---|---:|---|
 | R26 -- C++ REPL and Data Bridges | 0 | Complete: `repl`, `bytes_utf8`, and `json_strict` all closed (`debugger_stdio` deferred; ZIP removed from R26 -- see below). |
 | R27 -- C++ Flow and Pipe Mode (HTTP deferred) | 0 | Complete: E27-1 closed `flow_phase_1` and E27-2 closed `cli_pipe_mode`; E27-3 (#1041) and E27-4 (#1043) deferred `http_server` and `http_outbound_transport` to a later gate. |
-| Later release / separate gate | 17 | Keep provider, host-interop, resource, shell, config, AI, retrieval, external-process, `debugger_stdio`, ZIP, and (permanently) `json_compat` work outside R26/R27 unless a later pre-flight promotes it. |
+| Later release / separate gate | 15 | Keep provider, host-interop, resource, shell, config, AI, retrieval, external-process, `debugger_stdio`, ZIP, and (permanently) `json_compat` work outside R26/R27 unless a later pre-flight promotes it. |
 
 ## R26 -- C++ REPL and Data Bridges
 
@@ -48,6 +48,8 @@ No R27 gap remains in the delivery lane. R27 closed only capabilities it could p
 
 ## Later Release / Separate Gate
 
+C3 (genia-cpp #110, #111) closed the two configuration snapshot gaps on 2026-12-30.
+
 Target releases for every row below, plus the registered `immutable_bindings`, `default_open_functions`, `closed_functions` (R43, #1365) and `multi_file_eval` (R44, #1366) gaps (the `sheet_values` gap, R31-A #1330, was removed by R31 CPP-6) and gaps not represented by capability flags (including R44's prelude and hidden open-function obligations), are scheduled in [`host-parity-inventory.md`](host-parity-inventory.md) (#1341). "Candidate bucket" text below is historical.
 
 | Gap | Current tracking | Candidate bucket | Planned issue | Affected tests / spec area | Removal condition |
@@ -60,8 +62,6 @@ Target releases for every row below, plus the registered `immutable_bindings`, `
 | `allowlisted_host_interop` | `m0smith/genia-2026#1018` | Later host-interop work | Host interop contract/evidence issue | allowlisted host-interop requires-gated shared specs | Remove when `genia-cpp` declares `allowlisted_host_interop` supported and the host parity gate reports `PARITY_OK`. |
 | `shell_stage` | `m0smith/genia-2026#1018` | Later host-interop work | Shell-stage disposition issue | shell-stage requires-gated shared specs | Remove when `genia-cpp` declares `shell_stage` supported and the host parity gate reports `PARITY_OK`. |
 | `resource_io` | `m0smith/genia-2026#1018` | R35 or later resource work | Resource I/O contract/evidence issue | resource I/O requires-gated shared specs | Remove when `genia-cpp` declares `resource_io` supported and the host parity gate reports `PARITY_OK`. |
-| `configuration_environment_snapshot` | `m0smith/genia-2026#1018` | R40 or separate config host work | Configuration environment snapshot issue | configuration environment snapshot requires-gated shared specs | Remove when `genia-cpp` declares `configuration_environment_snapshot` supported and the host parity gate reports `PARITY_OK`. |
-| `configuration_dotenv_snapshot` | `m0smith/genia-2026#1018` | R40 or separate config host work | Configuration dotenv snapshot issue | configuration dotenv snapshot requires-gated shared specs | Remove when `genia-cpp` declares `configuration_dotenv_snapshot` supported and the host parity gate reports `PARITY_OK`. |
 | `model_deterministic_fixture` | `m0smith/genia-2026#1018` | Later AI-composition host work | Deterministic model fixture issue | model deterministic fixture requires-gated shared specs | Remove when `genia-cpp` declares `model_deterministic_fixture` supported and the host parity gate reports `PARITY_OK`. |
 | `model_gemini_rest` | `m0smith/genia-2026#1018` | Later AI-composition host work | Gemini REST model capability issue | model Gemini REST requires-gated shared specs | Remove when `genia-cpp` declares `model_gemini_rest` supported and the host parity gate reports `PARITY_OK`. |
 | `embedding_deterministic_fixture` | `m0smith/genia-2026#1018` | Later retrieval host work | Embedding fixture issue | embedding deterministic fixture requires-gated shared specs | Remove when `genia-cpp` declares `embedding_deterministic_fixture` supported and the host parity gate reports `PARITY_OK`. |
