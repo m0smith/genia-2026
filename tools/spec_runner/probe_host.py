@@ -9,7 +9,9 @@ function, and the milestone quietly depended on C5.
 This tool runs the given case files on an external adapter as if each case's required
 capabilities were declared ``supported``, and reports every case as pass, fail or
 unsupported. Run it on the target host while the cases are written, before their contract is
-merged. A case the host reports ``unsupported`` uses a construct the host doesn't run yet.
+merged, and again once the host's milestone basics land. Failures caused by the milestone's own
+feature are expected. For every other case that doesn't pass (unsupported, fail, protocol
+error or crash), read its detail line: it may depend on a construct outside the milestone.
 
 Limit: until the host can apply a case's fixture, every case using that fixture is unsupported
 for that reason alone, which hides construct gaps. Probe again as soon as the fixture works: on
