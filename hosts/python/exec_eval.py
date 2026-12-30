@@ -18,6 +18,7 @@ def run_eval_subprocess(
     module_entry: str | None = None,
     module_files: tuple[tuple[str, str], ...] = (),
     datastore_seed: dict | None = None,
+    config_snapshot: dict | None = None,
 ) -> dict[str, object]:
     """Execute one eval spec in an isolated interpreter subprocess."""
 
@@ -31,18 +32,23 @@ def run_eval_subprocess(
     command = [sys.executable, str(interpreter_path), "-c", source]
     if datastore_seed is not None and fixtures != ("r32_datastore",):
         raise ValueError("datastore_seed requires r32_datastore")
+    if config_snapshot is not None and fixtures != ("config_snapshot",):
+        raise ValueError("config_snapshot requires the config_snapshot fixture")
     if fixtures:
         fixture_modules = {
             ("r32_datastore",): "hosts.python.exec_datastore_fixture",
             ("r11_model",): "hosts.python.exec_model_fixture",
             ("r12_grounded",): "hosts.python.exec_r12_grounded_fixture",
             ("r25_concurrency",): "hosts.python.exec_r25_concurrency_fixture",
+            ("config_snapshot",): "hosts.python.exec_config_snapshot_fixture",
         }
         if fixtures not in fixture_modules:
             raise ValueError(f"unsupported eval fixtures: {fixtures!r}")
         command = [sys.executable, "-m", fixture_modules[fixtures], source]
         if fixtures == ("r32_datastore",):
             command.append(json.dumps(datastore_seed if datastore_seed is not None else {}))
+        if fixtures == ("config_snapshot",):
+            command.append(json.dumps(config_snapshot if config_snapshot is not None else {}))
         env["PYTHONPATH"] = os.pathsep.join(
             [str(REPO_ROOT), env["PYTHONPATH"]]
         )

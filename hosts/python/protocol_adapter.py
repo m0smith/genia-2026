@@ -93,6 +93,7 @@ def _spec_for_operation(operation: str, input_payload: dict[str, Any]) -> Simple
             stdin=input_payload.get("stdin") or "",
             fixtures=fixtures,
             datastore_seed=input_payload.get("datastore_seed"),
+            config_snapshot=input_payload.get("config_snapshot"),
             module_entry=None if modules is None else modules["entry"],
             module_files=module_files,
         )

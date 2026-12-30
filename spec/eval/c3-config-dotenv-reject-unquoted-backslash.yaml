@@ -1,0 +1,15 @@
+name: c3-config-dotenv-reject-unquoted-backslash
+category: eval
+description: "D12: a backslash in an unquoted value is rejected"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"files": {".env": "A=a\\b\n"}}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+expected:
+  stdout: "err(\"config-source-invalid\", {source_index: 0, source_kind: dotenv, stage: parse})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

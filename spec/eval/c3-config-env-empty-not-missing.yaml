@@ -1,0 +1,15 @@
+name: c3-config-env-empty-not-missing
+category: eval
+description: "E2: an empty environment value is some(\"\"), and an absent key is config-missing"
+requires: [configuration_environment_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"environment": {"APP_MODE": ""}}
+  source: |
+    config_provider([{kind: quote(environment)}]) |> map_some((p) -> [config_get(p, "APP_MODE"), config_get(p, "APP_OTHER")])
+expected:
+  stdout: "some([some(\"\"), none(\"config-missing\")])\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

@@ -1,0 +1,15 @@
+name: c3-config-env-values-precedence
+category: eval
+description: "E5: an earlier values source beats the environment; later sources fill gaps"
+requires: [configuration_environment_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"environment": {"A": "env", "B": "env"}}
+  source: |
+    config_provider([{kind: quote(values), values: {A: "values"}}, {kind: quote(environment)}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+expected:
+  stdout: "some([some(\"values\"), some(\"env\")])\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

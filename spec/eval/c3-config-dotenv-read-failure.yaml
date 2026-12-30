@@ -1,0 +1,15 @@
+name: c3-config-dotenv-read-failure
+category: eval
+description: "D3: a .env read failure is config-provider-failure at stage acquire, even when optional"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"read_fail": [".env"]}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: false}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+expected:
+  stdout: "err(\"config-provider-failure\", {source_index: 0, source_kind: dotenv, stage: acquire})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

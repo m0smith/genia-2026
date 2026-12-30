@@ -1,0 +1,15 @@
+name: c3-config-standard-args-before-acquisition
+category: eval
+description: "O1: malformed arguments are reported before any acquisition, even a failing .env"
+requires: [configuration_environment_snapshot, configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"read_fail": [".env"]}
+  source: |
+    config_standard({}, ["--bad_name", "x"])
+expected:
+  stdout: "err(\"config-source-invalid\", {source_kind: arguments, stage: parse})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md
