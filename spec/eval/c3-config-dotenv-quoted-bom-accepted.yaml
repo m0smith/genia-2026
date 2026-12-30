@@ -1,0 +1,16 @@
+name: c3-config-dotenv-quoted-bom-accepted
+category: eval
+description: "D12: a BOM inside a quoted value is accepted as text"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"file_bytes": {".env": "413d2278efbbbf79220a"}}
+  source: |
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> unwrap_or("provider failed")
+    [utf8_encode(config_get(p, "A") |> unwrap_or("missing"))]
+expected:
+  stdout: "[<bytes 5>]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

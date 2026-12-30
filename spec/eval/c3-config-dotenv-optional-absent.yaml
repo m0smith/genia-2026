@@ -1,0 +1,16 @@
+name: c3-config-dotenv-optional-absent
+category: eval
+description: "D1: an optional absent .env contributes an empty source and the provider succeeds"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {}
+  source: |
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: false}]) |> unwrap_or("provider failed")
+    [config_get(p, "A"), config_get(p, "B")]
+expected:
+  stdout: "[none(\"config-missing\"), none(\"config-missing\")]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

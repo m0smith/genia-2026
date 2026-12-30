@@ -1,0 +1,15 @@
+name: c3-config-dotenv-unavailable
+category: eval
+description: "D4: an unavailable .env capability is config-source-unavailable at stage acquire"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"dotenv_unavailable": true}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: false}])
+expected:
+  stdout: "err(\"config-source-unavailable\", {source_index: 0, source_kind: dotenv, stage: acquire})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

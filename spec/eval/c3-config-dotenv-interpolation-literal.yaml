@@ -1,0 +1,16 @@
+name: c3-config-dotenv-interpolation-literal
+category: eval
+description: "D10a: ${...} is never expanded; it stays literal text, unquoted or double-quoted"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"files": {".env": "A=${B}\nC=\"${B}\"\nB=x\n"}}
+  source: |
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> unwrap_or("provider failed")
+    [config_get(p, "A"), config_get(p, "C")]
+expected:
+  stdout: "[some(\"${B}\"), some(\"${B}\")]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

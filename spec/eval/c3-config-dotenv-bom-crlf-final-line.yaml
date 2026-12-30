@@ -1,0 +1,16 @@
+name: c3-config-dotenv-bom-crlf-final-line
+category: eval
+description: "D5: one leading BOM, CRLF line endings and an unterminated final line parse"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"file_bytes": {".env": "efbbbf413d310d0a423d32"}}
+  source: |
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> unwrap_or("provider failed")
+    [config_get(p, "A"), config_get(p, "B")]
+expected:
+  stdout: "[some(\"1\"), some(\"2\")]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

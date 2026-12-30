@@ -47,6 +47,7 @@ def run_case(spec: LoadedSpec) -> ActualResult:
             spec.source, spec.stdin or None, spec.fixtures,
             getattr(spec, "module_entry", None), getattr(spec, "module_files", ()),
             datastore_seed=getattr(spec, "datastore_seed", None),
+            config_snapshot=getattr(spec, "config_snapshot", None),
         )
         return ActualResult(
             stdout=normalize_text(result["stdout"]),

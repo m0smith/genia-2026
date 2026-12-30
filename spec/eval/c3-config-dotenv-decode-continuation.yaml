@@ -1,0 +1,15 @@
+name: c3-config-dotenv-decode-continuation
+category: eval
+description: "D9: a stray continuation byte is config-source-invalid at stage decode"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"file_bytes": {".env": "413d800a"}}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: true}])
+expected:
+  stdout: "err(\"config-source-invalid\", {source_index: 0, source_kind: dotenv, stage: decode})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

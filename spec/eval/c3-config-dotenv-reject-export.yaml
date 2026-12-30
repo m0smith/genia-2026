@@ -1,0 +1,15 @@
+name: c3-config-dotenv-reject-export
+category: eval
+description: "D10: the export form is rejected at stage parse"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"files": {".env": "export A=1\n"}}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: true}])
+expected:
+  stdout: "err(\"config-source-invalid\", {source_index: 0, source_kind: dotenv, stage: parse})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

@@ -1,0 +1,16 @@
+name: c3-config-dotenv-blank-comments-spacing
+category: eval
+description: "D6: blank lines, comment lines and spaces or tabs around entries are accepted"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"files": {".env": "\n# comment\n  A = 1\t\n\n\tB\t=\t2\n"}}
+  source: |
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> unwrap_or("provider failed")
+    [config_get(p, "A"), config_get(p, "B")]
+expected:
+  stdout: "[some(\"1\"), some(\"2\")]\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

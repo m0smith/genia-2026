@@ -35,11 +35,11 @@ ALLOWED_TOP_LEVEL_KEYS = {
 }
 
 ALLOWED_INPUT_KEYS_BY_CATEGORY = {
-    "eval": {"source", "stdin", "fixtures", "modules", "datastore_seed"},
+    "eval": {"source", "stdin", "fixtures", "modules", "datastore_seed", "config_snapshot"},
     "ir": {"source"},
     "cli": {"source", "file", "command", "test", "stdin", "argv", "debug_stdio", "fixtures"},
     "flow": {"source", "stdin", "fixtures"},
-    "error": {"source", "stdin", "fixtures", "modules", "datastore_seed"},
+    "error": {"source", "stdin", "fixtures", "modules", "datastore_seed", "config_snapshot"},
     "parse": {"source"},
 }
 
@@ -77,6 +77,7 @@ class LoadedSpec:
     expected_parse: Any | None = None
     fixtures: tuple[str, ...] = ()
     datastore_seed: dict[str, Any] | None = None
+    config_snapshot: dict[str, Any] | None = None
     requires: tuple[str, ...] = ()
     module_entry: str | None = None
     module_files: tuple[tuple[str, str], ...] = ()
@@ -246,6 +247,51 @@ def validate_datastore_seed(seed: Any) -> None:
         raise ValueError("invalid datastore_seed directive")
 
 
+_CONFIG_SNAPSHOT_KEYS = {"environment", "files", "file_bytes", "read_fail", "environment_unavailable", "dotenv_unavailable"}
+_LOWER_HEX = re.compile(r"(?:[0-9a-f]{2})*")
+
+
+def _config_name_ok(value: Any) -> bool:
+    """R10's key rule, also used for dotenv paths: a non-empty string without NUL."""
+    return isinstance(value, str) and value != "" and "\0" not in value
+
+
+def validate_config_snapshot(seed: Any) -> None:
+    """Reject a malformed config_snapshot seed at case setup (C3 contract, F5)."""
+    if not isinstance(seed, dict):
+        raise ValueError("config_snapshot must be a mapping")
+    unknown = set(seed) - _CONFIG_SNAPSHOT_KEYS
+    if unknown:
+        raise ValueError(f"config_snapshot has unknown keys: {sorted(unknown)}")
+    for flag in ("environment_unavailable", "dotenv_unavailable"):
+        if flag in seed and type(seed[flag]) is not bool:
+            raise ValueError(f"config_snapshot.{flag} must be a boolean")
+    environment = seed.get("environment", {})
+    if not isinstance(environment, dict) or not all(
+        _config_name_ok(key) and isinstance(value, str) for key, value in environment.items()
+    ):
+        raise ValueError("config_snapshot.environment must map non-empty NUL-free names to strings")
+    if seed.get("environment_unavailable") and "environment" in seed:
+        raise ValueError("config_snapshot.environment_unavailable cannot be combined with environment")
+    paths: list[str] = []
+    for name in ("files", "file_bytes"):
+        mapping = seed.get(name, {})
+        if not isinstance(mapping, dict) or not all(_config_name_ok(path) and isinstance(value, str) for path, value in mapping.items()):
+            raise ValueError(f"config_snapshot.{name} must map non-empty NUL-free paths to strings")
+        paths.extend(mapping)
+    for path, value in seed.get("file_bytes", {}).items():
+        if not _LOWER_HEX.fullmatch(value):
+            raise ValueError("config_snapshot.file_bytes values must be lowercase hex of even length")
+    read_fail = seed.get("read_fail", [])
+    if not isinstance(read_fail, list) or not all(_config_name_ok(path) for path in read_fail):
+        raise ValueError("config_snapshot.read_fail must be a list of non-empty NUL-free paths")
+    paths.extend(read_fail)
+    if len(set(paths)) != len(paths):
+        raise ValueError("config_snapshot paths must be unique across files, file_bytes and read_fail")
+    if seed.get("dotenv_unavailable") and any(name in seed for name in ("files", "file_bytes", "read_fail")):
+        raise ValueError("config_snapshot.dotenv_unavailable cannot be combined with files, file_bytes or read_fail")
+
+
 def _validate_input(category: str, input_data: dict[str, Any]) -> None:
     """Reject incompatible category fields and malformed fixture controls."""
     allowed_input_keys = ALLOWED_INPUT_KEYS_BY_CATEGORY[category]
@@ -271,13 +317,17 @@ def _validate_input(category: str, input_data: dict[str, Any]) -> None:
         if (
             not isinstance(fixtures, list)
             or not all(isinstance(item, str) for item in fixtures)
-            or any(item not in {"r32_datastore", "r11_model", "r12_grounded", "r25_concurrency"} for item in fixtures)
+            or any(item not in {"r32_datastore", "r11_model", "r12_grounded", "r25_concurrency", "config_snapshot"} for item in fixtures)
             or len(set(fixtures)) != len(fixtures)
         ):
             raise ValueError(
                 "input.fixtures must be a unique list containing only "
-                "r11_model, r12_grounded, r25_concurrency, or r32_datastore"
+                "config_snapshot, r11_model, r12_grounded, r25_concurrency, or r32_datastore"
             )
+        if "config_snapshot" in fixtures or "config_snapshot" in input_data:
+            if category not in ("eval", "error") or fixtures != ["config_snapshot"] or "modules" in input_data:
+                raise ValueError("config_snapshot requires the standalone config_snapshot eval fixture")
+            validate_config_snapshot(input_data.get("config_snapshot", {}))
         if "r32_datastore" in fixtures or "datastore_seed" in input_data:
             if category not in ("eval", "error") or fixtures != ["r32_datastore"] or "modules" in input_data:
                 raise ValueError("datastore_seed requires the standalone r32_datastore eval fixture")
@@ -495,6 +545,7 @@ def load_spec(path: Path) -> LoadedSpec:
         expected_parse=expected_data.get("parse"),
         fixtures=tuple(input_data.get("fixtures", [])),
         datastore_seed=input_data.get("datastore_seed"),
+        config_snapshot=input_data.get("config_snapshot"),
         requires=tuple(data.get("requires", [])),
         module_entry=module_entry,
         module_files=module_files,

@@ -1,0 +1,15 @@
+name: c3-config-dotenv-required-absent
+category: eval
+description: "D2: a required absent .env is config-provider-failure at stage acquire"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: true}])
+expected:
+  stdout: "err(\"config-provider-failure\", {source_index: 0, source_kind: dotenv, stage: acquire})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

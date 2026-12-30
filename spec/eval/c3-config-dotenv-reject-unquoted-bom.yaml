@@ -1,0 +1,15 @@
+name: c3-config-dotenv-reject-unquoted-bom
+category: eval
+description: "D12: a BOM inside an unquoted value is rejected"
+requires: [configuration_dotenv_snapshot]
+input:
+  fixtures: [config_snapshot]
+  config_snapshot: {"file_bytes": {".env": "413d78efbbbf790a"}}
+  source: |
+    config_provider([{kind: quote(dotenv), path: ".env", required: true}])
+expected:
+  stdout: "err(\"config-source-invalid\", {source_index: 0, source_kind: dotenv, stage: parse})\n"
+  stderr: ""
+  exit_code: 0
+notes: |
+  C3 contract: docs/design/c3-configuration-snapshot-conformance.md

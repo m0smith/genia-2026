@@ -19,6 +19,7 @@ from typing import Any
 
 from hosts.python.adapter import run_case
 from tools.spec_runner.capabilities import known_capabilities
+from tools.spec_runner.loader import validate_config_snapshot
 from tools.spec_runner.protocol import (
     build_capabilities_response,
     build_ok_response,
@@ -83,6 +84,11 @@ def _spec_for_operation(operation: str, input_payload: dict[str, Any]) -> Simple
         return SimpleNamespace(category="ir", source=input_payload["source"])
     if operation == "eval":
         fixtures = tuple(input_payload.get("fixtures", ()))
+        if "config_snapshot" in fixtures or "config_snapshot" in input_payload:
+            # F5a: a seed this host can't apply is a request error (raised), never a case result.
+            if fixtures != ("config_snapshot",):
+                raise ValueError("config_snapshot requires the standalone config_snapshot fixture")
+            validate_config_snapshot(input_payload.get("config_snapshot", {}))
         modules = input_payload.get("modules")
         module_files = () if modules is None else tuple(
             (item["path"], item["source"]) for item in modules["files"]
@@ -93,6 +99,7 @@ def _spec_for_operation(operation: str, input_payload: dict[str, Any]) -> Simple
             stdin=input_payload.get("stdin") or "",
             fixtures=fixtures,
             datastore_seed=input_payload.get("datastore_seed"),
+            config_snapshot=input_payload.get("config_snapshot"),
             module_entry=None if modules is None else modules["entry"],
             module_files=module_files,
         )
