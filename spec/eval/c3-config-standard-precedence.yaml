@@ -6,9 +6,10 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"environment": {"ENV": "env", "ARGS": "env", "OVR": "env"}, "files": {".env": "DOT=dot\nENV=dot\nARGS=dot\nOVR=dot\n"}}
   source: |
-    config_standard({OVR: "overrides"}, ["--args", "arguments", "--ovr", "arguments"]) |> map_some((p) -> [config_get(p, "OVR"), config_get(p, "ARGS"), config_get(p, "ENV"), config_get(p, "DOT")])
+    p = config_standard({OVR: "overrides"}, ["--args", "arguments", "--ovr", "arguments"]) |> unwrap_or("provider failed")
+    [config_get(p, "OVR"), config_get(p, "ARGS"), config_get(p, "ENV"), config_get(p, "DOT")]
 expected:
-  stdout: "some([some(\"overrides\"), some(\"arguments\"), some(\"env\"), some(\"dot\")])\n"
+  stdout: "[some(\"overrides\"), some(\"arguments\"), some(\"env\"), some(\"dot\")]\n"
   stderr: ""
   exit_code: 0
 notes: |

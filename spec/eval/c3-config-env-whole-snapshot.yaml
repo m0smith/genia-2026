@@ -6,9 +6,10 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"environment": {"APP_PORT": "8080"}}
   source: |
-    config_provider([{kind: quote(environment)}]) |> map_some((p) -> [config_get(p, "PATH"), config_get(p, "HOME"), config_get(p, "APP_PORT")])
+    p = config_provider([{kind: quote(environment)}]) |> unwrap_or("provider failed")
+    [config_get(p, "PATH"), config_get(p, "HOME"), config_get(p, "APP_PORT")]
 expected:
-  stdout: "some([none(\"config-missing\"), none(\"config-missing\"), some(\"8080\")])\n"
+  stdout: "[none(\"config-missing\"), none(\"config-missing\"), some(\"8080\")]\n"
   stderr: ""
   exit_code: 0
 notes: |

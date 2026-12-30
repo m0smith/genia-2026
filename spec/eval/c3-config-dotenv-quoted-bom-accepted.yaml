@@ -6,9 +6,10 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"file_bytes": {".env": "413d2278efbbbf79220a"}}
   source: |
-    config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> map_some((p) -> [config_get(p, "A") |> map_some(utf8_encode)])
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> unwrap_or("provider failed")
+    [utf8_encode(config_get(p, "A") |> unwrap_or("missing"))]
 expected:
-  stdout: "some([some(<bytes 5>)])\n"
+  stdout: "[<bytes 5>]\n"
   stderr: ""
   exit_code: 0
 notes: |

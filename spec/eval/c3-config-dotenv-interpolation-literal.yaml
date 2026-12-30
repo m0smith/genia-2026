@@ -6,9 +6,10 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"files": {".env": "A=${B}\nC=\"${B}\"\nB=x\n"}}
   source: |
-    config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "C")])
+    p = config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> unwrap_or("provider failed")
+    [config_get(p, "A"), config_get(p, "C")]
 expected:
-  stdout: "some([some(\"${B}\"), some(\"${B}\")])\n"
+  stdout: "[some(\"${B}\"), some(\"${B}\")]\n"
   stderr: ""
   exit_code: 0
 notes: |

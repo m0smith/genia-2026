@@ -6,7 +6,7 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"file_bytes": {".env": "413deda0800a"}}
   source: |
-    config_provider([{kind: quote(dotenv), path: ".env", required: true}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+    config_provider([{kind: quote(dotenv), path: ".env", required: true}])
 expected:
   stdout: "err(\"config-source-invalid\", {source_index: 0, source_kind: dotenv, stage: decode})\n"
   stderr: ""

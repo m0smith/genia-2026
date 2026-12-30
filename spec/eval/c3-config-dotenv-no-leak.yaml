@@ -6,7 +6,7 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"files": {"secret-path-SENTINEL_C3.env": "A=\"SENTINEL_C3_VALUE\n"}}
   source: |
-    config_provider([{kind: quote(dotenv), path: "secret-path-SENTINEL_C3.env", required: true}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+    config_provider([{kind: quote(dotenv), path: "secret-path-SENTINEL_C3.env", required: true}])
 expected:
   stdout: "err(\"config-source-invalid\", {source_index: 0, source_kind: dotenv, stage: parse})\n"
   stderr: ""

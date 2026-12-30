@@ -6,7 +6,7 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {}
   source: |
-    config_provider([{kind: quote(dotenv), path: "secret-path-SENTINEL_C3_ACQUIRE.env", required: true}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+    config_provider([{kind: quote(dotenv), path: "secret-path-SENTINEL_C3_ACQUIRE.env", required: true}])
 expected:
   stdout: "err(\"config-provider-failure\", {source_index: 0, source_kind: dotenv, stage: acquire})\n"
   stderr: ""

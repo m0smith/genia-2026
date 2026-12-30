@@ -6,9 +6,10 @@ input:
   fixtures: [config_snapshot]
   config_snapshot: {"environment": {"A": "env", "B": "env"}}
   source: |
-    config_provider([{kind: quote(values), values: {A: "values"}}, {kind: quote(environment)}]) |> map_some((p) -> [config_get(p, "A"), config_get(p, "B")])
+    p = config_provider([{kind: quote(values), values: {A: "values"}}, {kind: quote(environment)}]) |> unwrap_or("provider failed")
+    [config_get(p, "A"), config_get(p, "B")]
 expected:
-  stdout: "some([some(\"values\"), some(\"env\")])\n"
+  stdout: "[some(\"values\"), some(\"env\")]\n"
   stderr: ""
   exit_code: 0
 notes: |
