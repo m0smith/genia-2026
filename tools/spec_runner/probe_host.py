@@ -19,7 +19,8 @@ the C3 cases before their rewrite, with genia-cpp #111's fixture in place, it re
 
     python -m tools.spec_runner.probe_host --host <adapter command> spec/eval/c3-config-*.yaml
 
-Exit status: 0 when every case passes, 1 when any doesn't, 2 on a usage or load error. It adds
+Exit status: 0 when every case passes, 1 when any doesn't (an invalid case file is reported
+as LOAD_ERROR and counts as not passing), 2 on a usage error. It adds
 no protocol: it reuses the loader and ``execute_spec_via_host``.
 """
 from __future__ import annotations
@@ -37,7 +38,11 @@ def probe(paths: list[Path], host_command: list[str], *, timeout: float) -> list
     """Return (case name, result kind, detail) for each case file, in the order given."""
     results = []
     for path in paths:
-        spec = load_spec(path)
+        try:
+            spec = load_spec(path)
+        except Exception as error:  # an invalid case is reported, never counted as a pass
+            results.append((str(path), "load_error", str(error)))
+            continue
         declared = {capability: "supported" for capability in spec.requires}
         result = execute_spec_via_host(spec, host_command, timeout=timeout, host_capabilities=declared)
         detail = result.reason or "; ".join(str(f) for f in result.failures or ())
@@ -52,12 +57,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("cases", nargs="+", type=Path, help="case YAML files")
     args = parser.parse_args(argv)
     try:
-        results = probe(args.cases, shlex.split(args.host), timeout=args.timeout)
-    except Exception as error:  # a bad path or an invalid case is a usage error, never a pass
-        print(f"probe_host: {error}", file=sys.stderr)
+        host_command = shlex.split(args.host)
+    except ValueError as error:
+        print(f"probe_host: --host: {error}", file=sys.stderr)
         return 2
+    results = probe(args.cases, host_command, timeout=args.timeout)
     for name, kind, detail in results:
-        print(f"{kind.upper():<12} {name}" + (f"  {detail[:160]}" if detail else ""))
+        print(f"{kind.upper():<12} {name}" + (f"  {detail[:300]}" if detail else ""))
     passed = sum(kind == "pass" for _, kind, _ in results)
     print(f"Summary: {passed} of {len(results)} pass on the host")
     return 0 if passed == len(results) else 1

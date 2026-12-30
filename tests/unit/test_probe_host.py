@@ -34,6 +34,45 @@ def test_a_wrong_result_fails_and_exits_1(tmp_path: Path, capsys) -> None:
     assert "FAIL" in capsys.readouterr().out
 
 
-def test_a_bad_path_is_a_usage_error(tmp_path: Path, capsys) -> None:
-    assert probe_host.main(["--host", PYTHON_HOST, str(tmp_path / "missing.yaml")]) == 2
-    assert "probe_host:" in capsys.readouterr().err
+def test_an_invalid_case_is_reported_and_the_rest_still_run(tmp_path: Path, capsys) -> None:
+    assert probe_host.main(["--host", PYTHON_HOST, str(tmp_path / "missing.yaml"), str(PASSING)]) == 1
+    out = capsys.readouterr().out
+    assert "LOAD_ERROR" in out and "PASS" in out and "Summary: 1 of 2 pass on the host" in out
+
+
+def test_an_unsupported_case_exits_1(tmp_path: Path, capsys) -> None:
+    case = tmp_path / "probe-unsupported.yaml"
+    case.write_text(
+        "name: probe-unsupported\ncategory: eval\ndescription: probe\n"
+        "input:\n  source: '1'\n"
+        "expected:\n  stdout: \"1\\n\"\n  stderr: \"\"\n  exit_code: 0\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / "unsupported_adapter.py"
+    adapter.write_text(
+        "import json, sys\n"
+        "request = json.loads(sys.stdin.read())\n"
+        "print(json.dumps({'protocol_version': '1', 'case_id': request['case_id'],"
+        " 'operation': request['operation'], 'status': 'unsupported', 'result': None,"
+        " 'unsupported_reason': 'construct not implemented'}))\n",
+        encoding="utf-8",
+    )
+    always_unsupported = f"{sys.executable} {adapter}"
+    assert probe_host.main(["--host", always_unsupported, str(case)]) == 1
+    assert "UNSUPPORTED" in capsys.readouterr().out
+
+
+def test_a_case_without_requires_runs_normally(tmp_path: Path, capsys) -> None:
+    case = tmp_path / "probe-plain.yaml"
+    case.write_text(
+        "name: probe-plain\ncategory: eval\ndescription: probe\n"
+        "input:\n  source: '1'\n"
+        "expected:\n  stdout: \"1\\n\"\n  stderr: \"\"\n  exit_code: 0\n",
+        encoding="utf-8",
+    )
+    assert probe_host.main(["--host", PYTHON_HOST, str(case)]) == 0
+
+
+def test_a_malformed_host_command_is_a_usage_error(capsys) -> None:
+    assert probe_host.main(["--host", "'unterminated", str(PASSING)]) == 2
+    assert "probe_host: --host" in capsys.readouterr().err
