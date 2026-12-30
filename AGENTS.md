@@ -167,6 +167,8 @@ Once #1226 has **five distinct prospective task observations total**, stop this 
 
 Every portable roadmap feature must have a delivery plan for every supported host (Python and `m0smith/genia-cpp`). Language releases ship on the Python reference host; C++ delivers in its own milestones ([C++ host roadmap](docs/strategy/roadmap/hosts/cpp.md), #1387). Temporary gaps need owner, issue, target host milestone (or a "Later" entry), evidence and removal condition; permanent host-specific features need explicit maintainer authorization. See [policy](docs/strategy/roadmap/multi-host-conformance-policy.md#mandatory-supported-host-parity-issue-1341) and [inventory](docs/strategy/roadmap/host-parity-inventory.md). Planning only; `GENIA_STATE.md` stays authoritative.
 
+**Shared cases for a host milestone may use only constructs that host already runs** (genia-openclaw-team#31). Probe them on the target host with `python -m tools.spec_runner.probe_host --host <adapter> <case files>` while they are written, before their contract merges. Rewrite any case the host reports `unsupported` for an unrelated construct, or record the dependency on the later milestone. In C3, 12 of 37 cases used `map_some` (C5), and this surfaced only at the milestone's last step.
+
 ## Product Priority
 
 Before proposing or implementing new feature work, read:
