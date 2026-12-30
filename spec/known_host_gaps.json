@@ -144,12 +144,13 @@
     },
     {
       "capability": "resource_io",
-      "reason": "Resource I/O is not implemented by the bounded R24/R25 C++ host.",
-      "tracking_issue": "m0smith/genia-2026#1018",
+      "reason": "Resource I/O is not implemented by the bounded R24/R25 C++ host. It is Python-host-only today; moved from C3 to Later on 2026-12-29 to follow R35, which replaces the resource model.",
+      "tracking_issue": "m0smith/genia-2026#1485",
       "affected_host": "cpp",
       "affected_tests": ["resource I/O requires-gated shared specs"],
-      "removal_condition": "Remove when genia-cpp declares resource_io supported and the host parity gate reports the capability as PARITY_OK.",
-      "host_milestone": "C3"
+      "removal_condition": "Remove when genia-cpp declares resource_io supported and the host parity gate reports the capability as PARITY_OK, or replace it with R35's capabilities if R35 retires resource_io.",
+      "host_milestone": "Later",
+      "owner": "genia-cpp port lane"
     },
     {
       "capability": "configuration_environment_snapshot",
