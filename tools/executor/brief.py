@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "hash":
             brief = extract(Path(a.body_file).read_text(encoding="utf-8"))
-            print(json.dumps(brief, sort_keys=True, indent=2, ensure_ascii=False))
+            print(json.dumps(brief, sort_keys=True, indent=2, ensure_ascii=True))  # escapes bidi and zero-width characters
             print(digest(brief))
             return 0
         if a.cmd == "verify":

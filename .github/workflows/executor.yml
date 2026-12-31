@@ -177,6 +177,11 @@ jobs:
         with:
           name: agent-output
           path: ${{ runner.temp }}/out
+      - name: Check the brief is the one the gate approved
+        working-directory: trusted
+        env:
+          DIGEST: ${{ needs.gate.outputs.digest }}
+        run: python3 -m tools.executor.brief verify --brief "$RUNNER_TEMP/brief/brief.json" --digest "$DIGEST"
       - name: Apply the agent's commits
         run: |
           set -euo pipefail
@@ -184,11 +189,6 @@ jobs:
           patches=("$RUNNER_TEMP"/out/patches/*.patch)
           if [ "${#patches[@]}" -eq 0 ]; then echo "executor publish: refused: the agent made no commits" >&2; exit 1; fi
           git -C work -c user.name=genia-executor -c user.email=genia-executor@users.noreply.github.com am "${patches[@]}"
-      - name: Check the brief is the one the gate approved
-        working-directory: trusted
-        env:
-          DIGEST: ${{ needs.gate.outputs.digest }}
-        run: python3 -m tools.executor.brief verify --brief "$RUNNER_TEMP/brief/brief.json" --digest "$DIGEST"
       - name: Check every commit's paths and author against the brief
         working-directory: trusted
         run: python3 -m tools.executor.paths --repo "$GITHUB_WORKSPACE/work" --brief "$RUNNER_TEMP/brief/brief.json"

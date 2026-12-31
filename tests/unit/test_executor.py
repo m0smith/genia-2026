@@ -253,3 +253,12 @@ def test_paths_cli_refuses_another_author(tmp_path, capsys):
     commit("change", src__x_py="x = 2\n")
     assert run_paths(tmp_path, base, ["src/x_py"]) == 1
     assert "author" in capsys.readouterr().err
+
+
+def test_hash_escapes_hidden_characters(tmp_path, capsys):
+    """Bidi overrides and zero-width characters are shown escaped, not rendered."""
+    b = make_brief(task="Fix\u202e the\u200b thing.")
+    (tmp_path / "body.md").write_text(body_for(b), encoding="utf-8")
+    assert B.main(["hash", str(tmp_path / "body.md")]) == 0
+    out = capsys.readouterr().out
+    assert "\\u202e" in out and "\\u200b" in out and "\u202e" not in out

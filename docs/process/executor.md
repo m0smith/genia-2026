@@ -22,7 +22,7 @@ never merges. The design is genia-openclaw-team `proposals/operations/DESIGN-TEA
        python -m tools.executor.brief hash /tmp/brief.md
        # then comment:  /execute <id> <hash>
 
-   `hash` prints the canonical brief and then its hash. Read and approve the printed
+   `hash` prints the canonical brief, with every non-ASCII character escaped so nothing hides in your terminal, and then its hash. Read and approve the printed
    brief: the rendered comment can hide text, for example inside an HTML comment. The hash
    covers the canonical JSON, so the brief can't change after approval, and a brief with
    duplicate keys is refused.
@@ -88,7 +88,7 @@ model output on a public repository. If it might be exposed, act in this order.
 
     gh api -X DELETE repos/m0smith/genia-2026/environments/executor-agent/secrets/CLAUDE_CODE_OAUTH_TOKEN
     gh workflow disable executor.yml -R m0smith/genia-2026
-    for s in queued waiting pending in_progress; do
+    for s in requested action_required queued waiting pending in_progress; do
       gh run list -R m0smith/genia-2026 --workflow executor.yml --status "$s" --json databaseId --jq '.[].databaseId'
     done | xargs -r -n1 gh run cancel -R m0smith/genia-2026
 
