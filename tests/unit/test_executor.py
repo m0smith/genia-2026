@@ -171,3 +171,85 @@ def test_paths_cli_reads_real_tree_diff(tmp_path):
     bf = tmp_path / "brief.json"
     bf.write_text(json.dumps(make_brief(base=base, files=["src/x.py", "src/l"])))
     assert P.main(["--repo", str(tmp_path), "--brief", str(bf)]) == 1
+
+
+def test_duplicate_keys_refused():
+    """A brief with a repeated key is refused rather than letting the last one win."""
+    body = '```json executor-brief\n{"version": 1, "version": 1}\n```\n'
+    with pytest.raises(B.BriefError, match="duplicate"):
+        B.extract(body)
+
+
+def test_hash_prints_canonical_brief_then_digest(tmp_path, capsys):
+    """``hash`` shows what is approved, then the digest."""
+    b = make_brief()
+    (tmp_path / "body.md").write_text(body_for(b))
+    assert B.main(["hash", str(tmp_path / "body.md")]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[-1] == B.digest(b) and '"task": "Fix the thing."' in "\n".join(out)
+
+
+def test_verify_refuses_a_replaced_brief(tmp_path):
+    """``verify`` accepts the gate's brief and refuses a widened one."""
+    b = make_brief()
+    f = tmp_path / "brief.json"
+    f.write_text(B.canonical(b))
+    assert B.main(["verify", "--brief", str(f), "--digest", B.digest(b)]) == 0
+    f.write_text(B.canonical(make_brief(files=["**"])))
+    assert B.main(["verify", "--brief", str(f), "--digest", B.digest(b)]) == 1
+
+
+def git_repo(tmp_path, author=P.EXECUTOR_AUTHOR):
+    """Return a committing helper for a new repository, and the base commit."""
+    name, email = author[:-1].split(" <")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    g = ["git", "-C", str(tmp_path), "-c", f"user.name={name}", "-c", f"user.email={email}"]
+
+    def commit(msg, **files):
+        """Write files (None deletes) and commit them; return the new commit id."""
+        for rel, text in files.items():
+            p = tmp_path / rel.replace("__", "/")
+            if text is None:
+                p.unlink()
+            else:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text)
+        subprocess.run(g + ["add", "-A"], check=True)
+        subprocess.run(g + ["commit", "-qm", msg], check=True)
+        return subprocess.run(g + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    return commit
+
+
+def run_paths(tmp_path, base, files):
+    """Run the paths CLI against the repository with a brief for ``base``."""
+    bf = tmp_path.parent / f"{tmp_path.name}-brief.json"
+    bf.write_text(json.dumps(make_brief(base=base, files=files)))
+    return P.main(["--repo", str(tmp_path), "--brief", str(bf)])
+
+
+def test_paths_cli_passes_scoped_executor_commits(tmp_path):
+    """In-scope commits by the executor identity pass."""
+    commit = git_repo(tmp_path)
+    base = commit("base", src__x_py="x = 1\n")
+    commit("RED", tests__t_py="assert False\n")
+    commit("GREEN", src__x_py="x = 2\n")
+    assert run_paths(tmp_path, base, ["src/x_py", "tests/**"]) == 0
+
+
+def test_paths_cli_catches_a_file_added_then_removed(tmp_path, capsys):
+    """A refused file in an intermediate commit is caught though the final tree is clean."""
+    commit = git_repo(tmp_path)
+    base = commit("base", src__x_py="x = 1\n")
+    commit("sneak", **{".github__workflows__w.yml": "on: push\n", "src__x_py": "x = 2\n"})
+    commit("hide", **{".github__workflows__w.yml": None})
+    assert run_paths(tmp_path, base, ["src/x_py"]) == 1
+    assert "commit" in capsys.readouterr().err
+
+
+def test_paths_cli_refuses_another_author(tmp_path, capsys):
+    """A commit claiming another author is refused."""
+    commit = git_repo(tmp_path, author="m0smith <m0smith@users.noreply.github.com>")
+    base = commit("base", src__x_py="x = 1\n")
+    commit("change", src__x_py="x = 2\n")
+    assert run_paths(tmp_path, base, ["src/x_py"]) == 1
+    assert "author" in capsys.readouterr().err

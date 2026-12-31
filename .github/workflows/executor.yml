@@ -24,7 +24,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Numeric GitHub user ids: m0smith (maintainer) and m0smith-genia-bot (coordinator).
+  # Numeric GitHub user ids (from the users API): m0smith (maintainer) and
+  # m0smith-genia-bot (coordinator). The gate job's if: repeats the maintainer id,
+  # because a job-level if: can't read env.
   MAINTAINER_ID: "398808"
   COORDINATOR_ID: "375694376"
   CLAUDE_CODE_VERSION: "2.1.358"
@@ -43,10 +45,14 @@ jobs:
     outputs:
       base: ${{ steps.gate.outputs.base }}
       branch: ${{ steps.gate.outputs.branch }}
+      # The publish job re-checks brief.json against this: job outputs can't be
+      # changed by the agent job, but artifacts can (it shares the run's token).
+      digest: ${{ steps.gate.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: main
+          fetch-depth: 0
           persist-credentials: false
       - name: Check the approval and the brief
         id: gate
@@ -63,7 +69,7 @@ jobs:
             --comment "$RUNNER_TEMP/comment.json" --repository "$REPO" \
             --maintainer-id "$MAINTAINER_ID" --coordinator-id "$COORDINATOR_ID" \
             --out-dir "$RUNNER_TEMP/brief"
-          python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); print("base=" + b["base"]); print("branch=" + b["branch"])' \
+          python3 -c 'import json, sys; from tools.executor.brief import digest; b = json.load(open(sys.argv[1])); print("base=" + b["base"]); print("branch=" + b["branch"]); print("digest=" + digest(b))' \
             "$RUNNER_TEMP/brief/brief.json" >> "$GITHUB_OUTPUT"
       - name: Check the base is on main and the branch is new
         env:
@@ -178,7 +184,12 @@ jobs:
           patches=("$RUNNER_TEMP"/out/patches/*.patch)
           if [ "${#patches[@]}" -eq 0 ]; then echo "executor publish: refused: the agent made no commits" >&2; exit 1; fi
           git -C work -c user.name=genia-executor -c user.email=genia-executor@users.noreply.github.com am "${patches[@]}"
-      - name: Check the changed paths against the brief
+      - name: Check the brief is the one the gate approved
+        working-directory: trusted
+        env:
+          DIGEST: ${{ needs.gate.outputs.digest }}
+        run: python3 -m tools.executor.brief verify --brief "$RUNNER_TEMP/brief/brief.json" --digest "$DIGEST"
+      - name: Check every commit's paths and author against the brief
         working-directory: trusted
         run: python3 -m tools.executor.paths --repo "$GITHUB_WORKSPACE/work" --brief "$RUNNER_TEMP/brief/brief.json"
       - uses: actions/create-github-app-token@v2

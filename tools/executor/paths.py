@@ -1,8 +1,11 @@
 """Check the agent's changes against the brief before they are pushed.
 
 Run from a trusted checkout of ``main`` on the tree the agent's patches were
-applied to. It reads the tree-to-tree diff (``git diff --raw -z --no-renames``),
-not the patch headers, so renames, symlinks and mode changes are all seen.
+applied to. It reads tree-to-tree diffs (``git diff --raw -z --no-renames``), not the patch
+headers, so renames, symlinks and mode changes are all seen. Every commit is checked
+against its parent, so a commit can't add and a later one remove a refused file. Every
+commit must also have the executor's author identity, so a patch can't claim to be the
+maintainer's work.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from pathlib import Path
 from tools.executor.brief import BriefError, check_pattern
 
 ALLOWED_MODES = {"000000", "100644", "100755"}
+EXECUTOR_AUTHOR = "genia-executor <genia-executor@users.noreply.github.com>"
 NEVER = {"codeowners", ".gitmodules"}
 
 
@@ -47,6 +51,7 @@ def parse_raw(raw: bytes) -> list[Change]:
 def matches(path: str, pattern: str) -> bool:
     """Match a path against a glob where ``*`` stays in one segment and ``**`` spans any."""
     def walk(ps: list[str], qs: list[str]) -> bool:
+        """Match path segments ``ps`` against pattern segments ``qs``."""
         if not qs:
             return not ps
         if qs[0] == "**":
@@ -75,6 +80,16 @@ def problems(changes: list[Change], patterns: list[str]) -> list[str]:
     return out
 
 
+def _git(repo: str, *args: str) -> bytes:
+    """Run a read-only git command in ``repo`` and return its stdout."""
+    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
+
+
+def _diff(repo: str, a: str, b: str) -> list[Change]:
+    """Return the changes between two commits."""
+    return parse_raw(_git(repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", a, b))
+
+
 def main(argv: list[str] | None = None) -> int:
     """Command-line entry point; returns the exit status."""
     ap = argparse.ArgumentParser(prog="python -m tools.executor.paths")
@@ -82,15 +97,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--brief", required=True, help="brief.json written by the gate")
     a = ap.parse_args(argv)
     brief = json.loads(Path(a.brief).read_text(encoding="utf-8"))
-    raw = subprocess.run(
-        ["git", "-C", a.repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", brief["base"], "HEAD"],
-        check=True, capture_output=True,
-    ).stdout
-    changes = parse_raw(raw)
+    base = brief["base"]
+    commits = _git(a.repo, "rev-list", "--reverse", "--first-parent", f"{base}..HEAD").decode().split()
+    merges = _git(a.repo, "rev-list", "--merges", f"{base}..HEAD").decode().split()
+    changes = _diff(a.repo, base, "HEAD")
+    found = []
     try:
-        found = problems(changes, brief["files"])
+        found += problems(changes, brief["files"])
+        parent = base
+        for c in commits:
+            for f in problems(_diff(a.repo, parent, c), brief["files"]):
+                if f != "the agent changed nothing":
+                    found.append(f"commit {c[:12]}: {f}")
+            author = _git(a.repo, "log", "-1", "--format=%an <%ae>", c).decode().strip()
+            if author != EXECUTOR_AUTHOR:
+                found.append(f"commit {c[:12]}: author {author!r} is not {EXECUTOR_AUTHOR!r}")
+            parent = c
     except BriefError as e:
-        found = [str(e)]
+        found.append(str(e))
+    if merges:
+        found.append(f"merge commits are refused: {', '.join(m[:12] for m in merges)}")
     for f in found:
         print(f"executor paths: refused: {f}", file=sys.stderr)
     if found:

@@ -22,7 +22,10 @@ never merges. The design is genia-openclaw-team `proposals/operations/DESIGN-TEA
        python -m tools.executor.brief hash /tmp/brief.md
        # then comment:  /execute <id> <hash>
 
-   The hash covers the brief's canonical JSON, so the brief can't change after approval.
+   `hash` prints the canonical brief and then its hash. Read and approve the printed
+   brief: the rendered comment can hide text, for example inside an HTML comment. The hash
+   covers the canonical JSON, so the brief can't change after approval, and a brief with
+   duplicate keys is refused.
 
 3. The workflow then runs four jobs:
    - **gate:** checks that the approver is the maintainer and the brief's author is the
@@ -32,10 +35,14 @@ never merges. The design is genia-openclaw-team `proposals/operations/DESIGN-TEA
      - the base commit is on `main`, and the branch doesn't exist yet.
    - **agent:** runs Claude Code on a checkout of the base.
      - It has no GitHub write token. Its only secret is the Claude token.
-     - It may use files and shell only: web fetch and search aren't allowed.
+     - Its allowed tools are files and shell. WebFetch and WebSearch aren't allowed, but
+       the shell has open network access (see Known limits).
      - Its commits leave the job as patch files.
-   - **publish:** applies the patches to a fresh checkout of the base and checks the
-     tree-to-tree diff with `tools/executor/paths.py`, run from `main`.
+   - **publish:** first checks that `brief.json` matches the digest the gate job output,
+     because the agent job can replace artifacts. It then applies the patches to a fresh
+     checkout of the base, and checks the final tree and every commit with
+     `tools/executor/paths.py`, run from `main`.
+     - Every commit needs the executor's author identity, and merge commits are refused.
      - Refused: any path outside the brief's `files`, anything under `.github` or `.git`,
        any `CODEOWNERS` or `.gitmodules`, and symlinks and submodules.
      - Only after that check does it get the GitHub App token. It pushes the branch and
@@ -81,8 +88,9 @@ model output on a public repository. If it might be exposed, act in this order.
 
     gh api -X DELETE repos/m0smith/genia-2026/environments/executor-agent/secrets/CLAUDE_CODE_OAUTH_TOKEN
     gh workflow disable executor.yml -R m0smith/genia-2026
-    gh run list -R m0smith/genia-2026 --workflow executor.yml --status in_progress --json databaseId --jq '.[].databaseId' \
-      | xargs -r -n1 gh run cancel -R m0smith/genia-2026
+    for s in queued waiting pending in_progress; do
+      gh run list -R m0smith/genia-2026 --workflow executor.yml --status "$s" --json databaseId --jq '.[].databaseId'
+    done | xargs -r -n1 gh run cancel -R m0smith/genia-2026
 
 For the `@claude` workflow's token, the repository secret, use
 `gh secret delete CLAUDE_CODE_OAUTH_TOKEN -R m0smith/genia-2026` and disable `claude.yml`.
@@ -94,8 +102,11 @@ For the `@claude` workflow's token, the repository secret, use
 2. Failing that, log out of all sessions there.
 3. Failing that, ask Anthropic support to revoke it.
 
-Then check: run `CLAUDE_CODE_OAUTH_TOKEN=<the old token> claude -p "say ok"` on a trusted
-machine. It must fail to authenticate. Until it does, treat the token as live. Deleting the
+Then check on a trusted machine, without putting the token in shell history:
+
+    read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN && claude -p "say ok"; unset CLAUDE_CODE_OAUTH_TOKEN
+
+It must fail to authenticate. Until it does, treat the token as live. Deleting the
 secret only stops GitHub from using it.
 
 *Open item:* replace step 2 with the confirmed procedure.
@@ -117,12 +128,20 @@ pushes at once, suspend the app's installation.
 
 ## Known limits
 
-- **The agent has network access.** Claude Code's sandbox isn't a security boundary, so the
-  workflow doesn't rely on it. A model following hostile text could send the Claude token
-  out.
-  - The limits on this: the agent reads only the repository at a commit on `main` and a
-    brief the maintainer approved by hash; it can't fetch web pages; the token lives only in
-    that job; and the runbook above.
+- **The agent has open network access and root on the runner.** Only the WebFetch and
+  WebSearch tools are withheld; `curl` from the shell works, and "don't fetch web pages" is
+  only a prompt rule. Claude Code's sandbox isn't a security boundary, so the workflow
+  doesn't rely on it.
+  - A model following hostile text could send the Claude token out, or use the run's
+    Actions token. That token can replace artifacts, so the publish job re-checks the brief
+    against the gate's digest. It can also write Actions caches in `main`'s scope.
+  - The limits on this: the starting inputs are the repository at a commit on `main` and a
+    brief the maintainer approved by hash; the Claude token lives only in that job; and the
+    runbook above.
+- **CI runs the agent's code.** The draft PR's branch is in this repository, so the
+  `pull_request` workflows run its code with a read-only token. None of them uses a secret
+  on `pull_request`; keep it that way. Executor branches are always `exec/<issue>-…`, so
+  branch-filtered `push` workflows, such as the self-hosted runner smoke test, don't run.
 - **No review of the brief's content.** The gate checks who approved it and its form, not
   whether the task is wise. That is the maintainer's reading before `/execute`.
 - **A failed agent run isn't published.** Its patches stay in the run's `agent-output`
