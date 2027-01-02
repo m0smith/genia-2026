@@ -1013,6 +1013,12 @@ class Evaluator:
         return None
 
     def _render_pipeline_stage(self, node: IrNode) -> str:
+        """Return a short source-like label for a stage node, without evaluating it.
+
+        Used in pipeline stage errors. Map keys that are identifiers stay bare and
+        others are quoted; blocks, lambda bodies and quoted forms are elided, and
+        unhandled node kinds render as their class name.
+        """
         if isinstance(node, IrVar):
             return node.name
         if isinstance(node, IrLiteral):
