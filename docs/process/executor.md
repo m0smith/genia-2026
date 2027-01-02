@@ -43,6 +43,12 @@ never merges. The design is genia-openclaw-team `proposals/operations/DESIGN-TEA
      checkout of the base, and checks the final tree and every commit with
      `tools/executor/paths.py`, run from `main`.
      - Every commit needs the executor's author identity, and merge commits are refused.
+     - `tools/code-documentation-baseline.json`, the documentation debt list, may only
+       lose entries, in every commit. So the agent can remove the entry for a legacy
+       function it documented, but never add or change one. A brief must list the file
+       in `files` for the agent to touch it.
+     - The executor's own checks (`tools/executor/`) and the documentation checker
+       (`tools/code_documentation.py`) are always refused, even when a brief lists them.
      - Refused: any path outside the brief's `files`, anything under `.github` or `.git`,
        any `CODEOWNERS` or `.gitmodules`, and symlinks and submodules.
      - Only after that check does it get the GitHub App token. It pushes the branch and
@@ -61,6 +67,11 @@ None of this exists yet. Until it does, every run stops at the first job that ne
    - Deployment branches: `main` only.
    - Secret `CLAUDE_CODE_OAUTH_TOKEN`: a **new** token from `claude setup-token`, not the
      repository secret that `claude.yml` uses. Separate tokens can be revoked separately.
+   - Store the token the terminal prints at the end. It starts with `sk-ant-oat01-`. Don't
+     store the one-time code the browser shows during sign-in: that gives
+     `401 Invalid bearer token` in about two seconds. Test the token before storing it:
+
+         read -rs T && CLAUDE_CODE_OAUTH_TOKEN="$T" claude -p "say ok" && printf '%s' "$T" | gh secret set CLAUDE_CODE_OAUTH_TOKEN --env executor-agent -R m0smith/genia-2026; unset T
 2. **GitHub App `genia-executor`:** Settings → Developer settings → GitHub Apps → New.
    - No webhook.
    - Repository permissions: Contents read and write, Pull requests read and write,

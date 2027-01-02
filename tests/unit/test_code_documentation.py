@@ -144,3 +144,18 @@ def test_rust_internal_function_and_method_are_inventoried():
     records = discover('rust', source, 'sample.rs')
     assert any(r['binding'].endswith('internal') and not r['documented'] for r in records)
     assert any(r['binding'].endswith('work') and not r['documented'] for r in records)
+
+
+def test_parent_baseline_falls_back_to_the_legacy_path(tmp_path):
+    """A PR whose base predates the move reads its parent debt from .github."""
+    import json
+    import subprocess
+    from tools.code_documentation import BASELINE, LEGACY_BASELINE, parent_baseline
+    g = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    legacy = tmp_path / LEGACY_BASELINE
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(json.dumps({"schema_version": 1, "gaps": {"x": "1"}}))
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-qm", "old layout"], check=True)
+    assert parent_baseline(tmp_path, "HEAD", BASELINE, []) == {"x": "1"}

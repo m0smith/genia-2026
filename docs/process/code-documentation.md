@@ -25,7 +25,7 @@ nor runtime dependencies.
 
 ## Baseline and exemptions
 
-`.github/code-documentation-baseline.json` records existing gaps by declaration
+`tools/code-documentation-baseline.json` records existing gaps by declaration
 identity and source fingerprint. Document a binding, then remove its resolved
 entry. New identities or changed fingerprints cannot be added against the PR
 base. The explicit bootstrap flag refuses to overwrite an existing baseline;
