@@ -16,7 +16,7 @@ if __package__ in (None, ""):
     _src_root = Path(__file__).resolve().parents[1]
     if str(_src_root) not in sys.path:
         sys.path.insert(0, str(_src_root))
-    from genia.utf8 import format_debug, format_display
+    from genia.utf8 import _format_map_key, format_debug, format_display
     from genia.equality import genia_equal
     from genia.environment import Env
     from genia.errors import GeniaQuietBrokenPipe
@@ -62,7 +62,7 @@ if __package__ in (None, ""):
     from genia.server_route_binding import validate_route_descriptor
     from genia.http_annotation_binding import validate_http_annotation_descriptor
 else:
-    from .utf8 import format_debug, format_display
+    from .utf8 import _format_map_key, format_debug, format_display
     from .equality import genia_equal
     from .environment import Env
     from .errors import GeniaQuietBrokenPipe
@@ -1039,8 +1039,8 @@ class Evaluator:
             return f"[{', '.join(item_texts)}]"
         if isinstance(node, IrMap):
             entry_texts = [
-                f"{key}: {self._render_pipeline_stage(value)}"
-                for key, value in node.entries
+                f"{_format_map_key(key, format_debug)}: {self._render_pipeline_stage(value)}"
+                for key, value in node.items
             ]
             return f"{{{', '.join(entry_texts)}}}"
         if isinstance(node, IrUnary):
