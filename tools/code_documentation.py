@@ -261,16 +261,23 @@ def inventory(root, manifest):
     return sorted(records, key=lambda r: r['id']), excluded
 
 
+BASELINE = 'tools/code-documentation-baseline.json'
+# Where the baseline lived until 2027-01 (genia-2026 #1493 finding 1). A PR whose
+# base predates the move reads its parent debt from here.
+LEGACY_BASELINE = '.github/code-documentation-baseline.json'
+
+
 def parent_baseline(root, base_ref, baseline_file, records):
     """Read debt at the PR base, or validate a first bootstrap against base source.
 
     Initial rollout has no parent baseline. Only gaps already present with the
     same identity and fingerprint in the target source may enter that baseline.
     """
-    result = subprocess.run(['git', 'show', f'{base_ref}:{baseline_file}'],
-                            cwd=root, capture_output=True, text=True)
-    if result.returncode == 0:
-        return json.loads(result.stdout)['gaps']
+    for candidate in dict.fromkeys([baseline_file, LEGACY_BASELINE]):
+        result = subprocess.run(['git', 'show', f'{base_ref}:{candidate}'],
+                                cwd=root, capture_output=True, text=True)
+        if result.returncode == 0:
+            return json.loads(result.stdout)['gaps']
     previous = {}
     languages = {r['path']: r['language'] for r in records}
     for path, language in languages.items():
@@ -288,7 +295,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('.'))
     parser.add_argument('--manifest', default='.github/code-documentation.json')
-    parser.add_argument('--baseline', default='.github/code-documentation-baseline.json')
+    parser.add_argument('--baseline', default=BASELINE)
     parser.add_argument('--base-ref')
     parser.add_argument('--inventory', type=Path)
     parser.add_argument('--write-baseline', action='store_true')

@@ -262,3 +262,46 @@ def test_hash_escapes_hidden_characters(tmp_path, capsys):
     assert B.main(["hash", str(tmp_path / "body.md")]) == 0
     out = capsys.readouterr().out
     assert "\\u202e" in out and "\\u200b" in out and "\u202e" not in out
+
+
+def baseline_json(gaps, **extra):
+    """Return baseline file bytes with ``gaps``."""
+    return json.dumps({"schema_version": 1, "gaps": gaps, **extra}).encode()
+
+
+@pytest.mark.parametrize("after,msg", [
+    (baseline_json({"a": "1", "c": "3"}), "adds or changes c"),
+    (baseline_json({"a": "changed"}), "adds or changes a"),
+    (baseline_json({"a": "1"}, schema_version=2), "other than gaps"),
+    (b"not json", "not a readable"),
+    (None, "added or deleted"),
+])
+def test_baseline_may_only_shrink_refusals(after, msg):
+    """Adding, changing or rewriting baseline entries is refused."""
+    found = P.baseline_problems(baseline_json({"a": "1", "b": "2"}), after)
+    assert any(msg in f for f in found), found
+
+
+def test_baseline_removal_is_allowed():
+    """Removing entries is allowed."""
+    assert P.baseline_problems(baseline_json({"a": "1", "b": "2"}), baseline_json({"a": "1"})) == []
+
+
+def test_paths_cli_refuses_a_baseline_entry_added_in_any_commit(tmp_path, capsys):
+    """An entry added in one commit is refused even if a later commit removes it."""
+    commit = git_repo(tmp_path)
+    bl = "tools__code-documentation-baseline.json"
+    base = commit("base", **{bl: baseline_json({"a": "1", "b": "2"}).decode()})
+    commit("grow", **{bl: baseline_json({"a": "1", "b": "2", "new": "9"}).decode()})
+    commit("shrink", **{bl: baseline_json({"a": "1"}).decode()})
+    assert run_paths(tmp_path, base, ["tools/code-documentation-baseline.json"]) == 1
+    assert "adds or changes new" in capsys.readouterr().err
+
+
+def test_paths_cli_allows_a_pure_baseline_removal(tmp_path):
+    """Removing a resolved entry, with the brief's permission, passes."""
+    commit = git_repo(tmp_path)
+    bl = "tools__code-documentation-baseline.json"
+    base = commit("base", **{bl: baseline_json({"a": "1", "b": "2"}).decode()})
+    commit("resolve b", **{bl: baseline_json({"a": "1"}).decode()})
+    assert run_paths(tmp_path, base, ["tools/code-documentation-baseline.json"]) == 0

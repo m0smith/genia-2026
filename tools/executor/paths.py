@@ -5,7 +5,7 @@ applied to. It reads tree-to-tree diffs (``git diff --raw -z --no-renames``), no
 headers, so renames, symlinks and mode changes are all seen. Every commit is checked
 against its parent, so a commit can't add and a later one remove a refused file. Every
 commit must also have the executor's author identity, so a patch can't claim to be the
-maintainer's work.
+maintainer's work. The documentation baseline may only lose entries.
 """
 
 from __future__ import annotations
@@ -22,6 +22,9 @@ from tools.executor.brief import BriefError, check_pattern
 
 ALLOWED_MODES = {"000000", "100644", "100755"}
 EXECUTOR_AUTHOR = "genia-executor <genia-executor@users.noreply.github.com>"
+# The documentation debt list. The executor may remove entries (it documented a
+# legacy function) but never add or change one, which would hide new debt.
+DOC_BASELINE = "tools/code-documentation-baseline.json"
 NEVER = {"codeowners", ".gitmodules"}
 
 
@@ -85,6 +88,29 @@ def _git(repo: str, *args: str) -> bytes:
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
 
 
+def baseline_problems(before: bytes | None, after: bytes | None) -> list[str]:
+    """Return reasons a documentation baseline change isn't a pure removal of entries."""
+    if before is None or after is None:
+        return [f"{DOC_BASELINE}: may not be added or deleted by the executor"]
+    try:
+        old = json.loads(before)
+        new = json.loads(after)
+        old_gaps, new_gaps = old["gaps"], new["gaps"]
+    except (ValueError, KeyError, TypeError) as e:
+        return [f"{DOC_BASELINE}: not a readable baseline ({e})"]
+    found = [f"{DOC_BASELINE}: adds or changes {key}" for key, value in new_gaps.items()
+             if old_gaps.get(key) != value]
+    if {k: v for k, v in new.items() if k != "gaps"} != {k: v for k, v in old.items() if k != "gaps"}:
+        found.append(f"{DOC_BASELINE}: changes fields other than gaps")
+    return found
+
+
+def _show(repo: str, rev: str, path: str) -> bytes | None:
+    """Return a file's bytes at a revision, or None if it doesn't exist there."""
+    r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{path}"], capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
 def _diff(repo: str, a: str, b: str) -> list[Change]:
     """Return the changes between two commits."""
     return parse_raw(_git(repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", a, b))
@@ -117,6 +143,12 @@ def main(argv: list[str] | None = None) -> int:
         found.append(str(e))
     if merges:
         found.append(f"merge commits are refused: {', '.join(m[:12] for m in merges)}")
+    parent = base
+    for c in commits:
+        if any(x.path == DOC_BASELINE for x in _diff(a.repo, parent, c)):
+            for f in baseline_problems(_show(a.repo, parent, DOC_BASELINE), _show(a.repo, c, DOC_BASELINE)):
+                found.append(f"commit {c[:12]}: {f}")
+        parent = c
     for f in found:
         print(f"executor paths: refused: {f}", file=sys.stderr)
     if found:
