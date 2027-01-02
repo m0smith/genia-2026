@@ -1,0 +1,10 @@
+name: error-pipeline-stage-map-literal-argument
+category: error
+description: a map literal stage argument renders in the pipeline stage label
+input:
+  source: |
+    [1] |> nope({a: some(1), "b c": [2], d: {}})
+expected:
+  stdout: ""
+  stderr: "Error: pipeline stage 1 failed in Value mode at nope({a: some(1), \"b c\": [2], d: {}}) [<command>:1]: stage received list; Undefined name: nope\n"
+  exit_code: 1
