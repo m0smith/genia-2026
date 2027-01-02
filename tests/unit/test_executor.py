@@ -305,3 +305,17 @@ def test_paths_cli_allows_a_pure_baseline_removal(tmp_path):
     base = commit("base", **{bl: baseline_json({"a": "1", "b": "2"}).decode()})
     commit("resolve b", **{bl: baseline_json({"a": "1"}).decode()})
     assert run_paths(tmp_path, base, ["tools/code-documentation-baseline.json"]) == 0
+
+
+@pytest.mark.parametrize("after", [baseline_json([]), b"\xef\xbb\xbf" + baseline_json({"a": "1"}), b"[1]"])
+def test_malformed_baseline_is_refused_not_crashed(after):
+    """A non-object gaps, a byte-order mark or a non-object file is refused with a message."""
+    found = P.baseline_problems(baseline_json({"a": "1"}), after)
+    assert found and "not a readable baseline" in found[0]
+
+
+@pytest.mark.parametrize("path", ["tools/executor/paths.py", "tools/code_documentation.py"])
+def test_trusted_check_code_is_refused_even_if_in_scope(path):
+    """The executor can't change the code that checks it."""
+    found = P.problems([ch(path)], ["tools/**"])
+    assert any("never changed by the executor" in f for f in found), found

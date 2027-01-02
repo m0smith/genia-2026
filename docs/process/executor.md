@@ -47,6 +47,8 @@ never merges. The design is genia-openclaw-team `proposals/operations/DESIGN-TEA
        lose entries, in every commit. So the agent can remove the entry for a legacy
        function it documented, but never add or change one. A brief must list the file
        in `files` for the agent to touch it.
+     - The executor's own checks (`tools/executor/`) and the documentation checker
+       (`tools/code_documentation.py`) are always refused, even when a brief lists them.
      - Refused: any path outside the brief's `files`, anything under `.github` or `.git`,
        any `CODEOWNERS` or `.gitmodules`, and symlinks and submodules.
      - Only after that check does it get the GitHub App token. It pushes the branch and

@@ -26,6 +26,9 @@ EXECUTOR_AUTHOR = "genia-executor <genia-executor@users.noreply.github.com>"
 # legacy function) but never add or change one, which would hide new debt.
 DOC_BASELINE = "tools/code-documentation-baseline.json"
 NEVER = {"codeowners", ".gitmodules"}
+# The checks CI and this workflow trust. A brief can't put them in scope: an agent that
+# could edit them could weaken the checks its own change is judged by.
+TRUSTED_PREFIXES = ("tools/executor/", "tools/code_documentation.py")
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,8 @@ def problems(changes: list[Change], patterns: list[str]) -> list[str]:
             out.append(f"{c.path}: .github and .git are never changed by the executor")
         elif parts[-1].lower() in NEVER:
             out.append(f"{c.path}: CODEOWNERS and .gitmodules are never changed by the executor")
+        elif c.path.startswith(TRUSTED_PREFIXES):
+            out.append(f"{c.path}: the executor's and documentation checker's own code is never changed by the executor")
         elif not any(matches(c.path, p) for p in patterns):
             out.append(f"{c.path}: not in the brief's files")
         if c.old_mode not in ALLOWED_MODES or c.new_mode not in ALLOWED_MODES:
@@ -96,7 +101,11 @@ def baseline_problems(before: bytes | None, after: bytes | None) -> list[str]:
         old = json.loads(before)
         new = json.loads(after)
         old_gaps, new_gaps = old["gaps"], new["gaps"]
-    except (ValueError, KeyError, TypeError) as e:
+        if not isinstance(old, dict) or not isinstance(old_gaps, dict) or not isinstance(new_gaps, dict):
+            raise TypeError("gaps must be an object")
+        if after.startswith(b"\xef\xbb\xbf"):
+            raise ValueError("starts with a byte-order mark")
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         return [f"{DOC_BASELINE}: not a readable baseline ({e})"]
     found = [f"{DOC_BASELINE}: adds or changes {key}" for key, value in new_gaps.items()
              if old_gaps.get(key) != value]
